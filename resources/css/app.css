@@ -1,5 +1,6 @@
-/* Hallmark · shape: app screen · genre: modern-minimal · theme: brand · redesign: full · v2.0.0 */
-/* Critique: moved module actions from crowded global navbar to per-module PageHeader toolbars, harmonized control radii, removed tracked-caps eyebrows, transition-all, and literal color leaks. */
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: brand (SPARC logo) · redesign: full · v2.0.0 */
+/* Critique: redesigned app shell (navy active pill, Ctrl+K command palette, SPARC brand tokens, plain sidebar footer without decorative wave) and dashboard layout aligned to user references. */
+/* Design note: Dashboard KPI cards use pastel fills in SPARC logo colours by explicit user choice. */
 
 @import 'tailwindcss';
 
@@ -50,6 +51,19 @@
 
     /* Brand Accent & Inverse Surfaces */
     --sparc-brand-yellow: #D97706;
+    --sparc-brand-blue: #1E4CE6;
+    --sparc-brand-green: #00B884;
+    --sparc-brand-magenta: #E11E50;
+    --sparc-brand-amber: #F5A623;
+    --sparc-brand-navy: #0F1E4D;
+    --sparc-brand-blue-soft: #E3EBFE;
+    --sparc-brand-green-soft: #DCF7EE;
+    --sparc-brand-magenta-soft: #FCE2EA;
+    --sparc-brand-amber-soft: #FEF1D9;
+    --sparc-brand-blue-ink: #0D2D96;
+    --sparc-brand-green-ink: #025E44;
+    --sparc-brand-magenta-ink: #9E0E34;
+    --sparc-brand-amber-ink: #854D06;
     --md-sys-color-inverse-surface: #0F172A;
     --md-sys-color-inverse-on-surface: #FFFFFF;
 
@@ -135,6 +149,20 @@
     --sparc-pastel-mint-bd: #CCFBF1;
 
     /* Dark Mode Token Sources (Referenced via var() in .dark) */
+    --sparc-dark-brand-blue: #5B82FF;
+    --sparc-dark-brand-green: #22D39F;
+    --sparc-dark-brand-magenta: #F45B82;
+    --sparc-dark-brand-amber: #FBBF49;
+    --sparc-dark-brand-navy: #1B3B96;
+    --sparc-dark-brand-blue-soft: #1A2B56;
+    --sparc-dark-brand-green-soft: #103932;
+    --sparc-dark-brand-magenta-soft: #3F1B2B;
+    --sparc-dark-brand-amber-soft: #3C2B14;
+    --sparc-dark-brand-blue-ink: #B7CCFF;
+    --sparc-dark-brand-green-ink: #88F0CF;
+    --sparc-dark-brand-magenta-ink: #FFB0C4;
+    --sparc-dark-brand-amber-ink: #FCD783;
+
     --sparc-dark-primary: #7BA4FF;
     --sparc-dark-primary-filled: #295BE7;
     --sparc-dark-primary-hover: #3B6DF5;
@@ -259,6 +287,21 @@
 
 .dark {
     color-scheme: dark;
+
+    /* Brand Palette (Dark Mode Adapted) */
+    --sparc-brand-blue: var(--sparc-dark-brand-blue);
+    --sparc-brand-green: var(--sparc-dark-brand-green);
+    --sparc-brand-magenta: var(--sparc-dark-brand-magenta);
+    --sparc-brand-amber: var(--sparc-dark-brand-amber);
+    --sparc-brand-navy: var(--sparc-dark-brand-navy);
+    --sparc-brand-blue-soft: var(--sparc-dark-brand-blue-soft);
+    --sparc-brand-green-soft: var(--sparc-dark-brand-green-soft);
+    --sparc-brand-magenta-soft: var(--sparc-dark-brand-magenta-soft);
+    --sparc-brand-amber-soft: var(--sparc-dark-brand-amber-soft);
+    --sparc-brand-blue-ink: var(--sparc-dark-brand-blue-ink);
+    --sparc-brand-green-ink: var(--sparc-dark-brand-green-ink);
+    --sparc-brand-magenta-ink: var(--sparc-dark-brand-magenta-ink);
+    --sparc-brand-amber-ink: var(--sparc-dark-brand-amber-ink);
 
     /* Brand Primary (Accessible Dark Mode Tonal Adaptation) */
     --md-sys-color-primary: var(--sparc-dark-primary);
@@ -388,6 +431,20 @@
     --color-sparc-green: var(--md-sys-color-secondary);
     --color-sparc-red: var(--md-sys-color-error);
     --color-sparc-yellow: var(--sparc-brand-yellow);
+
+    --color-sparc-brand-blue: var(--sparc-brand-blue);
+    --color-sparc-brand-green: var(--sparc-brand-green);
+    --color-sparc-brand-magenta: var(--sparc-brand-magenta);
+    --color-sparc-brand-amber: var(--sparc-brand-amber);
+    --color-sparc-brand-navy: var(--sparc-brand-navy);
+    --color-sparc-brand-blue-soft: var(--sparc-brand-blue-soft);
+    --color-sparc-brand-green-soft: var(--sparc-brand-green-soft);
+    --color-sparc-brand-magenta-soft: var(--sparc-brand-magenta-soft);
+    --color-sparc-brand-amber-soft: var(--sparc-brand-amber-soft);
+    --color-sparc-brand-blue-ink: var(--sparc-brand-blue-ink);
+    --color-sparc-brand-green-ink: var(--sparc-brand-green-ink);
+    --color-sparc-brand-magenta-ink: var(--sparc-brand-magenta-ink);
+    --color-sparc-brand-amber-ink: var(--sparc-brand-amber-ink);
 
     --color-md-primary: var(--md-sys-color-primary);
     --color-md-primary-filled: var(--md-sys-color-primary-filled);
