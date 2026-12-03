@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, router } from '@inertiajs/react';
-import { ChevronLeft, ChevronRight, Images } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, Images } from 'lucide-react';
 
 interface MonthNavigatorProps {
     month: string;
@@ -48,25 +48,25 @@ export function MonthNavigator({
     const isCurrentMonth = month === currentMonth;
 
     return (
-        <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] p-3 flex flex-wrap items-center justify-between gap-3 shadow-[var(--md-elevation-1)]">
+        <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-xl border border-[var(--md-sys-color-outline-variant)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-[var(--md-elevation-1)]">
             <div className="flex flex-wrap items-center gap-2.5">
-                <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-0.5">
+                <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-0.5">
                     <button
                         type="button"
                         aria-label="Bulan sebelumnya"
                         onClick={() => goToMonth(shiftMonth(month, -1))}
-                        className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface)] hover:text-[var(--md-sys-color-on-surface)] transition-colors cursor-pointer"
+                        className="p-1.5 rounded-md text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface)] hover:text-[var(--md-sys-color-on-surface)] transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                     >
                         <ChevronLeft className="w-4 h-4" />
                     </button>
-                    <span className="px-2.5 text-xs font-extrabold text-[var(--md-sys-color-on-surface)] min-w-[130px] text-center capitalize">
+                    <span className="px-2.5 text-xs font-semibold text-[var(--md-sys-color-on-surface)] min-w-[130px] text-center capitalize">
                         {formatMonthLabel(month)}
                     </span>
                     <button
                         type="button"
                         aria-label="Bulan berikutnya"
                         onClick={() => goToMonth(shiftMonth(month, 1))}
-                        className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface)] hover:text-[var(--md-sys-color-on-surface)] transition-colors cursor-pointer"
+                        className="p-1.5 rounded-md text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface)] hover:text-[var(--md-sys-color-on-surface)] transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                     >
                         <ChevronRight className="w-4 h-4" />
                     </button>
@@ -76,14 +76,14 @@ export function MonthNavigator({
                     <button
                         type="button"
                         onClick={() => goToMonth(currentMonth)}
-                        className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] hover:opacity-90 transition-opacity cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] hover:opacity-90 transition-opacity focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                     >
                         Bulan Ini
                     </button>
                 )}
 
                 {carryOverCount > 0 && (
-                    <span className="text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/15 px-2.5 py-1 rounded-lg">
+                    <span className="sparc-code-id tabular-nums text-xs font-medium text-[var(--md-sys-color-on-tertiary-container)] bg-[var(--md-sys-color-tertiary-container)] px-2.5 py-1 rounded-lg">
                         {carryOverCount} konten belum terbit dari bulan lalu
                     </span>
                 )}
@@ -91,10 +91,11 @@ export function MonthNavigator({
 
             <Link
                 href="/instagram/library"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--md-sys-color-primary)] hover:underline"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded-md px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
             >
-                <Images className="w-3.5 h-3.5" />
-                Semua Konten Instagram &amp; Statistik →
+                <Images className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Semua Konten Instagram &amp; Statistik</span>
+                <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             </Link>
         </div>
     );

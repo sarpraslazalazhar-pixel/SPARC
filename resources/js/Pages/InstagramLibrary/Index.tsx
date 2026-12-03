@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Head, router, usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import {
     BarChart3,
     ChevronLeft,
@@ -16,6 +16,7 @@ import { ContentDetailSheet } from '@/Components/ContentDetailSheet';
 import { InstagramIcon } from '@/Components/Icons';
 import { formatMonthLabel } from '@/Components/MonthNavigator';
 import { Button } from '@/Components/UI/Button';
+import { PageHeader } from '@/Components/UI/PageHeader';
 import { ContentIdBadge, FORMAT_GROUPS, PlatformChip } from '@/Components/UI/Semantics';
 import {
     runChunkedInstagramSync,
@@ -346,62 +347,64 @@ export default function InstagramLibraryIndex({
     );
 
     return (
-        <AppLayout
-            title="Konten Instagram"
-            subtitle="Seluruh postingan Instagram yang ditarik dari Meta beserta statistik performanya"
-            actions={
-                (can?.editContent || can?.managePublishing) && (
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            disabled={isSyncing || isSyncingArchive || isBackfillingInsights}
-                            isLoading={isSyncing}
-                            icon={<RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />}
-                            onClick={() => handleSyncInstagram('smart')}
-                        >
-                            {isSyncing && syncProgressCount > 0 ? `Cek Terbaru (${syncProgressCount})...` : 'Sync Konten Baru'}
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={isSyncing || isSyncingArchive || isBackfillingInsights}
-                            isLoading={isSyncingArchive}
-                            icon={<RefreshCw className={`w-3.5 h-3.5 ${isSyncingArchive ? 'animate-spin' : ''}`} />}
-                            onClick={() => handleSyncInstagram('archive')}
-                        >
-                            {isSyncingArchive
-                                ? `Menarik Arsip (${syncProgressCount})...`
-                                : archiveSyncState?.savedCursor
-                                    ? 'Lanjutkan Arsip IG'
-                                    : 'Tarik Semua Arsip'}
-                        </Button>
-                    </div>
-                )
-            }
-        >
-            <Head title="Konten Instagram — SPARC" />
+        <AppLayout title="Konten Instagram">
+            <PageHeader
+                title="Konten Instagram"
+                subtitle="Seluruh postingan Instagram yang ditarik dari Meta beserta statistik performanya."
+                actions={
+                    (can?.editContent || can?.managePublishing) && (
+                        <>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="md"
+                                disabled={isSyncing || isSyncingArchive || isBackfillingInsights}
+                                isLoading={isSyncingArchive}
+                                icon={<RefreshCw className="w-4 h-4" />}
+                                onClick={() => handleSyncInstagram('archive')}
+                            >
+                                {isSyncingArchive
+                                    ? `Menarik Arsip (${syncProgressCount})...`
+                                    : archiveSyncState?.savedCursor
+                                      ? 'Lanjutkan Arsip IG'
+                                      : 'Tarik Semua Arsip'}
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="md"
+                                disabled={isSyncing || isSyncingArchive || isBackfillingInsights}
+                                isLoading={isSyncing}
+                                icon={<RefreshCw className="w-4 h-4" />}
+                                onClick={() => handleSyncInstagram('smart')}
+                            >
+                                {isSyncing && syncProgressCount > 0
+                                    ? `Cek Terbaru (${syncProgressCount})...`
+                                    : 'Sync Konten Baru'}
+                            </Button>
+                        </>
+                    )
+                }
+            />
 
             <div className="space-y-5 min-w-0">
                 {archiveSyncState && (archiveSyncState.savedCursor || (archiveSyncState.igMediaCount !== null && archiveSyncState.dbIgCount < archiveSyncState.igMediaCount) || archiveSyncState.missingInsightsCount > 0) && (
-                    <div className="p-3.5 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] flex flex-wrap items-center justify-between gap-3 text-xs">
                         <div className="space-y-0.5">
-                            <div className="font-bold text-[var(--md-sys-color-on-surface)]">
+                            <div className="font-semibold text-[var(--md-sys-color-on-surface)]">
                                 Status Sinkronisasi Arsip:{' '}
-                                <span className="sparc-code-id text-[var(--md-sys-color-primary)]">
+                                <span className="sparc-code-id tabular-nums text-[var(--md-sys-color-primary)]">
                                     {archiveSyncState.dbIgCount.toLocaleString('id-ID')}
                                     {archiveSyncState.igMediaCount ? ` / ${archiveSyncState.igMediaCount.toLocaleString('id-ID')}` : ''}
                                 </span>{' '}
                                 postingan IG tersimpan di SPARC
                             </div>
-                            <div className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                            <div className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
                                 {archiveSyncState.savedCursor
-                                    ? 'Ada posisi arsip tersimpan — klik "Lanjutkan Arsip IG" untuk melanjutkan dari postingan berikutnya tanpa mengulang dari awal.'
+                                    ? 'Ada posisi arsip tersimpan: klik "Lanjutkan Arsip IG" untuk melanjutkan dari postingan berikutnya tanpa mengulang dari awal.'
                                     : archiveSyncState.missingInsightsCount > 0
-                                        ? `${archiveSyncState.missingInsightsCount.toLocaleString('id-ID')} postingan arsip belum memiliki data Reach/Views (klik "Lengkapi Reach/Views" untuk menarik bertahap).`
-                                        : 'Klik "Tarik Semua Arsip" untuk mengambil sisa postingan lama secara cepat tanpa timeout.'}
+                                      ? `${archiveSyncState.missingInsightsCount.toLocaleString('id-ID')} postingan arsip belum memiliki data Reach/Views (klik "Lengkapi Reach/Views" untuk menarik bertahap).`
+                                      : 'Klik "Tarik Semua Arsip" untuk mengambil sisa postingan lama secara cepat tanpa timeout.'}
                             </div>
                         </div>
                         {(can?.editContent || can?.managePublishing) && (
@@ -435,63 +438,72 @@ export default function InstagramLibraryIndex({
                         )}
                     </div>
                 )}
+
                 {/* KPI Cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                    <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
                         <div className="flex items-center justify-between">
-                            <span className="sparc-eyebrow">Total Postingan</span>
+                            <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                Total postingan
+                            </span>
                             <Images className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
                         </div>
-                        <p className="sparc-code-id text-2xl font-black text-[var(--md-sys-color-on-surface)] mt-1.5">
+                        <p className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-on-surface)] mt-1.5">
                             {kpi.totalPosts.toLocaleString('id-ID')}
                         </p>
-                        <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] mt-1">
+                        <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] mt-1">
                             Sesuai filter saat ini
                         </p>
                     </div>
 
-                    <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                    <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
                         <div className="flex items-center justify-between">
-                            <span className="sparc-eyebrow">Total Reach</span>
+                            <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                Total reach
+                            </span>
                             <TrendingUp className="w-4 h-4 text-[var(--md-sys-color-secondary)]" />
                         </div>
-                        <p className="sparc-code-id text-2xl font-black text-[var(--md-sys-color-on-surface)] mt-1.5">
+                        <p className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-on-surface)] mt-1.5">
                             {kpi.totalReach}
                         </p>
-                        <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] mt-1">
+                        <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] mt-1 tabular-nums">
                             Dari {kpi.measuredCount.toLocaleString('id-ID')} postingan terukur
                         </p>
                     </div>
 
-                    <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                    <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
                         <div className="flex items-center justify-between">
-                            <span className="sparc-eyebrow">Total Views</span>
+                            <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                Total views
+                            </span>
                             <Eye className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
                         </div>
-                        <p className="sparc-code-id text-2xl font-black text-[var(--md-sys-color-on-surface)] mt-1.5">
+                        <p className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-on-surface)] mt-1.5">
                             {kpi.totalViews}
                         </p>
-                        <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] mt-1">
+                        <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] mt-1">
                             Akumulasi tayangan Reels &amp; Feed
                         </p>
                     </div>
 
-                    <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                    <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
                         <div className="flex items-center justify-between">
-                            <span className="sparc-eyebrow">Rata-rata ER</span>
+                            <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                Rata-rata ER
+                            </span>
                             <BarChart3 className="w-4 h-4 text-[var(--md-sys-color-tertiary)]" />
                         </div>
-                        <p className="sparc-code-id text-2xl font-black text-[var(--md-sys-color-on-surface)] mt-1.5">
+                        <p className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-on-surface)] mt-1.5">
                             {kpi.avgEr}
                         </p>
-                        <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] mt-1">
+                        <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] mt-1">
                             (Likes + Komentar + Share + Save) / Reach
                         </p>
                     </div>
                 </div>
 
                 {/* Search & Facet Filter Toolbar */}
-                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3.5 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-wrap items-center gap-2.5">
+                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3.5 rounded-xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-wrap items-center gap-2.5">
                     <div className="relative flex-1 min-w-[220px]">
                         <Search className="w-4 h-4 absolute left-3 top-2.5 text-[var(--md-sys-color-on-surface-muted)] pointer-events-none" />
                         <input
@@ -500,7 +512,7 @@ export default function InstagramLibraryIndex({
                             placeholder="Cari judul, caption, atau SPARC-2026-XXXX..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full h-9 pl-9 pr-3 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 focus:border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-muted)]"
+                            className="w-full h-9 pl-9 pr-3 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-muted)] transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none"
                         />
                     </div>
 
@@ -512,7 +524,7 @@ export default function InstagramLibraryIndex({
                             setMonthFilter(v);
                             visitWithQuery({ month: v, page: 1 });
                         }}
-                        className="h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-3 text-[var(--md-sys-color-on-surface)] font-medium focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 cursor-pointer capitalize"
+                        className={`h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-3 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                     >
                         <option value="all">Semua Bulan</option>
                         {monthOptions.map((ym) => (
@@ -530,7 +542,7 @@ export default function InstagramLibraryIndex({
                             setFormatFilter(v);
                             visitWithQuery({ format: v, page: 1 });
                         }}
-                        className="h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-3 text-[var(--md-sys-color-on-surface)] font-medium focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 cursor-pointer"
+                        className={`h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-3 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                     >
                         <option value="all">Format: Semua</option>
                         <option value="reels">Reels / Video</option>
@@ -546,7 +558,7 @@ export default function InstagramLibraryIndex({
                             setSortBy(v);
                             visitWithQuery({ sort: v, page: 1 });
                         }}
-                        className="h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-3 text-[var(--md-sys-color-on-surface)] font-medium focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 cursor-pointer"
+                        className={`h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-3 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                     >
                         <option value="newest">Urutkan: Terbaru</option>
                         <option value="reach">Urutkan: Reach Tertinggi</option>
@@ -557,25 +569,25 @@ export default function InstagramLibraryIndex({
 
                 {/* Instagram Library Table */}
                 {kpi.totalPosts === 0 && !searchQuery && monthFilter === 'all' && formatFilter === 'all' ? (
-                    <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] p-12 text-center space-y-2 shadow-[var(--md-elevation-1)]">
+                    <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-xl border border-[var(--md-sys-color-outline-variant)] p-12 text-center space-y-2 shadow-[var(--md-elevation-1)]">
                         <Images className="w-9 h-9 text-[var(--md-sys-color-on-surface-muted)] mx-auto" />
                         <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                            Belum ada konten Instagram yang ditarik. Klik Sync Instagram untuk menarik postingan dari Meta.
+                            Belum ada konten Instagram yang ditarik. Klik Sync Konten Baru untuk menarik postingan dari Meta.
                         </p>
                     </div>
                 ) : filteredItems.length === 0 ? (
-                    <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] p-12 text-center space-y-2 shadow-[var(--md-elevation-1)]">
+                    <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-xl border border-[var(--md-sys-color-outline-variant)] p-12 text-center space-y-2 shadow-[var(--md-elevation-1)]">
                         <Search className="w-9 h-9 text-[var(--md-sys-color-on-surface-muted)] mx-auto" />
                         <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                             Tidak ada postingan yang cocok dengan filter.
                         </p>
                     </div>
                 ) : (
-                    <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
+                    <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-xs border-collapse">
                                 <thead>
-                                    <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-[11px] font-bold text-[var(--md-sys-color-on-surface-variant)] uppercase tracking-wider">
+                                    <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                                         <th className="py-3 px-4">Thumbnail</th>
                                         <th className="py-3 px-3">Konten</th>
                                         <th className="py-3 px-3">Format</th>
@@ -590,7 +602,7 @@ export default function InstagramLibraryIndex({
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-[var(--md-sys-color-outline-variant)]/60">
-                                    {visibleItems.map((item) => {
+                                    {visibleItems.map((item, idx) => {
                                         const er = formatEr(item);
                                         return (
                                             <tr
@@ -603,7 +615,7 @@ export default function InstagramLibraryIndex({
                                                         <img
                                                             src={item.igThumbnailUrl}
                                                             alt={item.title}
-                                                            loading="lazy"
+                                                            loading={idx < 3 ? 'eager' : 'lazy'}
                                                             className="w-12 h-12 rounded-lg object-cover border border-[var(--md-sys-color-outline-variant)]"
                                                         />
                                                     ) : (
@@ -615,38 +627,38 @@ export default function InstagramLibraryIndex({
                                                 <td className="py-2.5 px-3 min-w-[240px] max-w-sm">
                                                     <div className="flex items-center gap-1.5 mb-0.5">
                                                         <ContentIdBadge contentId={item.contentId} />
-                                                        <span className="sparc-code-id text-[10px] text-[var(--md-sys-color-on-surface-muted)]">
-                                                            {item.publishDate || '—'}
+                                                        <span className="sparc-code-id tabular-nums text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                                            {item.publishDate || '-'}
                                                             {item.publishTime ? ` ${item.publishTime}` : ''}
                                                         </span>
                                                     </div>
-                                                    <div className="font-bold text-[var(--md-sys-color-on-surface)] line-clamp-1">
+                                                    <div className="font-semibold text-[var(--md-sys-color-on-surface)] line-clamp-1">
                                                         {item.title}
                                                     </div>
                                                 </td>
                                                 <td className="py-2.5 px-3 whitespace-nowrap">
                                                     <PlatformChip platform={item.platform} format={item.format} />
                                                 </td>
-                                                <td className="py-2.5 px-3 text-right sparc-code-id font-semibold text-[var(--md-sys-color-on-surface)]">
+                                                <td className="py-2.5 px-3 text-right sparc-code-id tabular-nums font-semibold text-[var(--md-sys-color-on-surface)]">
                                                     {metric(item.reach)}
                                                 </td>
-                                                <td className="py-2.5 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
+                                                <td className="py-2.5 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                                                     {metric(item.views)}
                                                 </td>
-                                                <td className="py-2.5 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
+                                                <td className="py-2.5 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                                                     {metric(item.likes)}
                                                 </td>
-                                                <td className="py-2.5 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
+                                                <td className="py-2.5 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                                                     {metric(item.commentsCount)}
                                                 </td>
-                                                <td className="py-2.5 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
+                                                <td className="py-2.5 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                                                     {metric(item.shares)}
                                                 </td>
-                                                <td className="py-2.5 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
+                                                <td className="py-2.5 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                                                     {metric(item.saves)}
                                                 </td>
                                                 <td
-                                                    className={`py-2.5 px-3 text-right sparc-code-id font-bold ${
+                                                    className={`py-2.5 px-3 text-right sparc-code-id tabular-nums font-semibold ${
                                                         er === '—'
                                                             ? 'text-[var(--md-sys-color-on-surface-muted)]'
                                                             : 'text-[var(--md-sys-color-secondary)]'
@@ -662,7 +674,7 @@ export default function InstagramLibraryIndex({
                                                             rel="noopener noreferrer"
                                                             aria-label={`Buka postingan ${item.title} di Instagram`}
                                                             onClick={(e) => e.stopPropagation()}
-                                                            className="inline-flex items-center justify-center p-1.5 rounded-lg text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 transition-colors"
+                                                            className={`inline-flex items-center justify-center p-1.5 rounded-lg text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                                         >
                                                             <ExternalLink className="w-4 h-4" />
                                                         </a>
@@ -677,17 +689,25 @@ export default function InstagramLibraryIndex({
 
                         {isServerPaginated && serverPagination ? (
                             <div className="px-4 py-3 border-t border-[var(--md-sys-color-outline-variant)] flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <span className="text-[var(--md-sys-color-on-surface-muted)]">
-                                    Menampilkan{' '}
-                                    <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">
-                                        {serverPagination.from.toLocaleString('id-ID')}–{serverPagination.to.toLocaleString('id-ID')}
-                                    </strong>{' '}
-                                    dari{' '}
-                                    <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">
-                                        {serverPagination.total.toLocaleString('id-ID')}
-                                    </strong>{' '}
-                                    postingan • Halaman {serverPagination.currentPage} dari {serverPagination.lastPage}
-                                </span>
+                                <div className="flex flex-wrap items-center gap-2 text-[var(--md-sys-color-on-surface-muted)] tabular-nums">
+                                    <span>
+                                        Menampilkan{' '}
+                                        <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">
+                                            {serverPagination.from.toLocaleString('id-ID')} - {serverPagination.to.toLocaleString('id-ID')}
+                                        </strong>{' '}
+                                        dari{' '}
+                                        <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">
+                                            {serverPagination.total.toLocaleString('id-ID')}
+                                        </strong>{' '}
+                                        postingan
+                                    </span>
+                                    <span className="text-[var(--md-sys-color-outline)]" aria-hidden="true">
+                                        |
+                                    </span>
+                                    <span>
+                                        Halaman {serverPagination.currentPage} dari {serverPagination.lastPage}
+                                    </span>
+                                </div>
                                 {serverPagination.lastPage > 1 && (
                                     <div className="inline-flex items-center gap-1.5">
                                         <Button

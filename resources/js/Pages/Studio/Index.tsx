@@ -12,6 +12,7 @@ import {
     ArrowUpRight,
 } from 'lucide-react';
 import { AppLayout } from '@/Layouts/AppLayout';
+import { PageHeader } from '@/Components/UI/PageHeader';
 import { Button } from '@/Components/UI/Button';
 import { Badge } from '@/Components/UI/Badge';
 import { Modal } from '@/Components/UI/Modal';
@@ -113,19 +114,19 @@ export default function StudioIndex({
             case 'reels_shorts':
                 return (
                     <Badge variant="primary" className="gap-1">
-                        <Video className="w-3 h-3" /> Reels
+                        <Video className="w-3 h-3" aria-hidden="true" /> Reels
                     </Badge>
                 );
             case 'carousel_feed':
                 return (
                     <Badge variant="success" className="gap-1">
-                        <Layers className="w-3 h-3" /> Carousel
+                        <Layers className="w-3 h-3" aria-hidden="true" /> Carousel
                     </Badge>
                 );
             case 'single_feed':
                 return (
                     <Badge variant="default" className="gap-1">
-                        <FileText className="w-3 h-3" /> Single Feed
+                        <FileText className="w-3 h-3" aria-hidden="true" /> Single Feed
                     </Badge>
                 );
         }
@@ -162,29 +163,36 @@ export default function StudioIndex({
     };
 
     return (
-        <AppLayout
-            title="Script Studio"
-            subtitle="Studio penulisan naskah video Reels (Hook-Body-CTA) dan struktur slide Carousel"
-            actions={
-                <Button
-                    size="sm"
-                    variant="primary"
-                    icon={<Plus className="w-3.5 h-3.5" />}
-                    onClick={() => {
-                        createForm.clearErrors();
-                        setCreateModalOpen(true);
-                    }}
-                >
-                    Buat Naskah Baru
-                </Button>
-            }
-        >
+        <AppLayout title="Script Studio">
             <Head title="Script Studio - SPARC" />
+
+            <PageHeader
+                title="Script Studio"
+                subtitle="Studio penulisan naskah video Reels (Hook, Body, CTA) dan struktur slide Carousel"
+                meta={
+                    <Badge variant="default" className="tabular-nums">
+                        {filteredProjects.length} naskah
+                    </Badge>
+                }
+                actions={
+                    <Button
+                        size="md"
+                        variant="primary"
+                        icon={<Plus className="w-4 h-4" aria-hidden="true" />}
+                        onClick={() => {
+                            createForm.clearErrors();
+                            setCreateModalOpen(true);
+                        }}
+                    >
+                        Buat Naskah Baru
+                    </Button>
+                }
+            />
 
             <div className="space-y-6">
                 {/* Search & Filter Header */}
-                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-4 rounded-3xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <div className="flex flex-wrap items-center gap-1.5 bg-[var(--md-sys-color-surface-container-low)] p-1 rounded-2xl border border-[var(--md-sys-color-outline-variant)]/60">
+                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3.5 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-1 bg-[var(--md-sys-color-surface-container-low)] p-1 rounded-lg border border-[var(--md-sys-color-outline-variant)]/60">
                         {STATUS_PILLS.map((st) => {
                             const active = statusFilter === st.id;
                             return (
@@ -192,7 +200,7 @@ export default function StudioIndex({
                                     key={st.id}
                                     type="button"
                                     onClick={() => setStatusFilter(st.id)}
-                                    className={`relative px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${
+                                    className={`relative h-7 px-3 text-xs font-semibold rounded-md transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${
                                         active
                                             ? 'text-[var(--md-sys-color-on-primary)]'
                                             : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
@@ -202,7 +210,7 @@ export default function StudioIndex({
                                         <motion.span
                                             layoutId="studio-status-filter-pill"
                                             transition={MD3_SPRING.indicator}
-                                            className="absolute inset-0 rounded-xl bg-[var(--md-sys-color-primary)] shadow-2xs"
+                                            className="absolute inset-0 rounded-md bg-[var(--md-sys-color-primary)] shadow-2xs"
                                         />
                                     )}
                                     <span className="relative z-10">{st.label}</span>
@@ -216,7 +224,7 @@ export default function StudioIndex({
                             aria-label="Filter format proyek naskah"
                             value={formatFilter}
                             onChange={(e) => setFormatFilter(e.target.value)}
-                            className="h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-3 text-[var(--md-sys-color-on-surface)] font-semibold focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/30 cursor-pointer"
+                            className="h-9 text-xs bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-3 text-[var(--md-sys-color-on-surface)] font-medium outline-none hover:border-[var(--md-sys-color-outline)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                         >
                             <option value="all">Semua Format</option>
                             <option value="reels_shorts">Reels / Shorts</option>
@@ -225,14 +233,14 @@ export default function StudioIndex({
                         </select>
 
                         <div className="relative w-full sm:w-60">
-                            <Search className="w-4 h-4 absolute left-3 top-2.5 text-[var(--md-sys-color-on-surface-variant)] pointer-events-none" />
+                            <Search className="w-4 h-4 absolute left-3 top-2.5 text-[var(--md-sys-color-on-surface-variant)] pointer-events-none" aria-hidden="true" />
                             <input
                                 type="text"
                                 aria-label="Cari naskah"
-                                placeholder="Cari naskah atau PIC..."
+                                placeholder="Cari naskah atau PIC…"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                className="w-full h-9 pl-9 pr-3 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/30 focus:border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/70 transition-colors"
+                                className="w-full h-9 pl-9 pr-3 text-xs bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] rounded-lg outline-none hover:border-[var(--md-sys-color-outline)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:border-[var(--md-sys-color-primary)] focus-visible:transition-none disabled:opacity-50 text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/70 transition-colors"
                             />
                         </div>
                     </div>
@@ -240,8 +248,8 @@ export default function StudioIndex({
 
                 {/* Projects Grid Cards */}
                 {filteredProjects.length === 0 ? (
-                    <div className="py-16 text-center bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-3xl border border-dashed border-[var(--md-sys-color-outline-variant)] space-y-2">
-                        <FileText className="w-10 h-10 text-[var(--md-sys-color-on-surface-variant)]/50 mx-auto mb-2" />
+                    <div className="py-16 text-center bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-dashed border-[var(--md-sys-color-outline-variant)] space-y-2">
+                        <FileText className="w-10 h-10 text-[var(--md-sys-color-on-surface-variant)]/50 mx-auto mb-2" aria-hidden="true" />
                         <p className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
                             Tidak ada proyek naskah yang cocok
                         </p>
@@ -260,14 +268,14 @@ export default function StudioIndex({
                             <motion.div key={project.id} variants={staggerItemVariants}>
                                 <Link
                                     href={`/studio/${project.id}`}
-                                    className="h-full bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-3xl border border-[var(--md-sys-color-outline-variant)] p-5 shadow-[var(--md-elevation-1)] hover:border-[var(--md-sys-color-primary)]/60 hover:shadow-[var(--md-elevation-2)] hover:-translate-y-0.5 transition-all duration-200 group flex flex-col justify-between"
+                                    className="h-full bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] p-5 shadow-[var(--md-elevation-1)] hover:border-[var(--md-sys-color-primary)]/60 hover:shadow-[var(--md-elevation-2)] hover:-translate-y-0.5 active:scale-[0.99] transition-[border-color,box-shadow,transform] duration-200 motion-reduce:transition-none motion-reduce:transform-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2 focus-visible:transition-none group flex flex-col justify-between"
                                 >
                                     <div className="space-y-3">
                                         <div className="flex items-center justify-between gap-2">
                                             <div className="flex items-center gap-1.5">
                                                 {getFormatBadge(project.format)}
                                                 {project.haloapuTicketId && (
-                                                    <span className="font-mono text-[10px] bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] px-1.5 py-0.5 rounded font-bold">
+                                                    <span className="font-mono tabular-nums text-[10px] bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] px-1.5 py-0.5 rounded font-bold">
                                                         #{project.haloapuTicketId}
                                                     </span>
                                                 )}
@@ -278,9 +286,9 @@ export default function StudioIndex({
                                         <div>
                                             <h3 className="font-bold text-sm text-[var(--md-sys-color-on-surface)] group-hover:text-[var(--md-sys-color-primary)] transition-colors line-clamp-2 flex items-start justify-between gap-2">
                                                 <span>{project.title}</span>
-                                                <ArrowUpRight className="w-4 h-4 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity text-[var(--md-sys-color-primary)]" />
+                                                <ArrowUpRight className="w-4 h-4 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity text-[var(--md-sys-color-primary)]" aria-hidden="true" />
                                             </h3>
-                                            <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] mt-1 font-medium">
+                                            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-1 font-medium">
                                                 Pilar: {getPillarLabel(project.pillar)}
                                             </p>
                                         </div>
@@ -288,19 +296,19 @@ export default function StudioIndex({
 
                                     <div className="pt-4 mt-4 border-t border-[var(--md-sys-color-outline-variant)]/70 flex items-center justify-between text-xs text-[var(--md-sys-color-on-surface-variant)]">
                                         <div className="flex items-center gap-1.5">
-                                            <User className="w-3.5 h-3.5" />
+                                            <User className="w-3.5 h-3.5" aria-hidden="true" />
                                             <span className="truncate max-w-[130px] font-medium text-[var(--md-sys-color-on-surface)]">
                                                 {project.picName}
                                             </span>
                                         </div>
 
                                         {project.targetDate ? (
-                                            <div className="flex items-center gap-1 text-[11px]">
-                                                <Calendar className="w-3 h-3" />
+                                            <div className="flex items-center gap-1 text-xs tabular-nums">
+                                                <Calendar className="w-3 h-3" aria-hidden="true" />
                                                 <span>{project.targetDate}</span>
                                             </div>
                                         ) : (
-                                            <span className="text-[11px]">{project.updatedAt}</span>
+                                            <span className="text-xs tabular-nums">{project.updatedAt}</span>
                                         )}
                                     </div>
                                 </Link>

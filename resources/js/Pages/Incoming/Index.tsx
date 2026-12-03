@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import {
     Search,
     Video,
@@ -17,7 +17,6 @@ import {
     RefreshCw,
     CheckCircle2,
     MessageSquare,
-    Clock,
     Pause,
     Play,
     Send,
@@ -26,6 +25,7 @@ import {
 import { AppLayout } from '@/Layouts/AppLayout';
 import { Button } from '@/Components/UI/Button';
 import { Badge } from '@/Components/UI/Badge';
+import { PageHeader } from '@/Components/UI/PageHeader';
 import { Sheet } from '@/Components/UI/Sheet';
 import { Modal } from '@/Components/UI/Modal';
 import { Tabs } from '@/Components/UI/Tabs';
@@ -376,74 +376,84 @@ export default function IncomingIndex({
     ];
 
     return (
-        <AppLayout
-            title="Incoming Requests (API)"
-            subtitle="Sinkronisasi pengajuan produksi konten dari portal layanan HaloAPU"
-            actions={
-                <div className="flex items-center gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        isLoading={isSyncing}
-                        icon={<RefreshCw className="w-3.5 h-3.5" />}
-                        onClick={handleSyncHaloApu}
-                    >
-                        Sync HaloAPU
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={() => router.visit('/content')}>
-                        Ke Content Planner <ArrowRight className="w-3.5 h-3.5" />
-                    </Button>
-                </div>
-            }
-        >
-            <Head title="Incoming Requests - SPARC" />
-
-            <div className="space-y-6">
-                {/* Top Filter Bar */}
-                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-4 rounded-3xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <Tabs tabs={tabsData} activeTab={activeTab} onChange={setActiveTab} />
-
-                    <div className="flex flex-wrap items-center gap-2.5">
-                        <div className="relative w-full sm:w-64">
-                            <Search className="w-4 h-4 absolute left-3 top-2.5 text-[var(--md-sys-color-on-surface-variant)] pointer-events-none" />
-                            <input
-                                type="text"
-                                aria-label="Cari ID tiket atau judul"
-                                placeholder="Cari ID tiket / judul..."
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                className="w-full h-9 pl-9 pr-3 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/30 focus:border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/70"
-                            />
-                        </div>
-
-                        <select
-                            aria-label="Filter status sinkronisasi tiket"
-                            value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                            className="h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-3 text-[var(--md-sys-color-on-surface)] font-semibold focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/30 cursor-pointer"
+        <AppLayout title="Incoming Requests (API)">
+            <PageHeader
+                title="Incoming Requests (API)"
+                subtitle="Sinkronisasi pengajuan produksi konten dari portal layanan HaloAPU"
+                meta={
+                    <Badge variant="default" className="tabular-nums">
+                        {filteredTickets.length} tiket
+                    </Badge>
+                }
+                actions={
+                    <>
+                        <Button
+                            variant="outline"
+                            size="md"
+                            isLoading={isSyncing}
+                            icon={<RefreshCw className="w-3.5 h-3.5" />}
+                            onClick={handleSyncHaloApu}
                         >
-                            <option value="all">Status: Semua</option>
-                            <option value="pending">Menunggu Tindakan</option>
-                            <option value="converted">Sudah Dikonversi</option>
-                            <option value="ignored">Diabaikan</option>
-                        </select>
-                    </div>
-                </div>
+                            Sync HaloAPU
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="md"
+                            onClick={() => router.visit('/content')}
+                        >
+                            <span>Ke Content Planner</span>
+                            <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        </Button>
+                    </>
+                }
+                toolbar={
+                    <div className="w-full flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <Tabs tabs={tabsData} activeTab={activeTab} onChange={setActiveTab} />
 
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="relative w-full sm:w-64">
+                                <Search className="w-4 h-4 absolute left-3 top-2.5 text-[var(--md-sys-color-on-surface-variant)] pointer-events-none" />
+                                <input
+                                    type="search"
+                                    aria-label="Cari ID tiket atau judul"
+                                    placeholder="Cari ID tiket / judul..."
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    className="w-full h-9 pl-9 pr-3 text-xs bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/70 transition-colors focus-visible:transition-none focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:border-[var(--md-sys-color-primary)] disabled:opacity-50"
+                                />
+                            </div>
+
+                            <select
+                                aria-label="Filter status sinkronisasi tiket"
+                                value={statusFilter}
+                                onChange={(e) => setStatusFilter(e.target.value)}
+                                className="h-9 text-xs bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-3 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:transition-none focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:border-[var(--md-sys-color-primary)] disabled:opacity-50"
+                            >
+                                <option value="all">Status: Semua</option>
+                                <option value="pending">Menunggu Tindakan</option>
+                                <option value="converted">Sudah Dikonversi</option>
+                                <option value="ignored">Diabaikan</option>
+                            </select>
+                        </div>
+                    </div>
+                }
+            />
+
+            <div className="space-y-5">
                 {/* Tickets Table */}
-                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-3xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
+                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse text-xs">
                             <thead>
-                                <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-[11px] font-bold text-[var(--md-sys-color-on-surface-variant)] uppercase tracking-wider">
-                                    <th className="py-3.5 px-4">Tiket HaloAPU</th>
-                                    <th className="py-3.5 px-4">Jenis</th>
-                                    <th className="py-3.5 px-4">Judul & Brief</th>
-                                    <th className="py-3.5 px-4">Pemohon</th>
-                                    <th className="py-3.5 px-4">Target Tayang</th>
-                                    <th className="py-3.5 px-4">Status HaloAPU</th>
-                                    <th className="py-3.5 px-4">Status SPARC</th>
-                                    <th className="py-3.5 px-4 text-right">Aksi</th>
+                                <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                                    <th className="py-3 pl-4 pr-2.5 whitespace-nowrap">Tiket HaloAPU</th>
+                                    <th className="py-3 px-2.5 whitespace-nowrap">Jenis</th>
+                                    <th className="py-3 px-2.5">Judul &amp; Brief</th>
+                                    <th className="py-3 px-2.5 whitespace-nowrap">Pemohon</th>
+                                    <th className="py-3 px-2.5 whitespace-nowrap">Target Tayang</th>
+                                    <th className="py-3 px-2.5 whitespace-nowrap">Status HaloAPU</th>
+                                    <th className="py-3 px-2.5 whitespace-nowrap">Status SPARC</th>
+                                    <th className="py-3 pl-2.5 pr-4 text-right whitespace-nowrap">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-[var(--md-sys-color-outline-variant)]/60">
@@ -463,21 +473,27 @@ export default function IncomingIndex({
                                             className="notion-row group cursor-pointer"
                                             onClick={() => handleOpenDetail(ticket)}
                                         >
-                                            <td className="py-3.5 px-4 font-mono font-bold text-[var(--md-sys-color-on-surface)] whitespace-nowrap">
-                                                #{ticket.haloapuTicketId}
-                                                {ticket.updateLogs && ticket.updateLogs.length > 0 && (
-                                                    <span
-                                                        title="Brief diperbarui pemohon"
-                                                        className="ml-1.5 inline-block w-2 h-2 rounded-full bg-[#F59E0B]"
-                                                    />
-                                                )}
+                                            <td className="py-3 pl-4 pr-2.5 tabular-nums font-semibold text-[var(--md-sys-color-on-surface)] whitespace-nowrap">
+                                                <div className="inline-flex items-center gap-1.5">
+                                                    <span className="sparc-code-id font-mono">
+                                                        #{ticket.haloapuTicketId}
+                                                    </span>
+                                                    {ticket.updateLogs && ticket.updateLogs.length > 0 && (
+                                                        <span
+                                                            title="Brief diperbarui pemohon"
+                                                            className="px-1.5 py-0.5 rounded-md bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] text-[10px] font-semibold"
+                                                        >
+                                                            Diperbarui
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </td>
 
-                                            <td className="py-3.5 px-4 whitespace-nowrap">
+                                            <td className="py-3 px-2.5 whitespace-nowrap">
                                                 {getSourceBadge(ticket.sourceType)}
                                             </td>
 
-                                            <td className="py-3.5 px-4 max-w-xs">
+                                            <td className="py-3 px-2.5 max-w-[200px] 2xl:max-w-[260px]">
                                                 <p className="font-bold text-[var(--md-sys-color-on-surface)] line-clamp-1 group-hover:text-[var(--md-sys-color-primary)] transition-colors">
                                                     {ticket.title}
                                                 </p>
@@ -486,60 +502,58 @@ export default function IncomingIndex({
                                                 </p>
                                             </td>
 
-                                            <td className="py-3.5 px-4 whitespace-nowrap text-[var(--md-sys-color-on-surface)]">
+                                            <td className="py-3 px-2.5 whitespace-nowrap text-[var(--md-sys-color-on-surface)]">
                                                 <div className="flex items-center gap-1.5">
-                                                    <User className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-variant)]" />
-                                                    <span className="truncate max-w-[140px] font-medium">
+                                                    <User className="w-3.5 h-3.5 shrink-0 text-[var(--md-sys-color-on-surface-variant)]" />
+                                                    <span className="truncate max-w-[105px] 2xl:max-w-[140px] font-medium">
                                                         {ticket.requesterName}
                                                     </span>
                                                 </div>
                                             </td>
 
-                                            <td className="py-3.5 px-4 whitespace-nowrap text-[var(--md-sys-color-on-surface-variant)] font-medium">
+                                            <td className="py-3 px-2.5 whitespace-nowrap text-[var(--md-sys-color-on-surface-variant)] font-medium tabular-nums">
                                                 <div className="flex items-center gap-1.5">
-                                                    <Calendar className="w-3.5 h-3.5" />
+                                                    <Calendar className="w-3.5 h-3.5 shrink-0" />
                                                     <span>{ticket.targetDate || '-'}</span>
                                                 </div>
                                             </td>
 
-                                            <td className="py-3.5 px-4 whitespace-nowrap">
+                                            <td className="py-3 px-2.5 whitespace-nowrap">
                                                 <div className="flex flex-col gap-1 items-start">
                                                     {getHaloApuStatusBadge(ticket.haloapuStatus)}
                                                     {ticket.isResultAccepted && (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-green-600 dark:text-green-400">
+                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--md-sys-color-secondary)]">
                                                             <CheckCircle2 className="w-2.5 h-2.5" /> Disetujui Pemohon
                                                         </span>
                                                     )}
                                                     {Boolean(ticket.revisionCount && ticket.revisionCount > 0) && (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                                                        <span className="tabular-nums inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--md-sys-color-tertiary)]">
                                                             Revisi ke-{ticket.revisionCount}
                                                         </span>
                                                     )}
                                                     {ticket.isSlaBreached && (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-red-600 dark:text-red-400">
+                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--md-sys-color-error)]">
                                                             <AlertTriangle className="w-2.5 h-2.5" /> SLA Lewat
                                                         </span>
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="py-3.5 px-4 whitespace-nowrap">
+                                            <td className="py-3 px-2.5 whitespace-nowrap">
                                                 {getSyncBadge(ticket.syncStatus)}
                                             </td>
 
                                             <td
-                                                className="py-3.5 px-4 whitespace-nowrap text-right"
+                                                className="py-3 pl-2.5 pr-4 whitespace-nowrap text-right"
                                                 onClick={(e) => e.stopPropagation()}
                                             >
-                                                <div className="flex items-center justify-end gap-1.5">
-                                                    <Link href="/content">
-                                                        <Button
-                                                            size="sm"
-                                                            variant="outline"
-                                                            icon={<Sparkles className="w-3 h-3 text-[var(--md-sys-color-primary)]" />}
-                                                            title="Buka di Content Planner"
-                                                        >
-                                                            Lihat di Planner
-                                                        </Button>
+                                                <div className="flex items-center justify-end gap-1">
+                                                    <Link
+                                                        href="/content"
+                                                        title="Buka di Content Planner"
+                                                        className="inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-xs font-semibold border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] hover:border-[var(--md-sys-color-outline)] transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90"
+                                                    >
+                                                        <Sparkles className="w-3 h-3 shrink-0 text-[var(--md-sys-color-primary)]" />
+                                                        <span>Lihat di Planner</span>
                                                     </Link>
                                                     <Button
                                                         size="sm"
@@ -559,8 +573,8 @@ export default function IncomingIndex({
                         </table>
                     </div>
 
-                    <div className="p-4 border-t border-[var(--md-sys-color-outline-variant)] flex items-center justify-between text-xs text-[var(--md-sys-color-on-surface-variant)] bg-[var(--md-sys-color-surface-container-low)]/60 font-medium">
-                        <span>Menampilkan {filteredTickets.length} tiket</span>
+                    <div className="p-4 border-t border-[var(--md-sys-color-outline-variant)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)] bg-[var(--md-sys-color-surface-container-low)]/60 font-medium">
+                        <span className="tabular-nums">Menampilkan {filteredTickets.length} tiket</span>
                         <span>Sinkronisasi otomatis tiap 15 menit dari HaloAPU</span>
                     </div>
                 </div>
@@ -582,17 +596,17 @@ export default function IncomingIndex({
                                 {getHaloApuStatusBadge(selectedTicket.haloapuStatus)}
                                 {getSyncBadge(selectedTicket.syncStatus)}
                                 {selectedTicket.isSlaBreached && (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-red-500/10 text-red-600 dark:text-red-400 text-xs font-bold">
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-xs font-semibold">
                                         <AlertTriangle className="w-3 h-3" /> SLA Lewat
                                     </span>
                                 )}
                                 {Boolean(selectedTicket.revisionCount && selectedTicket.revisionCount > 0) && (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-bold">
+                                    <span className="tabular-nums inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] text-xs font-semibold">
                                         Revisi ke-{selectedTicket.revisionCount}
                                     </span>
                                 )}
                                 {selectedTicket.isResultAccepted && (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-xs font-semibold">
                                         <CheckCircle2 className="w-3 h-3" /> Disetujui Pemohon
                                     </span>
                                 )}
@@ -602,15 +616,15 @@ export default function IncomingIndex({
                                 href={`https://haloapu.domain.id/admin/tiket/${selectedTicket.haloapuTicketId}`}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--md-sys-color-primary)] hover:underline"
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1"
                             >
                                 Buka di HaloAPU <ExternalLink className="w-3.5 h-3.5" />
                             </a>
                         </div>
 
                         {selectedTicket.updateLogs && selectedTicket.updateLogs.length > 0 && (
-                            <div className="p-4 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 rounded-2xl space-y-2">
-                                <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-300">
+                            <div className="p-4 bg-[var(--md-sys-color-tertiary-container)]/45 border border-[var(--md-sys-color-tertiary)]/35 rounded-2xl space-y-2">
+                                <div className="flex items-center gap-2 text-xs font-semibold text-[var(--md-sys-color-on-tertiary-container)]">
                                     <AlertTriangle className="w-4 h-4" />
                                     Brief Telah Diperbarui oleh Pemohon
                                 </div>
@@ -621,7 +635,7 @@ export default function IncomingIndex({
                                             <span className="line-through text-[var(--md-sys-color-on-surface-variant)] mr-1.5">
                                                 {log.oldValue}
                                             </span>
-                                            <span className="text-[#00A870] dark:text-emerald-400 font-bold">
+                                            <span className="text-[var(--md-sys-color-secondary)] font-semibold">
                                                 {log.newValue}
                                             </span>
                                             <span className="text-[10px] text-[var(--md-sys-color-on-surface-variant)] block">
@@ -639,10 +653,10 @@ export default function IncomingIndex({
                                 <div className="flex items-center justify-between">
                                     <h4 className="text-xs font-bold text-[var(--md-sys-color-on-surface)] flex items-center gap-1.5">
                                         <MessageSquare className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
-                                        Riwayat Interaksi & Revisi HaloAPU ({selectedTicket.logs.length})
+                                        Riwayat Interaksi &amp; Revisi HaloAPU ({selectedTicket.logs.length})
                                     </h4>
                                     {Boolean(selectedTicket.revisionCount && selectedTicket.revisionCount > 0) && (
-                                        <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                                        <span className="tabular-nums text-[11px] font-semibold text-[var(--md-sys-color-tertiary)]">
                                             Total: {selectedTicket.revisionCount}x Revisi
                                         </span>
                                     )}
@@ -695,7 +709,7 @@ export default function IncomingIndex({
                                                     <p
                                                         className={`text-xs mt-1 leading-relaxed ${
                                                             isRevision
-                                                                 ? 'text-amber-800 dark:text-amber-300 font-medium p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20'
+                                                                ? 'text-[var(--md-sys-color-on-tertiary-container)] font-medium p-2.5 rounded-xl bg-[var(--md-sys-color-tertiary-container)]/50 border border-[var(--md-sys-color-tertiary)]/25'
                                                                 : 'text-[var(--md-sys-color-on-surface-variant)]'
                                                         }`}
                                                     >
@@ -710,7 +724,7 @@ export default function IncomingIndex({
                         )}
 
                         <div className="space-y-1.5">
-                            <h4 className="text-sm font-black text-[var(--md-sys-color-on-surface)]">
+                            <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
                                 {selectedTicket.title}
                             </h4>
                             <p className="text-xs text-[var(--md-sys-color-on-surface)] leading-relaxed bg-[var(--md-sys-color-surface-container-low)] p-4 rounded-2xl border border-[var(--md-sys-color-outline-variant)]">
@@ -724,13 +738,13 @@ export default function IncomingIndex({
                                 <div className="grid grid-cols-2 gap-2 text-[11px]">
                                     <div>
                                         <span className="text-[var(--md-sys-color-on-surface-muted)] block">Tenggat Respons:</span>
-                                        <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                                        <span className="font-semibold text-[var(--md-sys-color-on-surface)] tabular-nums">
                                             {selectedTicket.slaResponseDeadline ? new Date(selectedTicket.slaResponseDeadline).toLocaleString('id-ID') : '-'}
                                         </span>
                                     </div>
                                     <div>
                                         <span className="text-[var(--md-sys-color-on-surface-muted)] block">Tenggat Selesai:</span>
-                                        <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                                        <span className="font-semibold text-[var(--md-sys-color-on-surface)] tabular-nums">
                                             {selectedTicket.slaResolutionDeadline ? new Date(selectedTicket.slaResolutionDeadline).toLocaleString('id-ID') : '-'}
                                         </span>
                                     </div>
@@ -739,7 +753,7 @@ export default function IncomingIndex({
                         )}
 
                         <div className="space-y-3">
-                            <h5 className="text-xs font-bold text-[var(--md-sys-color-on-surface-variant)] uppercase tracking-wider">
+                            <h5 className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                                 Data Formulir Pengajuan (HaloAPU Snapshot)
                             </h5>
                             <div className="bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-2xl p-4 divide-y divide-[var(--md-sys-color-outline-variant)]/60 space-y-2.5">
@@ -764,7 +778,7 @@ export default function IncomingIndex({
                         </div>
 
                         <div className="space-y-3">
-                            <h5 className="text-xs font-bold text-[var(--md-sys-color-on-surface-variant)] uppercase tracking-wider">
+                            <h5 className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                                 Berkas Lampiran ({selectedTicket.attachments.length})
                             </h5>
                             {selectedTicket.attachments.length === 0 ? (
@@ -780,7 +794,7 @@ export default function IncomingIndex({
                                         return (
                                             <div
                                                 key={file.id || i}
-                                                className="rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3 space-y-2.5"
+                                                className="rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3 space-y-2.5"
                                             >
                                                 <div className="flex items-center justify-between gap-2">
                                                     <div className="flex items-center gap-2.5 min-w-0">
@@ -793,7 +807,7 @@ export default function IncomingIndex({
                                                             {file.fileName}
                                                         </span>
                                                         {file.fileSize && (
-                                                            <span className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] shrink-0">
+                                                            <span className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] shrink-0 tabular-nums">
                                                                 ({file.fileSize})
                                                             </span>
                                                         )}
@@ -802,7 +816,7 @@ export default function IncomingIndex({
                                                         <button
                                                             type="button"
                                                             onClick={() => setPreviewImage({ url: fileProxyUrl, title: file.fileName })}
-                                                            className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-primary)] hover:text-white transition-colors"
+                                                            className="h-8 px-2.5 rounded-lg text-xs font-semibold bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-primary-filled)] hover:text-[var(--md-sys-color-on-primary)] transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 cursor-pointer active:opacity-90 disabled:opacity-50"
                                                         >
                                                             Lihat
                                                         </button>
@@ -810,14 +824,15 @@ export default function IncomingIndex({
                                                             href={fileProxyUrl}
                                                             target="_blank"
                                                             rel="noreferrer"
-                                                            className="p-1 rounded-lg text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-primary)] transition-colors"
+                                                            aria-label={`Buka ${file.fileName} di tab baru`}
+                                                            className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-primary)] transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1"
                                                             title="Buka / Unduh di Tab Baru"
                                                         >
                                                             <ExternalLink className="w-3.5 h-3.5" />
                                                         </a>
                                                         {file.id && (
                                                             savedAssetIds.includes(String(file.id)) ? (
-                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
                                                                     <CheckCircle2 className="w-3.5 h-3.5" /> Tersimpan
                                                                 </span>
                                                             ) : (
@@ -838,16 +853,15 @@ export default function IncomingIndex({
                                                 {/* Inline Image Preview Thumbnail */}
                                                 {isImg && (
                                                     <div
-                                                        className="rounded-xl overflow-hidden border border-[var(--md-sys-color-outline-variant)]/60 bg-black/5 dark:bg-black/20 max-h-52 flex items-center justify-center cursor-pointer group relative"
+                                                        className="rounded-xl overflow-hidden border border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container)] max-h-52 flex items-center justify-center cursor-pointer group relative"
                                                         onClick={() => setPreviewImage({ url: fileProxyUrl, title: file.fileName })}
                                                     >
                                                         <img
                                                             src={fileProxyUrl}
                                                             alt={file.fileName}
-                                                            className="max-h-52 w-full object-contain group-hover:scale-[1.02] transition-transform duration-200"
-                                                            loading="lazy"
+                                                            className="max-h-52 w-full object-contain"
                                                         />
-                                                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-bold gap-1.5">
+                                                        <div className="absolute inset-0 bg-[var(--md-sys-color-scrim)] opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-[var(--md-sys-color-on-primary)] text-xs font-semibold gap-1.5">
                                                             <Eye className="w-4 h-4" /> Klik untuk Memperbesar
                                                         </div>
                                                     </div>
@@ -894,7 +908,7 @@ export default function IncomingIndex({
                                                 variant="outline"
                                                 size="sm"
                                                 isLoading={isResuming}
-                                                icon={<Play className="w-3.5 h-3.5 text-emerald-600" />}
+                                                icon={<Play className="w-3.5 h-3.5 text-[var(--md-sys-color-secondary)]" />}
                                                 onClick={handleResumeSla}
                                             >
                                                 Lanjutkan (Resume)
@@ -907,7 +921,7 @@ export default function IncomingIndex({
                                                     type="button"
                                                     variant="outline"
                                                     size="sm"
-                                                    icon={<Pause className="w-3.5 h-3.5 text-amber-600" />}
+                                                    icon={<Pause className="w-3.5 h-3.5 text-[var(--md-sys-color-tertiary)]" />}
                                                     onClick={() => {
                                                         setPauseCatatan('');
                                                         setPauseModalOpen(true);
@@ -924,7 +938,7 @@ export default function IncomingIndex({
                                                 type="button"
                                                 variant="outline"
                                                 size="sm"
-                                                icon={<Send className="w-3.5 h-3.5 text-blue-600" />}
+                                                icon={<Send className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />}
                                                 onClick={() => {
                                                     setDeliverUrl('');
                                                     setDeliverCatatan('');
@@ -941,7 +955,7 @@ export default function IncomingIndex({
                                             variant="ghost"
                                             size="sm"
                                             icon={<XCircle className="w-3.5 h-3.5" />}
-                                            className="text-red-600 hover:text-red-700 hover:bg-red-500/10 dark:text-red-400"
+                                            className="text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/50"
                                             onClick={() => {
                                                 setRejectCatatan('');
                                                 setRejectModalOpen(true);
@@ -965,15 +979,12 @@ export default function IncomingIndex({
                             </div>
 
                             <div className="flex items-center gap-2">
-                                <Link href="/content">
-                                    <Button
-                                        type="button"
-                                        variant="primary"
-                                        size="sm"
-                                        icon={<Sparkles className="w-4 h-4" />}
-                                    >
-                                        Buka di Planner
-                                    </Button>
+                                <Link
+                                    href="/content"
+                                    className="inline-flex h-8 items-center gap-1.5 px-3 rounded-lg text-xs font-semibold bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)] hover:bg-[var(--md-sys-color-primary-hover)] shadow-[var(--md-elevation-1)] transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90"
+                                >
+                                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                                    <span>Buka di Planner</span>
                                 </Link>
                                 <Button
                                     type="button"
@@ -1034,7 +1045,7 @@ export default function IncomingIndex({
             <Modal
                 isOpen={pauseModalOpen}
                 onClose={() => setPauseModalOpen(false)}
-                title={`Minta Informasi Tambahan (Pause SLA) — #${selectedTicket?.haloapuTicketId}`}
+                title={`Minta Informasi Tambahan (Pause SLA): #${selectedTicket?.haloapuTicketId}`}
                 description="Timer SLA HaloAPU akan dijeda (status pending) sampai pemohon memberikan informasi atau bahan yang diminta."
                 maxWidth="md"
             >
@@ -1065,7 +1076,7 @@ export default function IncomingIndex({
                             isLoading={isPausing}
                             onClick={handleConfirmPauseSla}
                         >
-                            Jeda SLA & Kirim Permintaan
+                            Jeda SLA &amp; Kirim Permintaan
                         </Button>
                     </div>
                 </div>
@@ -1075,7 +1086,7 @@ export default function IncomingIndex({
             <Modal
                 isOpen={replyModalOpen}
                 onClose={() => setReplyModalOpen(false)}
-                title={`Kirim Pesan ke Pemohon — #${selectedTicket?.haloapuTicketId}`}
+                title={`Kirim Pesan ke Pemohon: #${selectedTicket?.haloapuTicketId}`}
                 description={`Pesan balasan akan dicatat pada riwayat tiket #${selectedTicket?.haloapuTicketId} dan diteruskan ke portal pemohon HaloAPU.`}
                 maxWidth="md"
             >
@@ -1117,7 +1128,7 @@ export default function IncomingIndex({
             <Modal
                 isOpen={deliverModalOpen}
                 onClose={() => setDeliverModalOpen(false)}
-                title={`Kirim Hasil Produksi (Solve) — #${selectedTicket?.haloapuTicketId}`}
+                title={`Kirim Hasil Produksi (Solve): #${selectedTicket?.haloapuTicketId}`}
                 description="Tandai tiket telah selesai dikerjakan dan kirim tautan hasil publikasi/desain ke pemohon untuk ditinjau."
                 maxWidth="md"
             >
@@ -1156,7 +1167,7 @@ export default function IncomingIndex({
                             disabled={!deliverUrl.trim()}
                             onClick={handleConfirmDeliver}
                         >
-                            Kirim Hasil & Selesaikan
+                            Kirim Hasil &amp; Selesaikan
                         </Button>
                     </div>
                 </div>
@@ -1171,7 +1182,7 @@ export default function IncomingIndex({
             >
                 {previewImage && (
                     <div className="space-y-3">
-                        <div className="rounded-2xl overflow-hidden border border-[var(--md-sys-color-outline-variant)] bg-black/5 dark:bg-black/20 flex items-center justify-center max-h-[75vh]">
+                        <div className="rounded-2xl overflow-hidden border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container)] flex items-center justify-center max-h-[75vh]">
                             <img
                                 src={previewImage.url}
                                 alt={previewImage.title}
@@ -1187,7 +1198,7 @@ export default function IncomingIndex({
                                     href={previewImage.url}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="inline-flex items-center gap-1 font-bold text-[var(--md-sys-color-primary)] hover:underline"
+                                    className="inline-flex items-center gap-1 font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1"
                                 >
                                     Buka Ukuran Asli <ExternalLink className="w-3.5 h-3.5" />
                                 </a>

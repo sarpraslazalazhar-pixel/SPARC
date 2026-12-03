@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -34,6 +34,7 @@ import { Badge } from '@/Components/UI/Badge';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import { Modal } from '@/Components/UI/Modal';
+import { PageHeader } from '@/Components/UI/PageHeader';
 import { Select } from '@/Components/UI/Select';
 import {
     ContentIdBadge,
@@ -96,20 +97,61 @@ interface FlattenedDashboardTask {
     parentItem: SparcContentItem;
 }
 
-const PASTEL_STYLES = [
-    'panze-pastel-peach',
-    'panze-pastel-blue',
-    'panze-pastel-pink',
-    'panze-pastel-mint',
+const BAR_FILLS = [
+    'bg-[var(--md-sys-color-error)]',
+    'bg-[var(--md-sys-color-tertiary)]',
+    'bg-[var(--md-sys-color-primary)]',
+    'bg-[var(--md-sys-color-secondary)]',
+    'bg-[var(--md-sys-color-info)]',
 ] as const;
 
-const BAR_GRADIENTS = [
-    'bg-gradient-to-r from-[#7C3AED] to-[#9333EA]',
-    'bg-gradient-to-r from-[#EF4444] to-[#F87171]',
-    'bg-gradient-to-r from-[#0EA5E9] to-[#38BDF8]',
-    'bg-gradient-to-r from-[#059669] to-[#10B981]',
-    'bg-gradient-to-r from-[#F59E0B] to-[#FBBF24]',
-] as const;
+const FOCUS_RING_CLASS =
+    'outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--md-sys-color-surface)] focus-visible:transition-none';
+
+function getInitials(name?: string | null): string {
+    const parts = (name || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) {
+        return 'SP';
+    }
+    if (parts.length === 1) {
+        return parts[0].slice(0, 2).toUpperCase();
+    }
+    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+}
+
+const PersonAvatar: React.FC<{
+    name: string;
+    src?: string | null;
+    sizeClass?: string;
+}> = ({ name, src, sizeClass = 'w-9 h-9 text-xs' }) => {
+    const [imgFailed, setImgFailed] = useState(false);
+
+    if (src && !imgFailed) {
+        return (
+            <img
+                src={src}
+                alt={name}
+                onError={() => setImgFailed(true)}
+                className={cn(
+                    sizeClass,
+                    'rounded-full object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0'
+                )}
+            />
+        );
+    }
+
+    return (
+        <span
+            aria-hidden="true"
+            className={cn(
+                sizeClass,
+                'rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-outline-variant)] font-semibold flex items-center justify-center shrink-0 select-none'
+            )}
+        >
+            {getInitials(name)}
+        </span>
+    );
+};
 
 const PLATFORM_LABELS: Record<string, string> = {
     all: 'Semua Kanal',
@@ -130,7 +172,7 @@ function addDaysIso(isoDate: string, days: number): string {
 
 function formatShortIndoDate(isoDate: string): string {
     if (!isoDate) {
-        return '—';
+        return '-';
     }
     const clean = isoDate.slice(0, 10);
     const [, m, d] = clean.split('-').map(Number);
@@ -169,48 +211,48 @@ function buildSmoothSvgPath(points: Array<{ x: number; y: number }>): string {
 function renderTaskLeadingBadge(platform: SocialPlatform, taskType: ProductionTaskItem['taskType']) {
     if (platform === 'instagram') {
         return (
-            <span className="w-7 h-7 rounded-xl bg-gradient-to-br from-orange-500 via-pink-500 to-purple-600 text-white flex items-center justify-center shadow-2xs">
+            <span className="w-7 h-7 rounded-lg bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-center shrink-0">
                 <InstagramIcon className="w-3.5 h-3.5" />
             </span>
         );
     }
     if (platform === 'tiktok') {
         return (
-            <span className="w-7 h-7 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 flex items-center justify-center shadow-2xs">
+            <span className="w-7 h-7 rounded-lg bg-[var(--md-sys-color-inverse-surface)] text-[var(--md-sys-color-inverse-on-surface)] flex items-center justify-center shrink-0">
                 <TikTokIcon className="w-3.5 h-3.5" />
             </span>
         );
     }
     if (platform === 'youtube' || taskType === 'video') {
         return (
-            <span className="w-7 h-7 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-2xs">
+            <span className="w-7 h-7 rounded-lg bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] flex items-center justify-center shrink-0">
                 {platform === 'youtube' ? <YoutubeIcon className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}
             </span>
         );
     }
     if (platform === 'website') {
         return (
-            <span className="w-7 h-7 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 flex items-center justify-center shadow-2xs">
+            <span className="w-7 h-7 rounded-lg bg-[var(--md-sys-color-info-container)] text-[var(--md-sys-color-on-info-container)] flex items-center justify-center shrink-0">
                 <Globe className="w-3.5 h-3.5" />
             </span>
         );
     }
     if (platform === 'whatsapp') {
         return (
-            <span className="w-7 h-7 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-2xs">
+            <span className="w-7 h-7 rounded-lg bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] flex items-center justify-center shrink-0">
                 <MessageCircle className="w-3.5 h-3.5" />
             </span>
         );
     }
     if (taskType === 'design') {
         return (
-            <span className="w-7 h-7 rounded-xl bg-pink-600 text-white flex items-center justify-center shadow-2xs">
+            <span className="w-7 h-7 rounded-lg bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] flex items-center justify-center shrink-0">
                 <Palette className="w-3.5 h-3.5" />
             </span>
         );
     }
     return (
-        <span className="w-7 h-7 rounded-xl bg-[#1546D8] text-white flex items-center justify-center shadow-2xs">
+        <span className="w-7 h-7 rounded-lg bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center shrink-0">
             <Sparkles className="w-3.5 h-3.5" />
         </span>
     );
@@ -596,7 +638,7 @@ export default function DashboardIndex({
                         ? `${val.reach.toLocaleString('id-ID')} Reach`
                         : 'Menunggu metrik tayang',
                 pct: val.posts > 0 ? Math.max(12, Math.round((val.posts / maxPosts) * 100)) : 4,
-                colorClass: BAR_GRADIENTS[idx % BAR_GRADIENTS.length],
+                colorClass: BAR_FILLS[idx % BAR_FILLS.length],
                 href: platformKey === 'instagram' ? '/instagram/library' : '/report',
             }));
         }
@@ -614,7 +656,7 @@ export default function DashboardIndex({
                     countText: `${member.activeTasks} tugas`,
                     metaText: `${member.effortHours}/${member.capacityHours} jam (${pct}%)`,
                     pct,
-                    colorClass: BAR_GRADIENTS[idx % BAR_GRADIENTS.length],
+                    colorClass: BAR_FILLS[idx % BAR_FILLS.length],
                     href: '/team',
                 };
             });
@@ -631,7 +673,7 @@ export default function DashboardIndex({
                 countText: `${overdueCount}`,
                 metaText: overdueCount > 0 ? 'Perlu Percepatan' : 'Tenggat Aman',
                 pct: overdueCount > 0 ? Math.max(22, Math.round((overdueCount / denom) * 100)) : 8,
-                colorClass: BAR_GRADIENTS[0],
+                colorClass: BAR_FILLS[0],
                 href: '/content?status=all',
             },
             {
@@ -640,7 +682,7 @@ export default function DashboardIndex({
                 countText: `${reviewCount}`,
                 metaText: `${readyCount} Siap Tayang`,
                 pct: reviewCount > 0 ? Math.max(24, Math.round((reviewCount / denom) * 100)) : 10,
-                colorClass: BAR_GRADIENTS[1],
+                colorClass: BAR_FILLS[1],
                 href: '/content?view=kanban',
             },
             {
@@ -649,7 +691,7 @@ export default function DashboardIndex({
                 countText: `${inProdCount}`,
                 metaText: `${ongoingTeamTaskCount} Sub-Tugas Aktif`,
                 pct: inProdCount > 0 ? Math.max(28, Math.round((inProdCount / denom) * 100)) : 12,
-                colorClass: BAR_GRADIENTS[2],
+                colorClass: BAR_FILLS[2],
                 href: '/content?view=kanban',
             },
             {
@@ -658,7 +700,7 @@ export default function DashboardIndex({
                 countText: `${pubCount}/${monthlyTarget}`,
                 metaText: `${pubTargetPct}% Target HUMAS`,
                 pct: Math.max(18, pubTargetPct),
-                colorClass: BAR_GRADIENTS[3],
+                colorClass: BAR_FILLS[3],
                 href: '/publishing',
             },
             {
@@ -667,7 +709,7 @@ export default function DashboardIndex({
                 countText: `${draftCount}`,
                 metaText: 'Tahap Perencanaan',
                 pct: draftCount > 0 ? Math.max(18, Math.round((draftCount / denom) * 100)) : 10,
-                colorClass: BAR_GRADIENTS[4],
+                colorClass: BAR_FILLS[4],
                 href: '/content?status=briefing',
             },
         ];
@@ -847,13 +889,13 @@ export default function DashboardIndex({
                 key: 'in_progress',
                 label: 'Dalam Produksi',
                 count: donutStats.inProgress,
-                color: '#F97316',
+                color: 'var(--sparc-brand-yellow)',
             },
             {
                 key: 'completed',
                 label: 'Sudah Tayang',
                 count: donutStats.completed,
-                color: '#0EA5E9',
+                color: 'var(--md-sys-color-info)',
             },
             {
                 key: 'planning',
@@ -931,12 +973,12 @@ export default function DashboardIndex({
     const activeReachXY = reachCoords[activeTrendIndex] ?? { x: 160, y: 60 };
     const activeInterXY = interCoords[activeTrendIndex] ?? { x: 160, y: 120 };
 
-    // Topbar Center Capsule Bar (Portaled into AppLayout Topbar)
-    const periodCapsuleBar = (
+    // PageHeader Period Segmented Control (Hari Ini | Minggu Ini | Bulan Ini)
+    const periodSegmentedControl = (
         <div
             role="tablist"
             aria-label="Filter Periode Dashboard"
-            className="inline-flex items-center gap-1.5"
+            className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container)] p-1"
         >
             {(
                 [
@@ -954,228 +996,243 @@ export default function DashboardIndex({
                         aria-selected={active}
                         onClick={() => setPeriod(tab.id)}
                         className={cn(
-                            'px-4 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]',
+                            'h-7 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap active:opacity-90 disabled:opacity-50',
+                            FOCUS_RING_CLASS,
                             active
-                                ? 'panze-pill-active shadow-xs'
-                                : 'bg-[var(--md-sys-color-surface)] border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-low)]'
+                                ? 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]/70'
+                                : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                         )}
                     >
                         {tab.label}
                     </button>
                 );
             })}
-            <Link
-                href="/report"
-                className="px-4 py-1.5 rounded-full text-xs font-semibold border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
-            >
-                Laporan
-            </Link>
         </div>
     );
 
     const activeDonutMeta = donutSegments.find((s) => s.key === hoveredSegment);
 
     return (
-        <AppLayout
-            title="Dashboard HUMAS"
-            hideTopbarTitle
-            headerCenter={periodCapsuleBar}
-        >
-            <Head title="Dashboard HUMAS — SPARC v3" />
+        <AppLayout title="Dashboard HUMAS">
+            <PageHeader
+                title="Dashboard HUMAS"
+                subtitle="Kelola dan pantau alur kerja konten terpadu"
+                actions={periodSegmentedControl}
+                toolbar={
+                    <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        {/* Global Cross-Module Search Capsule */}
+                        <div ref={searchContainerRef} className="relative w-full sm:max-w-md">
+                            <div className="relative flex items-center">
+                                <Search className="w-4 h-4 text-[var(--md-sys-color-on-surface-muted)] absolute left-3 pointer-events-none" />
+                                <input
+                                    type="search"
+                                    value={searchQuery}
+                                    onFocus={() => setSearchFocused(true)}
+                                    onChange={(e) => {
+                                        setSearchQuery(e.target.value);
+                                        setSearchFocused(true);
+                                    }}
+                                    placeholder="Cari konten, tugas, agenda, atau tiket HALO APU..."
+                                    aria-label="Cari lintas modul di Dashboard HUMAS"
+                                    className={cn(
+                                        'w-full h-9 pl-9 pr-9 rounded-lg bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-xs text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-muted)] hover:border-[var(--md-sys-color-outline)] focus:border-[var(--md-sys-color-primary)] transition-colors disabled:opacity-50',
+                                        FOCUS_RING_CLASS
+                                    )}
+                                />
+                                {searchQuery && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setSearchQuery('')}
+                                        aria-label="Bersihkan kata kunci"
+                                        className={cn(
+                                            'absolute right-2 p-1 rounded-md text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer transition-colors active:opacity-80',
+                                            FOCUS_RING_CLASS
+                                        )}
+                                    >
+                                        <X className="w-3.5 h-3.5" />
+                                    </button>
+                                )}
+                            </div>
+
+                            {/* Instant Cross-Module Results Dropdown */}
+                            <AnimatePresence>
+                                {searchFocused && searchResults && (
+                                    <motion.div
+                                        initial={{ opacity: 0, y: 6, scale: 0.99 }}
+                                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                                        exit={{ opacity: 0, y: 4, scale: 0.99 }}
+                                        transition={{ duration: 0.14 }}
+                                        className="absolute right-0 left-0 mt-2 z-40 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-3)] p-3 max-h-[420px] overflow-y-auto space-y-3"
+                                    >
+                                        {searchResults.total === 0 ? (
+                                            <div className="py-6 text-center text-xs text-[var(--md-sys-color-on-surface-muted)]">
+                                                Tidak ditemukan konten, tugas, agenda, atau tiket untuk "{searchQuery}".
+                                            </div>
+                                        ) : (
+                                            <>
+                                                {searchResults.matchedContent.length > 0 && (
+                                                    <div className="space-y-1">
+                                                        <div className="px-2.5 text-xs font-semibold text-[var(--md-sys-color-on-surface-muted)]">
+                                                            Item Konten (<span className="tabular-nums">{searchResults.matchedContent.length}</span>)
+                                                        </div>
+                                                        {searchResults.matchedContent.map((item) => (
+                                                            <button
+                                                                key={item.id}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setSelectedItem(item);
+                                                                    setSearchFocused(false);
+                                                                }}
+                                                                className={cn(
+                                                                    'w-full text-left px-2.5 py-2 rounded-xl hover:bg-[var(--md-sys-color-surface-container)] flex items-center justify-between gap-2 cursor-pointer transition-colors active:opacity-90',
+                                                                    FOCUS_RING_CLASS
+                                                                )}
+                                                            >
+                                                                <div className="min-w-0">
+                                                                    <div className="flex items-center gap-1.5">
+                                                                        <ContentIdBadge contentId={item.contentId} />
+                                                                        <StatusChip status={item.status} compact />
+                                                                    </div>
+                                                                    <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate mt-0.5">
+                                                                        {item.title}
+                                                                    </p>
+                                                                </div>
+                                                                <ArrowUpRight className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)] shrink-0" />
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                )}
+
+                                                {searchResults.matchedTasks.length > 0 && (
+                                                    <div className="space-y-1">
+                                                        <div className="px-2.5 text-xs font-semibold text-[var(--md-sys-color-on-surface-muted)]">
+                                                            Sub-Tugas Produksi (<span className="tabular-nums">{searchResults.matchedTasks.length}</span>)
+                                                        </div>
+                                                        {searchResults.matchedTasks.map((t) => (
+                                                            <button
+                                                                key={t.id}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setSelectedItem(t.parentItem);
+                                                                    setSearchFocused(false);
+                                                                }}
+                                                                className={cn(
+                                                                    'w-full text-left px-2.5 py-2 rounded-xl hover:bg-[var(--md-sys-color-surface-container)] flex items-center justify-between gap-2 cursor-pointer transition-colors active:opacity-90',
+                                                                    FOCUS_RING_CLASS
+                                                                )}
+                                                            >
+                                                                <div className="min-w-0">
+                                                                    <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
+                                                                        {t.title}
+                                                                    </p>
+                                                                    <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate">
+                                                                        PIC: {t.assignedTo} ({t.parentItem.contentId})
+                                                                    </p>
+                                                                </div>
+                                                                <ChevronRight className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)] shrink-0" />
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                )}
+
+                                                {searchResults.matchedTickets.length > 0 && (
+                                                    <div className="space-y-1">
+                                                        <div className="px-2.5 text-xs font-semibold text-[var(--md-sys-color-on-surface-muted)]">
+                                                            Tiket HALO APU (<span className="tabular-nums">{searchResults.matchedTickets.length}</span>)
+                                                        </div>
+                                                        {searchResults.matchedTickets.map((t) => (
+                                                            <button
+                                                                key={t.id}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setSelectedTicket(t);
+                                                                    setSearchFocused(false);
+                                                                }}
+                                                                className={cn(
+                                                                    'w-full text-left px-2.5 py-2 rounded-xl hover:bg-[var(--md-sys-color-surface-container)] flex items-center justify-between gap-2 cursor-pointer transition-colors active:opacity-90',
+                                                                    FOCUS_RING_CLASS
+                                                                )}
+                                                            >
+                                                                <div className="min-w-0">
+                                                                    <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
+                                                                        #{t.haloapuTicketId}: {t.title}
+                                                                    </p>
+                                                                    <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate">
+                                                                        {t.requesterName}
+                                                                    </p>
+                                                                </div>
+                                                                <ChevronRight className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)] shrink-0" />
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                )}
+
+                                                {searchResults.matchedActivities.length > 0 && (
+                                                    <div className="space-y-1">
+                                                        <div className="px-2.5 text-xs font-semibold text-[var(--md-sys-color-on-surface-muted)]">
+                                                            Agenda Lembaga (<span className="tabular-nums">{searchResults.matchedActivities.length}</span>)
+                                                        </div>
+                                                        {searchResults.matchedActivities.map((act) => (
+                                                            <Link
+                                                                key={act.id}
+                                                                href="/calendar"
+                                                                onClick={() => setSearchFocused(false)}
+                                                                className={cn(
+                                                                    'px-2.5 py-2 rounded-xl hover:bg-[var(--md-sys-color-surface-container)] flex items-center justify-between gap-2 transition-colors',
+                                                                    FOCUS_RING_CLASS
+                                                                )}
+                                                            >
+                                                                <div className="min-w-0">
+                                                                    <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
+                                                                        {act.title}
+                                                                    </p>
+                                                                    <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] tabular-nums">
+                                                                        {formatShortIndoDate(act.activityDate)}
+                                                                    </p>
+                                                                </div>
+                                                                <ArrowUpRight className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)] shrink-0" />
+                                                            </Link>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </>
+                                        )}
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                            <span className="tabular-nums">
+                                <strong className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                                    {pipelineMetrics.totalCount}
+                                </strong>{' '}
+                                konten terpantau
+                            </span>
+                            <span className="h-3.5 w-px bg-[var(--md-sys-color-outline-variant)]" aria-hidden="true" />
+                            <span className="tabular-nums">
+                                <strong className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                                    {openHaloTickets.length}
+                                </strong>{' '}
+                                tiket HALO APU aktif
+                            </span>
+                        </div>
+                    </div>
+                }
+            />
 
             <motion.div
                 variants={staggerContainerVariants}
                 initial="hidden"
                 animate="show"
-                className="space-y-6"
+                className="space-y-5"
             >
                 {/* =================================================================
-                    AI PERIOD DIGEST — newest strategy summary (hidden until generated)
+                    AI PERIOD DIGEST: newest strategy summary (hidden until generated)
                    ================================================================= */}
                 <motion.div variants={staggerItemVariants}>
                     <DashboardAiDigestWidget />
                 </motion.div>
-
-                {/* =================================================================
-                    HERO HEADER ROW: Eyebrow + Bold Title & Pill Spotlight Search
-                   ================================================================= */}
-                <motion.section
-                    variants={staggerItemVariants}
-                    className="flex flex-col md:flex-row md:items-center justify-between gap-4"
-                >
-                    <div>
-                        <p className="text-xs sm:text-[13px] font-medium text-[var(--md-sys-color-on-surface-muted)]">
-                            Kelola dan pantau alur kerja konten terpadu
-                        </p>
-                        <h1 className="text-2xl sm:text-[30px] font-extrabold text-[var(--md-sys-color-on-surface)] tracking-tight leading-tight mt-0.5">
-                            Dashboard HUMAS
-                        </h1>
-                    </div>
-
-                    {/* Global Cross-Module Search Capsule */}
-                    <div ref={searchContainerRef} className="relative w-full md:w-[390px] lg:w-[440px]">
-                        <div className="relative flex items-center">
-                            <Search className="w-4 h-4 text-[var(--md-sys-color-on-surface-muted)] absolute left-4 pointer-events-none" />
-                            <input
-                                type="search"
-                                value={searchQuery}
-                                onFocus={() => setSearchFocused(true)}
-                                onChange={(e) => {
-                                    setSearchQuery(e.target.value);
-                                    setSearchFocused(true);
-                                }}
-                                placeholder="Cari konten, tugas, agenda, atau tiket HALO APU..."
-                                aria-label="Cari lintas modul di Dashboard HUMAS"
-                                className="w-full h-12 pl-11 pr-10 rounded-full bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)] text-xs sm:text-[13px] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-muted)] shadow-2xs outline-none focus:border-[var(--md-sys-color-primary)] focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/20 transition-all"
-                            />
-                            {searchQuery && (
-                                <button
-                                    type="button"
-                                    onClick={() => setSearchQuery('')}
-                                    aria-label="Bersihkan kata kunci"
-                                    className="absolute right-3.5 p-1 rounded-full text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer"
-                                >
-                                    <X className="w-3.5 h-3.5" />
-                                </button>
-                            )}
-                        </div>
-
-                        {/* Instant Cross-Module Results Dropdown */}
-                        <AnimatePresence>
-                            {searchFocused && searchResults && (
-                                <motion.div
-                                    initial={{ opacity: 0, y: 6, scale: 0.99 }}
-                                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                                    exit={{ opacity: 0, y: 4, scale: 0.99 }}
-                                    transition={{ duration: 0.14 }}
-                                    className="absolute right-0 left-0 mt-2 z-40 rounded-3xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-3)] p-3 max-h-[420px] overflow-y-auto space-y-3"
-                                >
-                                    {searchResults.total === 0 ? (
-                                        <div className="py-6 text-center text-xs text-[var(--md-sys-color-on-surface-muted)]">
-                                            Tidak ditemukan konten, tugas, agenda, atau tiket untuk "{searchQuery}".
-                                        </div>
-                                    ) : (
-                                        <>
-                                            {searchResults.matchedContent.length > 0 && (
-                                                <div className="space-y-1">
-                                                    <div className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-[var(--md-sys-color-on-surface-muted)]">
-                                                        Item Konten ({searchResults.matchedContent.length})
-                                                    </div>
-                                                    {searchResults.matchedContent.map((item) => (
-                                                        <button
-                                                            key={item.id}
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setSelectedItem(item);
-                                                                setSearchFocused(false);
-                                                            }}
-                                                            className="w-full text-left px-2.5 py-2 rounded-2xl hover:bg-[var(--md-sys-color-surface-container)] flex items-center justify-between gap-2 cursor-pointer transition-colors"
-                                                        >
-                                                            <div className="min-w-0">
-                                                                <div className="flex items-center gap-1.5">
-                                                                    <ContentIdBadge contentId={item.contentId} />
-                                                                    <StatusChip status={item.status} compact />
-                                                                </div>
-                                                                <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate mt-0.5">
-                                                                    {item.title}
-                                                                </p>
-                                                            </div>
-                                                            <ArrowUpRight className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)] shrink-0" />
-                                                        </button>
-                                                    ))}
-                                                </div>
-                                            )}
-
-                                            {searchResults.matchedTasks.length > 0 && (
-                                                <div className="space-y-1">
-                                                    <div className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-[var(--md-sys-color-on-surface-muted)]">
-                                                        Sub-Tugas Produksi ({searchResults.matchedTasks.length})
-                                                    </div>
-                                                    {searchResults.matchedTasks.map((t) => (
-                                                        <button
-                                                            key={t.id}
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setSelectedItem(t.parentItem);
-                                                                setSearchFocused(false);
-                                                            }}
-                                                            className="w-full text-left px-2.5 py-2 rounded-2xl hover:bg-[var(--md-sys-color-surface-container)] flex items-center justify-between gap-2 cursor-pointer transition-colors"
-                                                        >
-                                                            <div className="min-w-0">
-                                                                <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
-                                                                    {t.title}
-                                                                </p>
-                                                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate">
-                                                                    PIC: {t.assignedTo} • {t.parentItem.contentId}
-                                                                </p>
-                                                            </div>
-                                                            <ChevronRight className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)] shrink-0" />
-                                                        </button>
-                                                    ))}
-                                                </div>
-                                            )}
-
-                                            {searchResults.matchedTickets.length > 0 && (
-                                                <div className="space-y-1">
-                                                    <div className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-[var(--md-sys-color-on-surface-muted)]">
-                                                        Tiket HALO APU ({searchResults.matchedTickets.length})
-                                                    </div>
-                                                    {searchResults.matchedTickets.map((t) => (
-                                                        <button
-                                                            key={t.id}
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setSelectedTicket(t);
-                                                                setSearchFocused(false);
-                                                            }}
-                                                            className="w-full text-left px-2.5 py-2 rounded-2xl hover:bg-[var(--md-sys-color-surface-container)] flex items-center justify-between gap-2 cursor-pointer transition-colors"
-                                                        >
-                                                            <div className="min-w-0">
-                                                                <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
-                                                                    #{t.haloapuTicketId} — {t.title}
-                                                                </p>
-                                                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate">
-                                                                    {t.requesterName}
-                                                                </p>
-                                                            </div>
-                                                            <ChevronRight className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)] shrink-0" />
-                                                        </button>
-                                                    ))}
-                                                </div>
-                                            )}
-
-                                            {searchResults.matchedActivities.length > 0 && (
-                                                <div className="space-y-1">
-                                                    <div className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-[var(--md-sys-color-on-surface-muted)]">
-                                                        Agenda Lembaga ({searchResults.matchedActivities.length})
-                                                    </div>
-                                                    {searchResults.matchedActivities.map((act) => (
-                                                        <Link
-                                                            key={act.id}
-                                                            href="/calendar"
-                                                            onClick={() => setSearchFocused(false)}
-                                                            className="px-2.5 py-2 rounded-2xl hover:bg-[var(--md-sys-color-surface-container)] flex items-center justify-between gap-2 transition-colors"
-                                                        >
-                                                            <div className="min-w-0">
-                                                                <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
-                                                                    {act.title}
-                                                                </p>
-                                                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
-                                                                    {formatShortIndoDate(act.activityDate)}
-                                                                </p>
-                                                            </div>
-                                                            <ArrowUpRight className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)] shrink-0" />
-                                                        </Link>
-                                                    ))}
-                                                </div>
-                                            )}
-                                        </>
-                                    )}
-                                </motion.div>
-                            )}
-                        </AnimatePresence>
-                    </div>
-                </motion.section>
 
                 {/* =================================================================
                     INSTAGRAM BUSINESS LIVE INSIGHTS & BEST POSTING HOURS STRIP
@@ -1183,14 +1240,14 @@ export default function DashboardIndex({
                 {!igDash?.connected ? (
                     <motion.section
                         variants={staggerItemVariants}
-                        className="panze-bento-card px-5 py-3.5 border border-amber-500/30 bg-amber-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        className="panze-bento-card px-5 py-3.5 border-[var(--md-sys-color-tertiary)]/30 bg-[var(--md-sys-color-tertiary-container)]/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                         <div className="flex items-center gap-3 min-w-0">
-                            <span className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                            <span className="w-9 h-9 rounded-lg bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] flex items-center justify-center shrink-0">
                                 <InstagramIcon className="w-4 h-4" />
                             </span>
                             <div className="min-w-0 text-xs">
-                                <strong className="font-bold text-[var(--md-sys-color-on-surface)] block">
+                                <strong className="font-semibold text-[var(--md-sys-color-on-surface)] block">
                                     Instagram Graph API Belum Terhubung
                                 </strong>
                                 <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
@@ -1201,7 +1258,10 @@ export default function DashboardIndex({
                         {can?.manageSettings && (
                             <Link
                                 href="/settings"
-                                className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] whitespace-nowrap self-start sm:self-center"
+                                className={cn(
+                                    'inline-flex items-center justify-center h-9 px-3.5 rounded-lg text-xs font-semibold bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)] hover:bg-[var(--md-sys-color-primary-hover)] transition-colors whitespace-nowrap self-start sm:self-center active:opacity-90',
+                                    FOCUS_RING_CLASS
+                                )}
                             >
                                 Hubungkan Instagram
                             </Link>
@@ -1210,50 +1270,62 @@ export default function DashboardIndex({
                 ) : (
                     <motion.section
                         variants={staggerItemVariants}
-                        className="panze-bento-card px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                        className="panze-bento-card px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5"
                     >
-                        <div className="flex flex-wrap items-center gap-3 min-w-0">
-                            <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-orange-500 via-pink-500 to-purple-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                        <div className="flex items-start sm:items-center gap-3 min-w-0">
+                            <span className="w-9 h-9 rounded-lg bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] flex items-center justify-center shrink-0">
                                 <InstagramIcon className="w-4 h-4" />
                             </span>
-                            <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2 text-xs">
-                                    <strong className="font-extrabold text-[var(--md-sys-color-on-surface)]">
+                            <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                                    <strong className="font-semibold text-[var(--md-sys-color-on-surface)]">
                                         @{igDash.username || 'instansi'}
                                     </strong>
                                     {igDash.followersCount !== null && igDash.followersCount !== undefined && (
-                                        <span className="sparc-code-id text-[11px] font-bold text-[var(--md-sys-color-on-surface-variant)]">
-                                            • {igDash.followersCount.toLocaleString('id-ID')} pengikut
+                                        <span className="inline-flex items-baseline gap-1 border-l border-[var(--md-sys-color-outline-variant)]/70 pl-3 text-xs">
+                                            <span className="text-[var(--md-sys-color-on-surface-muted)]">Pengikut</span>
+                                            <strong className="tabular-nums font-semibold text-[var(--md-sys-color-on-surface)]">
+                                                {igDash.followersCount.toLocaleString('id-ID')}
+                                            </strong>
                                         </span>
                                     )}
                                     {igDash.accountInsights?.reach_28d !== undefined &&
                                         igDash.accountInsights.reach_28d !== null && (
-                                            <span className="sparc-code-id text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                                                • Reach 28h: {igDash.accountInsights.reach_28d.toLocaleString('id-ID')}
+                                            <span className="inline-flex items-baseline gap-1 border-l border-[var(--md-sys-color-outline-variant)]/70 pl-3 text-xs">
+                                                <span className="text-[var(--md-sys-color-on-surface-muted)]">Reach 28h</span>
+                                                <strong className="tabular-nums font-semibold text-[var(--md-sys-color-secondary)]">
+                                                    {igDash.accountInsights.reach_28d.toLocaleString('id-ID')}
+                                                </strong>
                                             </span>
                                         )}
                                     {igDash.accountInsights?.reach_non_followers !== undefined &&
                                         igDash.accountInsights.reach_non_followers !== null && (
-                                            <span className="sparc-code-id text-[11px] font-bold text-blue-600 dark:text-blue-400">
-                                                • Penonton Baru: {igDash.accountInsights.reach_non_followers.toLocaleString('id-ID')} akun
+                                            <span className="inline-flex items-baseline gap-1 border-l border-[var(--md-sys-color-outline-variant)]/70 pl-3 text-xs">
+                                                <span className="text-[var(--md-sys-color-on-surface-muted)]">Penonton baru</span>
+                                                <strong className="tabular-nums font-semibold text-[var(--md-sys-color-primary)]">
+                                                    {igDash.accountInsights.reach_non_followers.toLocaleString('id-ID')} akun
+                                                </strong>
                                             </span>
                                         )}
                                     {igDash.accountInsights?.profile_views_28d !== undefined &&
                                         igDash.accountInsights.profile_views_28d !== null && (
-                                            <span className="sparc-code-id text-[11px] font-bold text-purple-600 dark:text-purple-400">
-                                                • {igDash.accountInsights.profile_views_28d.toLocaleString('id-ID')} kunjungan profil
+                                            <span className="inline-flex items-baseline gap-1 border-l border-[var(--md-sys-color-outline-variant)]/70 pl-3 text-xs">
+                                                <span className="text-[var(--md-sys-color-on-surface-muted)]">Kunjungan profil</span>
+                                                <strong className="tabular-nums font-semibold text-[var(--md-sys-color-on-surface)]">
+                                                    {igDash.accountInsights.profile_views_28d.toLocaleString('id-ID')}
+                                                </strong>
                                             </span>
                                         )}
                                 </div>
                                 {(igDash.bestPostingHours?.length ?? 0) > 0 && (
-                                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px]">
+                                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                                         <span className="text-[var(--md-sys-color-on-surface-muted)]">
-                                            Jam Tayang Terbaik:
+                                            Jam tayang terbaik:
                                         </span>
                                         {igDash.bestPostingHours?.map((bh) => (
                                             <span
                                                 key={bh}
-                                                className="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-700 dark:text-purple-300 font-bold"
+                                                className="tabular-nums px-2 py-0.5 rounded-md bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/70 text-[var(--md-sys-color-on-surface)] font-medium"
                                             >
                                                 {bh}
                                             </span>
@@ -1266,39 +1338,51 @@ export default function DashboardIndex({
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
                             <Link
                                 href="/instagram/library"
-                                className="px-3 py-1.5 rounded-full text-xs font-bold border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] transition-colors"
+                                className={cn(
+                                    'inline-flex items-center h-9 px-3 rounded-lg text-xs font-semibold border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] transition-colors active:opacity-90',
+                                    FOCUS_RING_CLASS
+                                )}
                             >
                                 Konten IG
                             </Link>
                             <Link
                                 href="/report"
-                                className="px-3 py-1.5 rounded-full text-xs font-bold border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] transition-colors"
+                                className={cn(
+                                    'inline-flex items-center h-9 px-3 rounded-lg text-xs font-semibold border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] transition-colors active:opacity-90',
+                                    FOCUS_RING_CLASS
+                                )}
                             >
                                 Report
                             </Link>
                             <Link
                                 href="/instagram/comments"
-                                className="px-3 py-1.5 rounded-full text-xs font-bold border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] inline-flex items-center gap-1.5 transition-colors"
+                                className={cn(
+                                    'inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] transition-colors active:opacity-90',
+                                    FOCUS_RING_CLASS
+                                )}
                             >
-                                <MessageCircle className="w-3.5 h-3.5 text-purple-600" />
-                                Komentar IG
+                                <MessageCircle className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
+                                <span>Komentar IG</span>
                                 {unrepliedIgCount > 0 && (
-                                    <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-extrabold">
+                                    <span className="tabular-nums px-1.5 py-0.5 rounded-md bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] text-[10px] font-semibold leading-none">
                                         {unrepliedIgCount}
                                     </span>
                                 )}
                             </Link>
                             <Link
                                 href="/grid"
-                                className="px-3 py-1.5 rounded-full text-xs font-bold border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] transition-colors"
+                                className={cn(
+                                    'inline-flex items-center h-9 px-3 rounded-lg text-xs font-semibold border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] transition-colors active:opacity-90',
+                                    FOCUS_RING_CLASS
+                                )}
                             >
                                 Visual Grid 3x3
                             </Link>
                             {(can?.managePublishing || can?.editContent || can?.manageSettings) && (
                                 <Button
                                     type="button"
-                                    variant="ghost"
-                                    size="sm"
+                                    variant="outline"
+                                    size="md"
                                     isLoading={isSyncingIgDash}
                                     icon={<RefreshCw className={`w-3.5 h-3.5 ${isSyncingIgDash ? 'animate-spin' : ''}`} />}
                                     onClick={handleSyncIgFromDashboard}
@@ -1353,14 +1437,15 @@ export default function DashboardIndex({
 
                             {/* Unified Filter Row: Segmented Time Pills + Scope Dropdown */}
                             <div className="flex items-center justify-between gap-2 mt-3.5 @max-xs:flex-col @max-xs:items-stretch">
-                                <div className="flex items-center gap-1 p-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] @max-xs:w-full">
+                                <div className="inline-flex h-9 items-center gap-1 p-1 rounded-lg bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] @max-xs:w-full">
                                     <button
                                         type="button"
                                         onClick={() => setTaskTab('today')}
                                         className={cn(
-                                            'px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer @max-xs:flex-1 @max-xs:py-1.5',
+                                            'h-7 px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer @max-xs:flex-1 active:opacity-90',
+                                            FOCUS_RING_CLASS,
                                             taskTab === 'today'
-                                                ? 'panze-pill-active shadow-2xs'
+                                                ? 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]/70'
                                                 : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                                         )}
                                     >
@@ -1370,9 +1455,10 @@ export default function DashboardIndex({
                                         type="button"
                                         onClick={() => setTaskTab('upcoming')}
                                         className={cn(
-                                            'px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer @max-xs:flex-1 @max-xs:py-1.5',
+                                            'h-7 px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer @max-xs:flex-1 active:opacity-90',
+                                            FOCUS_RING_CLASS,
                                             taskTab === 'upcoming'
-                                                ? 'panze-pill-active shadow-2xs'
+                                                ? 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]/70'
                                                 : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                                         )}
                                     >
@@ -1386,9 +1472,12 @@ export default function DashboardIndex({
                                             type="button"
                                             aria-label="Filter cakupan tugas"
                                             title="Filter Penugasan"
-                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container)] text-xs font-semibold text-[var(--md-sys-color-on-surface)] transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] shrink-0 @max-xs:w-full @max-xs:px-3 @max-xs:py-1.5"
+                                            className={cn(
+                                                'inline-flex h-9 items-center gap-1.5 px-2.5 rounded-lg border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container)] text-xs font-semibold text-[var(--md-sys-color-on-surface)] transition-colors cursor-pointer shrink-0 @max-xs:w-full @max-xs:px-3 active:opacity-90',
+                                                FOCUS_RING_CLASS
+                                            )}
                                         >
-                                            <span className="sparc-code-id w-4 h-4 rounded-full bg-[#0F172A] dark:bg-slate-100 text-white dark:text-slate-900 text-[10px] font-bold flex items-center justify-center">
+                                            <span className="tabular-nums w-4 h-4 rounded-full bg-[var(--md-sys-color-inverse-surface)] text-[var(--md-sys-color-inverse-on-surface)] text-[10px] font-bold flex items-center justify-center">
                                                 {visibleTasks.length}
                                             </span>
                                             <span className="truncate max-w-[80px] @max-xs:max-w-none @max-xs:flex-1 @max-xs:text-left">
@@ -1448,12 +1537,12 @@ export default function DashboardIndex({
                                 </DropdownMenu.Root>
                             </div>
 
-                            {/* Refined Task Cards List (Flex-1) */}
-                            <div className="mt-3.5 space-y-2.5 flex-1 min-h-0 overflow-y-auto pr-1">
+                            {/* Flat Divided Task List (Flex-1) */}
+                            <div className="mt-3.5 flex-1 min-h-0 overflow-y-auto pr-1 divide-y divide-[var(--md-sys-color-outline-variant)]/60">
                                 {visibleTasks.length === 0 ? (
-                                    <div className="p-6 rounded-2xl border border-dashed border-[var(--md-sys-color-outline-variant)] text-center space-y-2 my-2">
+                                    <div className="p-6 rounded-xl bg-[var(--md-sys-color-surface-container-low)] text-center space-y-2 my-2">
                                         <CheckCircle2 className="w-6 h-6 text-[var(--md-sys-color-secondary)] mx-auto" />
-                                        <p className="text-xs font-bold text-[var(--md-sys-color-on-surface)]">
+                                        <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                                             Tidak ada sub-tugas pada filter ini
                                         </p>
                                         <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
@@ -1461,8 +1550,7 @@ export default function DashboardIndex({
                                         </p>
                                     </div>
                                 ) : (
-                                    visibleTasks.map((task, idx) => {
-                                        const pastelClass = PASTEL_STYLES[idx % PASTEL_STYLES.length];
+                                    visibleTasks.map((task) => {
                                         const isDone = task.status === 'done';
                                         const isOverdue = !isDone && task.dueDate < today;
                                         const isSaving = togglingTaskId === task.id;
@@ -1482,20 +1570,20 @@ export default function DashboardIndex({
                                                     }
                                                 }}
                                                 className={cn(
-                                                    'rounded-2xl p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-xs cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] border border-black/5 dark:border-white/5',
-                                                    pastelClass
+                                                    'py-3 px-2 rounded-lg transition-colors hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer active:opacity-95',
+                                                    FOCUS_RING_CLASS
                                                 )}
                                             >
                                                 <div className="flex items-center justify-between gap-2">
                                                     <div className="flex items-center gap-2 min-w-0">
                                                         {renderTaskLeadingBadge(task.parentItem.platform, task.taskType)}
-                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--md-sys-color-on-surface-muted)] truncate">
+                                                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-muted)] truncate">
                                                             {platformTitle}
                                                         </span>
                                                     </div>
 
                                                     <motion.button
-                                                        whileTap={{ scale: 0.86 }}
+                                                        whileTap={{ scale: 0.9 }}
                                                         type="button"
                                                         disabled={isSaving}
                                                         onClick={(e) => handleToggleTaskStatus(e, task)}
@@ -1506,42 +1594,43 @@ export default function DashboardIndex({
                                                         }
                                                         title={isDone ? 'Tandai belum selesai' : 'Tandai selesai'}
                                                         className={cn(
-                                                            'w-6 h-6 rounded-full border flex items-center justify-center transition-colors cursor-pointer shrink-0',
+                                                            'w-6 h-6 rounded-full border flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed',
+                                                            FOCUS_RING_CLASS,
                                                             isDone
-                                                                ? 'bg-emerald-600 border-emerald-600 text-white'
-                                                                : 'border-slate-400/70 dark:border-slate-500 bg-white/75 dark:bg-slate-900/50 text-slate-500 hover:border-emerald-600 hover:text-emerald-600'
+                                                                ? 'bg-[var(--md-sys-color-secondary)] border-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-secondary)]'
+                                                                : 'border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface-variant)] hover:border-[var(--md-sys-color-secondary)] hover:text-[var(--md-sys-color-secondary)]'
                                                         )}
                                                     >
-                                                        <Check className={cn('w-3.5 h-3.5', isSaving && 'animate-pulse')} />
+                                                        <Check className={cn('w-3.5 h-3.5', isSaving && 'motion-safe:animate-pulse')} />
                                                     </motion.button>
                                                 </div>
 
                                                 <h3
                                                     className={cn(
-                                                        'mt-2.5 text-xs font-bold leading-snug text-[var(--md-sys-color-on-surface)]',
+                                                        'mt-2 text-xs font-semibold leading-snug text-[var(--md-sys-color-on-surface)]',
                                                         isDone && 'line-through opacity-70'
                                                     )}
                                                 >
                                                     {task.title}
                                                 </h3>
 
-                                                <p className="mt-1 text-[11px] text-[var(--md-sys-color-on-surface-variant)] line-clamp-1 leading-normal opacity-90">
+                                                <p className="mt-0.5 text-[11px] text-[var(--md-sys-color-on-surface-variant)] line-clamp-1 leading-normal">
                                                     {task.parentItem.title}
                                                 </p>
 
-                                                <div className="mt-2.5 pt-2 border-t border-slate-900/6 dark:border-white/8 flex items-center justify-between gap-2 text-[10px] font-semibold">
+                                                <div className="mt-2 flex items-center justify-between gap-2 text-[11px] font-medium">
                                                     <span className="text-[var(--md-sys-color-on-surface-muted)] truncate">
                                                         PIC: {task.assignedTo}
                                                     </span>
                                                     <span
                                                         className={cn(
-                                                            'sparc-code-id shrink-0 px-2 py-0.5 rounded-full',
+                                                            'tabular-nums shrink-0 px-2 py-0.5 rounded-md',
                                                             isOverdue
-                                                                ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 font-bold'
-                                                                : 'bg-slate-900/6 dark:bg-white/10 text-[var(--md-sys-color-on-surface-variant)]'
+                                                                ? 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] font-semibold'
+                                                                : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]'
                                                         )}
                                                     >
-                                                        {isOverdue ? 'Terlambat • ' : ''}
+                                                        {isOverdue ? 'Terlambat, ' : ''}
                                                         {formatShortIndoDate(task.dueDate)}
                                                     </span>
                                                 </div>
@@ -1554,15 +1643,19 @@ export default function DashboardIndex({
 
                         {/* Bottom Card Footer */}
                         <div className="mt-3 pt-2.5 border-t border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-between shrink-0">
-                            <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
-                                {visibleTasks.filter((t) => t.status !== 'done').length} aktif •{' '}
+                            <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] tabular-nums">
+                                {visibleTasks.filter((t) => t.status !== 'done').length} aktif,{' '}
                                 {allTasks.filter((t) => t.status === 'done').length} selesai
                             </span>
                             <Link
                                 href="/content?view=kanban"
-                                className="inline-flex items-center gap-1 text-xs font-bold text-[var(--md-sys-color-on-surface)] hover:text-[var(--md-sys-color-primary)] transition-colors"
+                                className={cn(
+                                    'inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-on-surface)] hover:text-[var(--md-sys-color-primary)] transition-colors rounded-md px-1 py-0.5',
+                                    FOCUS_RING_CLASS
+                                )}
                             >
-                                Semua Tugas <ChevronRight className="w-3.5 h-3.5" />
+                                <span>Semua Tugas</span>
+                                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
                             </Link>
                         </div>
                     </div>
@@ -1674,13 +1767,14 @@ export default function DashboardIndex({
                                             onMouseLeave={() => setHoveredSegment(null)}
                                             onClick={() => router.visit('/content?status=production')}
                                             className={cn(
-                                                'inline-flex items-center gap-1.5 text-[var(--md-sys-color-on-surface-variant)] px-2 py-0.5 rounded-lg transition-all cursor-pointer',
+                                                'inline-flex items-center gap-1.5 text-[var(--md-sys-color-on-surface-variant)] px-2 py-1 rounded-lg transition-colors cursor-pointer active:opacity-90',
+                                                FOCUS_RING_CLASS,
                                                 hoveredSegment === 'in_progress' && 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] shadow-2xs'
                                             )}
                                         >
-                                            <span className="w-2.5 h-2.5 rounded-full bg-[#F97316] shrink-0" />
+                                            <span className="w-2.5 h-2.5 rounded-full bg-[var(--sparc-brand-yellow)] shrink-0" />
                                             <span>Dalam Produksi:</span>
-                                            <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)] font-bold">
+                                            <strong className="tabular-nums text-[var(--md-sys-color-on-surface)] font-bold">
                                                 {donutStats.inProgress}
                                             </strong>
                                         </button>
@@ -1690,13 +1784,14 @@ export default function DashboardIndex({
                                             onMouseLeave={() => setHoveredSegment(null)}
                                             onClick={() => router.visit('/content?status=published')}
                                             className={cn(
-                                                'inline-flex items-center gap-1.5 text-[var(--md-sys-color-on-surface-variant)] px-2 py-0.5 rounded-lg transition-all cursor-pointer',
+                                                'inline-flex items-center gap-1.5 text-[var(--md-sys-color-on-surface-variant)] px-2 py-1 rounded-lg transition-colors cursor-pointer active:opacity-90',
+                                                FOCUS_RING_CLASS,
                                                 hoveredSegment === 'completed' && 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] shadow-2xs'
                                             )}
                                         >
-                                            <span className="w-2.5 h-2.5 rounded-full bg-[#0EA5E9] shrink-0" />
+                                            <span className="w-2.5 h-2.5 rounded-full bg-[var(--md-sys-color-info)] shrink-0" />
                                             <span>Tayang:</span>
-                                            <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)] font-bold">
+                                            <strong className="tabular-nums text-[var(--md-sys-color-on-surface)] font-bold">
                                                 {donutStats.completed}
                                             </strong>
                                         </button>
@@ -1708,13 +1803,14 @@ export default function DashboardIndex({
                                             onMouseLeave={() => setHoveredSegment(null)}
                                             onClick={() => router.visit('/content?status=briefing')}
                                             className={cn(
-                                                'inline-flex items-center gap-1.5 text-[var(--md-sys-color-on-surface-variant)] px-2 py-0.5 rounded-lg transition-all cursor-pointer',
+                                                'inline-flex items-center gap-1.5 text-[var(--md-sys-color-on-surface-variant)] px-2 py-1 rounded-lg transition-colors cursor-pointer active:opacity-90',
+                                                FOCUS_RING_CLASS,
                                                 hoveredSegment === 'planning' && 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] shadow-2xs'
                                             )}
                                         >
-                                            <span className="w-2.5 h-2.5 rounded-full bg-slate-400 dark:bg-slate-500 shrink-0" />
+                                            <span className="w-2.5 h-2.5 rounded-full bg-[var(--md-sys-color-outline)] shrink-0" />
                                             <span>Perencanaan:</span>
-                                            <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)] font-bold">
+                                            <strong className="tabular-nums text-[var(--md-sys-color-on-surface)] font-bold">
                                                 {donutStats.planning}
                                             </strong>
                                         </button>
@@ -1801,14 +1897,14 @@ export default function DashboardIndex({
                                                     {activePoint.fullLabel ?? activePoint.label}
                                                 </div>
                                                 <div className="flex items-center gap-1.5 font-bold text-[var(--md-sys-color-on-surface)]">
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB]" />
-                                                    <span className="sparc-code-id">
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--md-sys-color-primary)]" />
+                                                    <span className="tabular-nums">
                                                         Reach: {activePoint.reach.toLocaleString('id-ID')}
                                                     </span>
                                                 </div>
                                                 <div className="flex items-center gap-1.5 font-bold text-[var(--md-sys-color-on-surface)]">
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-[#EA580C]" />
-                                                    <span className="sparc-code-id">
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--sparc-brand-yellow)]" />
+                                                    <span className="tabular-nums">
                                                         Interaksi: {activePoint.interactions.toLocaleString('id-ID')}
                                                     </span>
                                                 </div>
@@ -1824,12 +1920,12 @@ export default function DashboardIndex({
                                     >
                                         <defs>
                                             <linearGradient id="sparcReachGrad" x1="0" y1="0" x2="0" y2="1">
-                                                <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.24" />
-                                                <stop offset="100%" stopColor="#3B82F6" stopOpacity="0.01" />
+                                                <stop offset="0%" stopColor="var(--md-sys-color-primary)" stopOpacity="0.22" />
+                                                <stop offset="100%" stopColor="var(--md-sys-color-primary)" stopOpacity="0.01" />
                                             </linearGradient>
                                             <linearGradient id="sparcInterGrad" x1="0" y1="0" x2="0" y2="1">
-                                                <stop offset="0%" stopColor="#F97316" stopOpacity="0.26" />
-                                                <stop offset="100%" stopColor="#F97316" stopOpacity="0.02" />
+                                                <stop offset="0%" stopColor="var(--sparc-brand-yellow)" stopOpacity="0.24" />
+                                                <stop offset="100%" stopColor="var(--sparc-brand-yellow)" stopOpacity="0.02" />
                                             </linearGradient>
                                         </defs>
 
@@ -1895,7 +1991,7 @@ export default function DashboardIndex({
                                             key={`reach-line-${trendPlatform}`}
                                             d={reachLinePath}
                                             fill="none"
-                                            stroke="#2563EB"
+                                            stroke="var(--md-sys-color-primary)"
                                             strokeWidth="2.2"
                                             strokeLinecap="round"
                                             initial={{ opacity: 0 }}
@@ -1906,7 +2002,7 @@ export default function DashboardIndex({
                                             key={`inter-line-${trendPlatform}`}
                                             d={interLinePath}
                                             fill="none"
-                                            stroke="#EA580C"
+                                            stroke="var(--sparc-brand-yellow)"
                                             strokeWidth="2.2"
                                             strokeLinecap="round"
                                             initial={{ opacity: 0 }}
@@ -1938,7 +2034,7 @@ export default function DashboardIndex({
                                             }}
                                             transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
                                             fill="none"
-                                            stroke="#2563EB"
+                                            stroke="var(--md-sys-color-primary)"
                                             strokeWidth="1.5"
                                         />
 
@@ -1951,7 +2047,7 @@ export default function DashboardIndex({
                                             transition={{ type: 'spring', stiffness: 350, damping: 30 }}
                                             r="4.5"
                                             fill="var(--md-sys-color-surface)"
-                                            stroke="#2563EB"
+                                            stroke="var(--md-sys-color-primary)"
                                             strokeWidth="2.4"
                                         />
                                         <motion.circle
@@ -1962,7 +2058,7 @@ export default function DashboardIndex({
                                             transition={{ type: 'spring', stiffness: 350, damping: 30 }}
                                             r="4.5"
                                             fill="var(--md-sys-color-surface)"
-                                            stroke="#EA580C"
+                                            stroke="var(--sparc-brand-yellow)"
                                             strokeWidth="2.4"
                                         />
 
@@ -2024,15 +2120,16 @@ export default function DashboardIndex({
                                     </p>
                                 </div>
 
-                                {/* Quick Segmented Pills */}
-                                <div className="flex items-center gap-1 p-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shrink-0 self-start sm:self-auto">
+                                {/* Quick Segmented Control */}
+                                <div className="inline-flex h-9 items-center gap-1 p-1 rounded-lg bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shrink-0 self-start sm:self-auto">
                                     <button
                                         type="button"
                                         onClick={() => setOverviewMode('pipeline')}
                                         className={cn(
-                                            'px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer',
+                                            'h-7 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer active:opacity-90',
+                                            FOCUS_RING_CLASS,
                                             overviewMode === 'pipeline'
-                                                ? 'panze-pill-active shadow-2xs'
+                                                ? 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]/70'
                                                 : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                                         )}
                                     >
@@ -2042,9 +2139,10 @@ export default function DashboardIndex({
                                         type="button"
                                         onClick={() => setOverviewMode('channels')}
                                         className={cn(
-                                            'px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer',
+                                            'h-7 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer active:opacity-90',
+                                            FOCUS_RING_CLASS,
                                             overviewMode === 'channels'
-                                                ? 'panze-pill-active shadow-2xs'
+                                                ? 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]/70'
                                                 : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                                         )}
                                     >
@@ -2055,9 +2153,10 @@ export default function DashboardIndex({
                                             type="button"
                                             onClick={() => setOverviewMode('workload')}
                                             className={cn(
-                                                'px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer',
+                                                'h-7 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer active:opacity-90',
+                                                FOCUS_RING_CLASS,
                                                 overviewMode === 'workload'
-                                                    ? 'panze-pill-active shadow-2xs'
+                                                    ? 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]/70'
                                                     : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                                             )}
                                         >
@@ -2071,41 +2170,41 @@ export default function DashboardIndex({
                             <div className="flex items-center flex-wrap gap-2 pt-2 border-t border-[var(--md-sys-color-outline-variant)]/60">
                                 {overviewMode === 'pipeline' && (
                                     <>
-                                        <span className="sparc-code-id text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                                        <span className="tabular-nums text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]">
                                             {pipelineMetrics.overdueCount} Terlambat
                                         </span>
-                                        <span className="sparc-code-id text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                                        <span className="tabular-nums text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
                                             {pipelineMetrics.review} Siap Review
                                         </span>
-                                        <span className="sparc-code-id text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
+                                        <span className="tabular-nums text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-[var(--md-sys-color-info-container)] text-[var(--md-sys-color-on-info-container)]">
                                             {pipelineMetrics.inProd} Dalam Produksi
                                         </span>
-                                        <span className="sparc-code-id text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                        <span className="tabular-nums text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
                                             {pipelineMetrics.pub} Tayang ({monthlyTarget} Target)
                                         </span>
                                     </>
                                 )}
                                 {overviewMode === 'channels' && (
                                     <>
-                                        <span className="sparc-code-id text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                                        <span className="tabular-nums text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
                                             {channelOverviewMeta.activeChannelsCount} Kanal Aktif
                                         </span>
                                         {channelOverviewMeta.topEntry && channelOverviewMeta.topEntry[1].posts > 0 && (
-                                            <span className="sparc-code-id text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
+                                            <span className="tabular-nums text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]/60">
                                                 {PLATFORM_LABELS[channelOverviewMeta.topEntry[0]] ?? channelOverviewMeta.topEntry[0]} Teratas ({channelOverviewMeta.topEntry[1].posts.toLocaleString('id-ID')} Konten)
                                             </span>
                                         )}
-                                        <span className="sparc-code-id text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                        <span className="tabular-nums text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
                                             {igDash?.connected ? `IG @${igDash.username} Tersambung` : 'Distribusi Multi-Kanal'}
                                         </span>
                                     </>
                                 )}
                                 {overviewMode === 'workload' && (
                                     <>
-                                        <span className="sparc-code-id text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                                        <span className="tabular-nums text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
                                             {team.length} Personel Terdaftar
                                         </span>
-                                        <span className="sparc-code-id text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20">
+                                        <span className="tabular-nums text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
                                             Kapasitas Terukur
                                         </span>
                                     </>
@@ -2117,13 +2216,16 @@ export default function DashboardIndex({
                                     <Link
                                         key={bar.id}
                                         href={bar.href}
-                                        className="block group p-2 -mx-2 rounded-2xl hover:bg-[var(--md-sys-color-surface-container)]/50 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+                                        className={cn(
+                                            'block group p-2 -mx-2 rounded-xl hover:bg-[var(--md-sys-color-surface-container)]/50 transition-colors',
+                                            FOCUS_RING_CLASS
+                                        )}
                                     >
                                         <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
                                             <span className="font-bold text-[var(--md-sys-color-on-surface)] group-hover:text-[var(--md-sys-color-primary)] transition-colors truncate">
                                                 {bar.label}
                                             </span>
-                                            <span className="sparc-code-id text-[11px] sm:text-xs text-[var(--md-sys-color-on-surface-muted)] shrink-0 flex items-center gap-2">
+                                            <span className="tabular-nums text-[11px] sm:text-xs text-[var(--md-sys-color-on-surface-muted)] shrink-0 flex items-center gap-2">
                                                 <strong className="text-[var(--md-sys-color-on-surface)] font-bold">
                                                     {bar.countText}
                                                 </strong>
@@ -2131,7 +2233,7 @@ export default function DashboardIndex({
                                                 <span>{bar.metaText}</span>
                                             </span>
                                         </div>
-                                        <div className="h-3.5 rounded-full bg-slate-200/75 dark:bg-[var(--md-sys-color-surface-container-high)] overflow-hidden">
+                                        <div className="h-3 rounded-full bg-[var(--md-sys-color-surface-container-high)] overflow-hidden">
                                             <motion.div
                                                 key={`${overviewMode}-${bar.id}`}
                                                 initial={{ width: 0 }}
@@ -2166,9 +2268,9 @@ export default function DashboardIndex({
                                 </Link>
                             </div>
 
-                            <div className="mt-3.5 space-y-2.5">
+                            <div className="mt-3.5 divide-y divide-[var(--md-sys-color-outline-variant)]/60">
                                 {scheduleCards.length === 0 ? (
-                                    <div className="p-4 rounded-2xl border border-dashed border-[var(--md-sys-color-outline-variant)] text-center text-xs text-[var(--md-sys-color-on-surface-muted)]">
+                                    <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface-container-low)] text-center text-xs text-[var(--md-sys-color-on-surface-muted)]">
                                         Belum ada agenda atau jadwal publikasi terdekat.
                                     </div>
                                 ) : (
@@ -2176,29 +2278,32 @@ export default function DashboardIndex({
                                         <Link
                                             key={ev.id}
                                             href={ev.href}
-                                            className="block rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-low)] hover:border-[var(--md-sys-color-outline)] p-3.5 transition-all group outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+                                            className={cn(
+                                                'block py-3 px-2 -mx-2 rounded-lg hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors group',
+                                                FOCUS_RING_CLASS
+                                            )}
                                         >
                                             <div className="flex items-start justify-between gap-2">
                                                 <div className="min-w-0">
-                                                    <span className="text-[10px] font-semibold text-[var(--md-sys-color-on-surface-muted)] block">
+                                                    <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-muted)] block">
                                                         {ev.eyebrow}
                                                     </span>
-                                                    <h3 className="text-xs font-bold text-[var(--md-sys-color-on-surface)] line-clamp-1 mt-0.5 group-hover:text-[var(--md-sys-color-primary)] transition-colors">
+                                                    <h3 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] line-clamp-1 mt-0.5 group-hover:text-[var(--md-sys-color-primary)] transition-colors">
                                                         {ev.title}
                                                     </h3>
                                                 </div>
                                                 <ArrowUpRight className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)] shrink-0 mt-0.5" />
                                             </div>
 
-                                            <div className="mt-2.5 flex items-center justify-between gap-2">
-                                                <span className="sparc-code-id text-xs font-extrabold text-[var(--md-sys-color-on-surface)]">
+                                            <div className="mt-2 flex items-center justify-between gap-2">
+                                                <span className="tabular-nums text-xs font-bold text-[var(--md-sys-color-on-surface)]">
                                                     {ev.timeBadge}
                                                 </span>
-                                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                                                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
                                                     {ev.platform === 'agenda' ? (
-                                                        <Building2 className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
+                                                        <Building2 className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
                                                     ) : (
-                                                        <Send className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                                                        <Send className="w-3 h-3 text-[var(--md-sys-color-secondary)]" />
                                                     )}
                                                     {ev.subBadge}
                                                 </span>
@@ -2211,9 +2316,13 @@ export default function DashboardIndex({
                             <div className="mt-3 pt-2 border-t border-[var(--md-sys-color-outline-variant)]/60">
                                 <Link
                                     href="/calendar"
-                                    className="inline-flex items-center gap-1 text-xs font-bold text-[var(--md-sys-color-on-surface)] hover:text-[var(--md-sys-color-primary)] transition-colors"
+                                    className={cn(
+                                        'inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-on-surface)] hover:text-[var(--md-sys-color-primary)] transition-colors rounded-md px-1 py-0.5',
+                                        FOCUS_RING_CLASS
+                                    )}
                                 >
-                                    Lihat Semua Jadwal <ChevronRight className="w-3.5 h-3.5" />
+                                    <span>Lihat Semua Jadwal</span>
+                                    <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
                                 </Link>
                             </div>
                         </div>
@@ -2228,7 +2337,7 @@ export default function DashboardIndex({
                                                 ? 'Tiket HALO APU'
                                                 : 'Menunggu Approval'}
                                         </h2>
-                                        <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                        <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] tabular-nums">
                                             {rightQueueMode === 'tickets'
                                                 ? `${openHaloTickets.length} permintaan belum dikonversi`
                                                 : `${pendingApprovals.length} konten siap ditinjau pimpinan`}
@@ -2241,7 +2350,7 @@ export default function DashboardIndex({
                                                 type="button"
                                                 aria-label="Ganti antrean kanan bawah"
                                                 title="Pilih Antrean Tiket atau Approval"
-                                                className="panze-icon-btn shrink-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+                                                className="panze-icon-btn shrink-0 cursor-pointer"
                                             >
                                                 <SlidersHorizontal className="w-3.5 h-3.5" />
                                             </button>
@@ -2281,17 +2390,20 @@ export default function DashboardIndex({
                                     </DropdownMenu.Root>
                                 </div>
 
-                                <div className="mt-3.5 space-y-2.5">
+                                <div className="mt-3.5 divide-y divide-[var(--md-sys-color-outline-variant)]/60">
                                     {rightQueueMode === 'tickets' ? (
                                         openHaloTickets.length === 0 ? (
-                                            <div className="p-5 rounded-2xl border border-dashed border-[var(--md-sys-color-outline-variant)] text-center space-y-1.5">
+                                            <div className="p-5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] text-center space-y-1.5">
                                                 <Inbox className="w-5 h-5 text-[var(--md-sys-color-secondary)] mx-auto" />
-                                                <p className="text-xs font-bold text-[var(--md-sys-color-on-surface)]">
+                                                <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                                                     Semua tiket HALO APU tertangani
                                                 </p>
                                                 <Link
                                                     href="/incoming"
-                                                    className="inline-block text-[11px] font-semibold text-[var(--md-sys-color-primary)] hover:underline"
+                                                    className={cn(
+                                                        'inline-block text-[11px] font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded px-1 py-0.5',
+                                                        FOCUS_RING_CLASS
+                                                    )}
                                                 >
                                                     Lihat Riwayat Incoming
                                                 </Link>
@@ -2300,60 +2412,61 @@ export default function DashboardIndex({
                                             openHaloTickets.slice(0, 3).map((ticket) => (
                                                 <div
                                                     key={ticket.id}
-                                                    className="rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-low)] p-3.5 flex items-start gap-3"
+                                                    className="py-3 px-2 -mx-2 rounded-lg hover:bg-[var(--md-sys-color-surface-container-low)]/75 transition-colors flex items-start gap-3"
                                                 >
-                                                    <img
-                                                        src={ticket.requesterAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(ticket.requesterName || 'HaloAPU')}&background=1546D8&color=fff&size=128&bold=true`}
-                                                        alt={ticket.requesterName}
-                                                        onError={(e) => {
-                                                            (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(ticket.requesterName || 'HaloAPU')}&background=1546D8&color=fff&size=128&bold=true`;
-                                                        }}
-                                                        className="w-9 h-9 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0 mt-0.5"
+                                                    <PersonAvatar
+                                                        name={ticket.requesterName || 'HaloAPU'}
+                                                        src={ticket.requesterAvatar}
+                                                        sizeClass="w-8 h-8 text-[11px] mt-0.5"
                                                     />
                                                     <div className="min-w-0 flex-1">
-                                                        <p className="text-xs font-bold text-[var(--md-sys-color-on-surface)] truncate">
-                                                            {ticket.requesterName}
-                                                        </p>
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
+                                                                {ticket.requesterName}
+                                                            </p>
+                                                            <span className="tabular-nums text-[10px] font-medium text-[var(--md-sys-color-on-surface-muted)] shrink-0">
+                                                                #{ticket.haloapuTicketId}
+                                                            </span>
+                                                        </div>
                                                         <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] line-clamp-2 mt-0.5 leading-relaxed">
                                                             {ticket.brief}
                                                         </p>
-                                                        <div className="mt-2 flex items-center justify-between gap-2">
-                                                            <div className="flex items-center gap-1.5 flex-wrap">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setSelectedTicket(ticket)}
-                                                                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] text-[11px] font-bold text-[var(--md-sys-color-on-surface)] transition-colors cursor-pointer"
-                                                                >
-                                                                    Tinjau <ChevronRight className="w-3 h-3" />
-                                                                </button>
-                                                                {ticket.isSlaBreached && (
-                                                                    <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-red-500/10 text-red-600 dark:text-red-400 text-[10px] font-bold">
-                                                                        <AlertTriangle className="w-2.5 h-2.5" /> SLA
-                                                                    </span>
+                                                        <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setSelectedTicket(ticket)}
+                                                                className={cn(
+                                                                    'inline-flex h-8 items-center gap-1 px-2.5 rounded-lg bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)]/60 text-xs font-semibold text-[var(--md-sys-color-on-surface)] transition-colors cursor-pointer active:opacity-90',
+                                                                    FOCUS_RING_CLASS
                                                                 )}
-                                                                {Boolean(ticket.revisionCount && ticket.revisionCount > 0) && (
-                                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
-                                                                        Rev-{ticket.revisionCount}
-                                                                    </span>
-                                                                )}
-                                                                {ticket.isResultAccepted && (
-                                                                    <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">
-                                                                        <CheckCircle2 className="w-2.5 h-2.5" /> OK
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                            <span className="sparc-code-id text-[10px] text-[var(--md-sys-color-on-surface-muted)]">
-                                                                #{ticket.haloapuTicketId}
-                                                            </span>
+                                                            >
+                                                                <span>Tinjau</span>
+                                                                <ChevronRight className="w-3 h-3" aria-hidden="true" />
+                                                            </button>
+                                                            {ticket.isSlaBreached && (
+                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-[10px] font-semibold">
+                                                                    <AlertTriangle className="w-2.5 h-2.5" /> SLA
+                                                                </span>
+                                                            )}
+                                                            {Boolean(ticket.revisionCount && ticket.revisionCount > 0) && (
+                                                                <span className="tabular-nums inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] text-[10px] font-semibold">
+                                                                    Rev-{ticket.revisionCount}
+                                                                </span>
+                                                            )}
+                                                            {ticket.isResultAccepted && (
+                                                                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-[10px] font-semibold">
+                                                                    <CheckCircle2 className="w-2.5 h-2.5" /> OK
+                                                                </span>
+                                                            )}
                                                         </div>
                                                     </div>
                                                 </div>
                                             ))
                                         )
                                     ) : pendingApprovals.length === 0 ? (
-                                        <div className="p-5 rounded-2xl border border-dashed border-[var(--md-sys-color-outline-variant)] text-center space-y-1.5">
+                                        <div className="p-5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] text-center space-y-1.5">
                                             <CheckCircle2 className="w-5 h-5 text-[var(--md-sys-color-secondary)] mx-auto" />
-                                            <p className="text-xs font-bold text-[var(--md-sys-color-on-surface)]">
+                                            <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                                                 Tidak ada antrean review pimpinan
                                             </p>
                                         </div>
@@ -2361,15 +2474,15 @@ export default function DashboardIndex({
                                         pendingApprovals.slice(0, 3).map((item) => (
                                             <div
                                                 key={item.id}
-                                                className="rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-low)] p-3.5 flex items-start gap-3"
+                                                className="py-3 px-2 -mx-2 rounded-lg hover:bg-[var(--md-sys-color-surface-container-low)]/75 transition-colors flex items-start gap-3"
                                             >
-                                                <img
+                                                <PersonAvatar
+                                                    name={item.picName || 'PIC'}
                                                     src={item.picAvatar}
-                                                    alt={item.picName}
-                                                    className="w-9 h-9 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0 mt-0.5"
+                                                    sizeClass="w-8 h-8 text-[11px] mt-0.5"
                                                 />
                                                 <div className="min-w-0 flex-1">
-                                                    <p className="text-xs font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                                                    <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
                                                         {item.picName}
                                                     </p>
                                                     <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] line-clamp-2 mt-0.5 leading-relaxed">
@@ -2379,19 +2492,25 @@ export default function DashboardIndex({
                                                         <button
                                                             type="button"
                                                             onClick={() => setSelectedItem(item)}
-                                                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] text-[11px] font-bold text-[var(--md-sys-color-on-surface)] transition-colors cursor-pointer"
+                                                            className={cn(
+                                                                'inline-flex h-8 items-center gap-1 px-2.5 rounded-lg bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)]/60 text-xs font-semibold text-[var(--md-sys-color-on-surface)] transition-colors cursor-pointer active:opacity-90',
+                                                                FOCUS_RING_CLASS
+                                                            )}
                                                         >
-                                                            Tinjau <ChevronRight className="w-3 h-3" />
+                                                            <span>Tinjau</span>
+                                                            <ChevronRight className="w-3 h-3" aria-hidden="true" />
                                                         </button>
                                                         {can?.approveContent && (
-                                                            <button
+                                                            <Button
                                                                 type="button"
+                                                                variant="success"
+                                                                size="sm"
                                                                 disabled={approvingId === item.id}
+                                                                isLoading={approvingId === item.id}
                                                                 onClick={() => handleQuickApprove(item)}
-                                                                className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
                                                             >
                                                                 Setujui
-                                                            </button>
+                                                            </Button>
                                                         )}
                                                     </div>
                                                 </div>
@@ -2401,15 +2520,20 @@ export default function DashboardIndex({
                                 </div>
                             </div>
 
-                            <div className="mt-3">
+                            <div className="mt-3 pt-2 border-t border-[var(--md-sys-color-outline-variant)]/60">
                                 <Link
                                     href={rightQueueMode === 'tickets' ? '/incoming' : '/content?view=kanban'}
-                                    className="inline-flex items-center gap-1 text-xs font-bold text-[var(--md-sys-color-on-surface)] hover:text-[var(--md-sys-color-primary)] transition-colors"
+                                    className={cn(
+                                        'inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-on-surface)] hover:text-[var(--md-sys-color-primary)] transition-colors rounded-md px-1 py-0.5',
+                                        FOCUS_RING_CLASS
+                                    )}
                                 >
-                                    {rightQueueMode === 'tickets'
-                                        ? 'Buka Semua Tiket HALO APU'
-                                        : 'Buka Papan Kanban'}{' '}
-                                    <ChevronRight className="w-3.5 h-3.5" />
+                                    <span>
+                                        {rightQueueMode === 'tickets'
+                                            ? 'Buka Semua Tiket HALO APU'
+                                            : 'Buka Papan Kanban'}
+                                    </span>
+                                    <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
                                 </Link>
                             </div>
                         </div>
@@ -2429,15 +2553,16 @@ export default function DashboardIndex({
             >
                 <div className="space-y-4">
                     {can?.updateTasks && can?.editContent && (
-                        <div className="inline-flex p-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]">
+                        <div className="inline-flex h-9 items-center gap-1 p-1 rounded-lg bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]">
                             <button
                                 type="button"
                                 onClick={() => setQuickAddMode('task')}
                                 className={cn(
-                                    'px-3.5 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer',
+                                    'h-7 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer active:opacity-90',
+                                    FOCUS_RING_CLASS,
                                     quickAddMode === 'task'
-                                        ? 'panze-pill-active'
-                                        : 'text-[var(--md-sys-color-on-surface-variant)]'
+                                        ? 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]/70'
+                                        : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                                 )}
                             >
                                 Sub-Tugas Produksi
@@ -2446,10 +2571,11 @@ export default function DashboardIndex({
                                 type="button"
                                 onClick={() => setQuickAddMode('content')}
                                 className={cn(
-                                    'px-3.5 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer',
+                                    'h-7 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer active:opacity-90',
+                                    FOCUS_RING_CLASS,
                                     quickAddMode === 'content'
-                                        ? 'panze-pill-active'
-                                        : 'text-[var(--md-sys-color-on-surface-variant)]'
+                                        ? 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]/70'
+                                        : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                                 )}
                             >
                                 Konten Baru
@@ -2467,7 +2593,7 @@ export default function DashboardIndex({
                             >
                                 {contentItems.map((ci) => (
                                     <option key={ci.id} value={ci.id}>
-                                        {ci.contentId} — {ci.title}
+                                        {ci.contentId}: {ci.title}
                                     </option>
                                 ))}
                             </Select>
@@ -2637,22 +2763,21 @@ export default function DashboardIndex({
             >
                 {selectedTicket && (
                     <div className="space-y-4">
-                        <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]">
-                            <img
-                                src={selectedTicket.requesterAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(selectedTicket.requesterName || 'HaloAPU')}&background=1546D8&color=fff&size=128&bold=true`}
-                                alt={selectedTicket.requesterName}
-                                onError={(e) => {
-                                    (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(selectedTicket.requesterName || 'HaloAPU')}&background=1546D8&color=fff&size=128&bold=true`;
-                                }}
-                                className="w-10 h-10 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0"
+                        <div className="flex items-center gap-3 p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]">
+                            <PersonAvatar
+                                name={selectedTicket.requesterName || 'HaloAPU'}
+                                src={selectedTicket.requesterAvatar}
+                                sizeClass="w-10 h-10 text-xs"
                             />
                             <div className="min-w-0">
                                 <p className="text-xs font-bold text-[var(--md-sys-color-on-surface)]">
                                     {selectedTicket.requesterName}
                                 </p>
-                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] flex items-center gap-1.5 mt-0.5">
-                                    <Clock className="w-3 h-3" /> {selectedTicket.createdAt} • Target{' '}
-                                    {formatShortIndoDate(selectedTicket.targetDate)}
+                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] flex items-center gap-1.5 mt-0.5 tabular-nums">
+                                    <Clock className="w-3 h-3 shrink-0" />
+                                    <span>
+                                        {selectedTicket.createdAt}, Target {formatShortIndoDate(selectedTicket.targetDate)}
+                                    </span>
                                 </p>
                             </div>
                         </div>
@@ -2676,17 +2801,17 @@ export default function DashboardIndex({
                                 </Badge>
                             )}
                             {selectedTicket.isSlaBreached && (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-red-500/10 text-red-600 dark:text-red-400 text-xs font-bold">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-xs font-semibold">
                                     <AlertTriangle className="w-3 h-3" /> SLA Lewat
                                 </span>
                             )}
                             {Boolean(selectedTicket.revisionCount && selectedTicket.revisionCount > 0) && (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-bold">
+                                <span className="tabular-nums inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] text-xs font-semibold">
                                     Revisi ke-{selectedTicket.revisionCount}
                                 </span>
                             )}
                             {selectedTicket.isResultAccepted && (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-xs font-semibold">
                                     <CheckCircle2 className="w-3 h-3" /> Disetujui Pemohon
                                 </span>
                             )}
@@ -2709,7 +2834,7 @@ export default function DashboardIndex({
                                 <div className="rounded-2xl border border-[var(--md-sys-color-outline-variant)] divide-y divide-[var(--md-sys-color-outline-variant)]">
                                     {Object.entries(selectedTicket.formSnapshot).map(([k, v]) => (
                                         <div key={k} className="px-3.5 py-2.5 text-xs">
-                                            <span className="text-[10px] font-bold uppercase text-[var(--md-sys-color-on-surface-muted)] block">
+                                            <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-muted)] block">
                                                 {k}
                                             </span>
                                             <span className="text-[var(--md-sys-color-on-surface)] font-medium mt-0.5 block">

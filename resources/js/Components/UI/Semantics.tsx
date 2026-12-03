@@ -384,12 +384,12 @@ export const PillarTag: React.FC<{
     return (
         <span
             className={cn(
-                'inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-r-md border-l-2 bg-[var(--md-sys-color-surface-container-low)] text-[10px] font-semibold tracking-wide uppercase text-[var(--md-sys-color-on-surface-variant)] select-none',
+                'inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-r-md border-l-2 bg-[var(--md-sys-color-surface-container-low)] text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] select-none',
                 pillarAccent(pillar, pillars),
                 className
             )}
         >
-            <Layers className="w-2.5 h-2.5 opacity-70 shrink-0" />
+            <Layers className="w-3 h-3 opacity-70 shrink-0" />
             <span>{pillarLabel(pillar, pillars)}</span>
         </span>
     );
@@ -401,7 +401,7 @@ export const ContentIdBadge: React.FC<{
 }> = ({ contentId, className }) => (
     <span
         className={cn(
-            'sparc-code-id inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container)] text-[10px] font-mono font-bold text-[var(--md-sys-color-on-surface-variant)] border border-[var(--md-sys-color-outline-variant)]/80 select-all',
+            'sparc-code-id tabular-nums inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container)] text-[11px] font-mono font-semibold text-[var(--md-sys-color-on-surface-variant)] border border-[var(--md-sys-color-outline-variant)]/80 select-all',
             className
         )}
     >
@@ -421,8 +421,8 @@ export const DeadlineBadge: React.FC<{
 }> = ({ date, kind = 'production', isDone = false, todayStr = '2026-10-27', className }) => {
     if (!date) {
         return (
-            <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] sparc-code-id">
-                —
+            <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] sparc-code-id tabular-nums">
+                -
             </span>
         );
     }
@@ -451,7 +451,7 @@ export const DeadlineBadge: React.FC<{
             <span
                 title={`${kind === 'production' ? 'Tenggat Produksi' : 'Jadwal Tayang'} Terlambat (${cleanDate})`}
                 className={cn(
-                    'sparc-code-id inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] border border-[var(--md-sys-color-error)]/30',
+                    'sparc-code-id tabular-nums inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] border border-[var(--md-sys-color-error)]/30',
                     className
                 )}
             >
@@ -467,7 +467,7 @@ export const DeadlineBadge: React.FC<{
             <span
                 title={`${kind === 'production' ? 'Tenggat Produksi' : 'Jadwal Tayang'} Segera (${cleanDate})`}
                 className={cn(
-                    'sparc-code-id inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]',
+                    'sparc-code-id tabular-nums inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]',
                     className
                 )}
             >
@@ -484,7 +484,7 @@ export const DeadlineBadge: React.FC<{
         <span
             title={`${kind === 'production' ? 'Tenggat Produksi' : 'Jadwal Tayang'}: ${cleanDate}`}
             className={cn(
-                'sparc-code-id inline-flex items-center gap-1 text-[11px] text-[var(--md-sys-color-on-surface-variant)]',
+                'sparc-code-id tabular-nums inline-flex items-center gap-1 text-[11px] text-[var(--md-sys-color-on-surface-variant)]',
                 className
             )}
         >

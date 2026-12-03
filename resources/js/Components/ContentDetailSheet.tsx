@@ -59,17 +59,25 @@ interface ContentDetailSheetProps {
     onClose: () => void;
 }
 
-function resolvePicAvatar(item: SparcContentItem, team: SparcTeamMember[] = []): string {
+function resolvePicAvatar(item: SparcContentItem, team: SparcTeamMember[] = []): string | null {
     if (item.picAvatar) {
         return item.picAvatar;
     }
     const matched = team.find(
         (m) => m.name.toLowerCase() === (item.picName || '').toLowerCase()
     );
-    if (matched?.avatar) {
-        return matched.avatar;
+    return matched?.avatar ?? null;
+}
+
+function getInitials(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) {
+        return 'SP';
     }
-    return `https://ui-avatars.com/api/?name=${encodeURIComponent(item.picName || 'PIC')}&background=0F172A&color=fff&size=96&bold=true`;
+    if (parts.length === 1) {
+        return parts[0].slice(0, 2).toUpperCase();
+    }
+    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
 }
 
 export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
@@ -626,7 +634,7 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                             />
                                         )}
                                         <div className="min-w-0">
-                                            <p className="text-[10px] uppercase tracking-wide text-[var(--md-sys-color-on-surface-muted)]">
+                                            <p className="text-xs font-medium text-[var(--md-sys-color-on-surface-muted)]">
                                                 Diajukan (Pemohon)
                                             </p>
                                             <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
@@ -638,14 +646,23 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                 )}
                                 <div className="inline-flex items-center gap-2 min-w-0">
                                     {item.picName && item.picName !== 'Belum Ditugaskan' ? (
-                                        <img
-                                            src={resolvePicAvatar(item, team)}
-                                            alt={item.picName}
-                                            className="w-6 h-6 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0"
-                                        />
+                                        resolvePicAvatar(item, team) ? (
+                                            <img
+                                                src={resolvePicAvatar(item, team) ?? undefined}
+                                                alt={item.picName}
+                                                className="w-6 h-6 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0"
+                                            />
+                                        ) : (
+                                            <span
+                                                aria-hidden="true"
+                                                className="w-6 h-6 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-outline-variant)] text-[10px] font-semibold flex items-center justify-center shrink-0"
+                                            >
+                                                {getInitials(item.picName)}
+                                            </span>
+                                        )
                                     ) : null}
                                     <div className="min-w-0">
-                                        <p className="text-[10px] uppercase tracking-wide text-[var(--md-sys-color-on-surface-muted)]">
+                                        <p className="text-xs font-medium text-[var(--md-sys-color-on-surface-muted)]">
                                             Dipertugaskan (PIC)
                                         </p>
                                         {item.picName && item.picName !== 'Belum Ditugaskan' ? (
@@ -653,7 +670,7 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                                 {item.picName}
                                             </p>
                                         ) : (
-                                            <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+                                            <p className="text-xs font-semibold text-[var(--md-sys-color-tertiary)]">
                                                 Belum ditugaskan
                                             </p>
                                         )}
@@ -682,8 +699,10 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                         <div className="p-3.5 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                             <div className="space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <span className="sparc-eyebrow">Tiket HaloAPU</span>
-                                    <span className="sparc-code-id font-bold text-[var(--md-sys-color-primary)]">
+                                    <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                        Tiket HaloAPU
+                                    </span>
+                                    <span className="sparc-code-id tabular-nums font-bold text-[var(--md-sys-color-primary)]">
                                         #{item.haloapuTicketId || item.ticketId}
                                     </span>
                                     {item.haloapuStatus && (
@@ -700,12 +719,13 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                         </Badge>
                                     )}
                                     {item.isResultAccepted && (
-                                        <span className="text-[10px] font-bold text-green-600 dark:text-green-400">
-                                            ✓ Diterima Pemohon
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--md-sys-color-secondary)]">
+                                            <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                            <span>Diterima Pemohon</span>
                                         </span>
                                     )}
                                     {Boolean(item.revisionCount && item.revisionCount > 0) && (
-                                        <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                                        <span className="sparc-code-id tabular-nums text-[11px] font-semibold text-[var(--md-sys-color-tertiary)]">
                                             Revisi ke-{item.revisionCount}
                                         </span>
                                     )}
@@ -725,15 +745,15 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
 
                     {/* ACTIVE REVISION NOTE ALERT (IF ANY) */}
                     {item.revisionNote && (
-                        <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/35 flex items-start gap-3 text-xs text-amber-900 dark:text-amber-200">
-                            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-tertiary-container)]/50 border border-[var(--md-sys-color-tertiary)]/35 flex items-start gap-3 text-xs text-[var(--md-sys-color-on-tertiary-container)]">
+                            <AlertCircle className="w-4 h-4 text-[var(--md-sys-color-tertiary)] shrink-0 mt-0.5" />
                             <div className="min-w-0 flex-1">
                                 <div className="flex items-center justify-between gap-2 mb-0.5">
-                                    <strong className="font-bold text-amber-800 dark:text-amber-300">
+                                    <strong className="font-semibold">
                                         Catatan Revisi Terakhir
                                     </strong>
                                     {canonicalStatus === 'in_progress' && (
-                                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-200">
+                                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
                                             Perlu Diperbaiki
                                         </span>
                                     )}
@@ -747,14 +767,14 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
 
                     {/* STAGE WORKBENCH: 1. PRODUKSI (IN_PROGRESS) */}
                     {canonicalStatus === 'in_progress' && can?.editContent && (
-                        <div className="p-4 rounded-2xl bg-indigo-500/10 dark:bg-indigo-500/15 border border-indigo-500/25 space-y-3">
+                        <div className="p-4 rounded-xl bg-[var(--md-sys-color-primary-container)]/35 border border-[var(--md-sys-color-primary)]/25 space-y-3">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                                 <div className="flex items-center gap-2.5 min-w-0">
-                                    <div className="w-8 h-8 rounded-xl bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                                    <div className="w-8 h-8 rounded-lg bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
                                         <Video className="w-4 h-4" />
                                     </div>
                                     <div className="min-w-0">
-                                        <h4 className="text-xs font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                                        <h4 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
                                             Tahap Produksi: Kirim Link Video / Desain untuk Review
                                         </h4>
                                         <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
@@ -767,10 +787,10 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                         href={item.resultDesignUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs shrink-0 transition-colors"
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--md-sys-color-primary-filled)] hover:bg-[var(--md-sys-color-primary-hover)] text-[var(--md-sys-color-on-primary)] shadow-[var(--md-elevation-1)] shrink-0 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2"
                                     >
-                                        <ExternalLink className="w-3.5 h-3.5" />
-                                        Buka Video Saat Ini ↗
+                                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                                        <span>Buka Video Saat Ini</span>
                                     </a>
                                 )}
                             </div>
@@ -787,13 +807,13 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                     type="button"
                                     variant="primary"
                                     size="md"
-                                    className="w-full sm:w-auto shrink-0 bg-indigo-600 hover:bg-indigo-700"
+                                    className="w-full sm:w-auto shrink-0"
                                     isLoading={isStatusUpdating}
                                     disabled={!videoLinkInput.trim() || isStatusUpdating}
                                     icon={<Send className="w-3.5 h-3.5" />}
                                     onClick={handleSubmitVideoForReview}
                                 >
-                                    Kirim untuk Di-Review →
+                                    Kirim untuk Di-Review
                                 </Button>
                             </div>
                         </div>
@@ -801,15 +821,15 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
 
                     {/* STAGE WORKBENCH: 2. REVIEW & APPROVAL */}
                     {canonicalStatus === 'review_approval' && (
-                        <div className="p-4 rounded-2xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 space-y-3">
+                        <div className="p-4 rounded-xl bg-[var(--md-sys-color-tertiary-container)]/35 border border-[var(--md-sys-color-tertiary)]/30 space-y-3">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                                 <div className="flex items-center gap-2.5 min-w-0">
-                                    <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                                    <div className="w-8 h-8 rounded-lg bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] flex items-center justify-center shrink-0">
                                         <Video className="w-4 h-4" />
                                     </div>
                                     <div className="min-w-0">
-                                        <h4 className="text-xs font-bold text-[var(--md-sys-color-on-surface)] truncate">
-                                            Tahap Tinjauan: Review Video & Persetujuan Tayang
+                                        <h4 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
+                                            Tahap Tinjauan: Review Video &amp; Persetujuan Tayang
                                         </h4>
                                         <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
                                             {item.resultDesignUrl
@@ -823,10 +843,10 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                         href={item.resultDesignUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-xs shrink-0 transition-colors"
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] hover:opacity-92 shadow-[var(--md-elevation-1)] shrink-0 transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2"
                                     >
-                                        <ExternalLink className="w-3.5 h-3.5" />
-                                        Tonton & Review Video ↗
+                                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                                        <span>Tonton &amp; Review Video</span>
                                     </a>
                                 )}
                             </div>
@@ -835,7 +855,7 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                 <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
                                     <div className="w-full flex-1">
                                         <Input
-                                            placeholder="Masukkan link video review (Drive/Canva/YouTube)..."
+                                            placeholder="Masukkan link video review (Drive/Canva/YouTube)…"
                                             value={videoLinkInput}
                                             onChange={(e) => setVideoLinkInput(e.target.value)}
                                         />
@@ -855,7 +875,7 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
 
                             {/* Reviewer Action Buttons */}
                             {can?.approveContent && (
-                                <div className="pt-2.5 border-t border-amber-500/20 space-y-2.5">
+                                <div className="pt-2.5 border-t border-[var(--md-sys-color-outline-variant)] space-y-2.5">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <Button
                                             type="button"
@@ -875,21 +895,21 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                             type="button"
                                             variant="secondary"
                                             size="sm"
-                                            icon={<AlertCircle className="w-3.5 h-3.5 text-amber-600" />}
+                                            icon={<AlertCircle className="w-3.5 h-3.5 text-[var(--md-sys-color-tertiary)]" />}
                                             onClick={() => setShowRevisionInput((prev) => !prev)}
                                         >
-                                            {showRevisionInput ? 'Tutup Catatan Revisi' : 'Minta Revisi...'}
+                                            {showRevisionInput ? 'Tutup Catatan Revisi' : 'Minta Revisi'}
                                         </Button>
                                     </div>
 
                                     {showRevisionInput && (
-                                        <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-amber-500/30 space-y-2">
-                                            <label className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface)] block">
+                                        <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] space-y-2">
+                                            <label className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] block">
                                                 Tuliskan Catatan Revisi untuk Creator:
                                             </label>
                                             <Textarea
                                                 rows={2}
-                                                placeholder="Contoh: Hook 3 detik awal terlalu lambat, font judul ganti sesuai pedoman..."
+                                                placeholder="Contoh: Hook 3 detik awal terlalu lambat, font judul ganti sesuai pedoman…"
                                                 value={revisionInput}
                                                 onChange={(e) => setRevisionInput(e.target.value)}
                                             />
@@ -910,7 +930,7 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                                     isLoading={isStatusUpdating}
                                                     onClick={handleRequestRevision}
                                                 >
-                                                    Kirim Revisi & Kembalikan ke Produksi
+                                                    Kirim Revisi &amp; Kembalikan ke Produksi
                                                 </Button>
                                             </div>
                                         </div>
@@ -922,14 +942,14 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
 
                     {/* STAGE WORKBENCH: 3. SIAP TAYANG (READY_TO_PUBLISH) */}
                     {canonicalStatus === 'ready_to_publish' && (
-                        <div className="p-4 rounded-2xl bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/30 space-y-3">
+                        <div className="p-4 rounded-xl bg-[var(--md-sys-color-secondary-container)]/40 border border-[var(--md-sys-color-secondary)]/30 space-y-3">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                                 <div className="flex items-center gap-2.5 min-w-0">
-                                    <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                                    <div className="w-8 h-8 rounded-lg bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] flex items-center justify-center shrink-0">
                                         <CheckCircle2 className="w-4 h-4" />
                                     </div>
                                     <div className="min-w-0">
-                                        <h4 className="text-xs font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                                        <h4 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
                                             Siap Tayang: Materi Video / Desain Telah Disetujui
                                         </h4>
                                         <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
@@ -942,10 +962,10 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                         href={item.resultDesignUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs shrink-0 transition-colors"
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-secondary)] hover:opacity-92 shadow-[var(--md-elevation-1)] shrink-0 transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2"
                                     >
-                                        <ExternalLink className="w-3.5 h-3.5" />
-                                        Buka Materi Final ↗
+                                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                                        <span>Buka Materi Final</span>
                                     </a>
                                 )}
                             </div>
@@ -961,9 +981,9 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                     </div>
                                     <Button
                                         type="button"
-                                        variant="primary"
+                                        variant="success"
                                         size="md"
-                                        className="w-full sm:w-auto shrink-0 bg-emerald-600 hover:bg-emerald-700"
+                                        className="w-full sm:w-auto shrink-0"
                                         isLoading={isStatusUpdating}
                                         disabled={!publishedUrlInput.trim() || isStatusUpdating}
                                         icon={<CheckCircle2 className="w-3.5 h-3.5" />}
@@ -978,9 +998,9 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
 
                     {/* STAGE WORKBENCH: 4. SUDAH TAYANG (PUBLISHED) */}
                     {canonicalStatus === 'published' && (
-                        <div className="p-3.5 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                        <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                             <div className="flex items-center gap-2.5 min-w-0">
-                                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
+                                <CheckCircle2 className="w-4 h-4 text-[var(--md-sys-color-secondary)] shrink-0" aria-hidden="true" />
                                 <div className="min-w-0">
                                     <strong className="text-[var(--md-sys-color-on-surface)] block">
                                         Konten Telah Tayang di Media Sosial
@@ -996,9 +1016,10 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                         href={item.resultDesignUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--md-sys-color-outline-variant)] text-[11px] font-semibold text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)]"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--md-sys-color-outline-variant)] text-xs font-medium text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                     >
-                                        <ExternalLink className="w-3 h-3" /> File Video ↗
+                                        <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                                        <span>File Video</span>
                                     </a>
                                 )}
                                 {item.publishedUrl && (
@@ -1006,9 +1027,10 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                         href={item.publishedUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-secondary)] text-xs font-semibold hover:opacity-92 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2"
                                     >
-                                        <ExternalLink className="w-3 h-3" /> Lihat Postingan ↗
+                                        <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                                        <span>Lihat Postingan</span>
                                     </a>
                                 )}
                             </div>
@@ -1020,17 +1042,17 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                         <div className="flex items-center gap-2">
                             <Link
                                 href="/content?view=kanban"
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/30 transition-colors"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/30 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                             >
-                                <Kanban className="w-3.5 h-3.5" />
-                                Papan Kanban →
+                                <Kanban className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>Papan Kanban</span>
                             </Link>
                             <Link
                                 href="/content"
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] transition-colors"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                             >
-                                <TableProperties className="w-3.5 h-3.5" />
-                                Tabel Planner
+                                <TableProperties className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>Tabel Planner</span>
                             </Link>
                         </div>
                     </div>
@@ -1118,7 +1140,7 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                         onChange={(e) => editForm.setData('pic_name', e.target.value)}
                                         disabled={!can?.editContent}
                                     >
-                                        <option value="Belum Ditugaskan">— Belum Ditugaskan —</option>
+                                        <option value="Belum Ditugaskan">Belum Ditugaskan</option>
                                         {editForm.data.pic_name &&
                                             editForm.data.pic_name !== 'Belum Ditugaskan' &&
                                             !team.some((m) => m.name === editForm.data.pic_name) && (
@@ -1233,9 +1255,10 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                                 href={editForm.data.ref_design_url}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-[var(--md-sys-color-primary)] hover:underline"
+                                                className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                             >
-                                                <ExternalLink className="w-3 h-3" /> Buka Referensi Desain ↗
+                                                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                                                <span>Buka Referensi Desain</span>
                                             </a>
                                         )}
                                     </div>
@@ -1253,9 +1276,10 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                                 href={editForm.data.result_design_url}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                                                className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                             >
-                                                <ExternalLink className="w-3 h-3" /> Tonton Video / Desain Review ↗
+                                                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                                                <span>Tonton Video / Desain Review</span>
                                             </a>
                                         )}
                                     </div>
@@ -1275,9 +1299,10 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                                 href={editForm.data.published_url}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                                                className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-[var(--md-sys-color-secondary)] hover:underline rounded outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                             >
-                                                <ExternalLink className="w-3 h-3" /> Buka Postingan Tayang ↗
+                                                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                                                <span>Buka Postingan Tayang</span>
                                             </a>
                                         )}
                                     </div>
@@ -1348,7 +1373,7 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                                     type="button"
                                                     disabled={!can?.updateTasks}
                                                     onClick={() => handleToggleTask(t.id, t.status)}
-                                                    className="flex items-start gap-2.5 text-left min-w-0 cursor-pointer disabled:cursor-default"
+                                                    className="flex items-start gap-2.5 text-left min-w-0 cursor-pointer disabled:cursor-default rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                                 >
                                                     {done ? (
                                                         <CheckCircle2 className="w-4 h-4 text-[var(--md-sys-color-secondary)] shrink-0 mt-0.5" />
@@ -1505,7 +1530,7 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                                 onChange={(e) =>
                                                     commentForm.setData('is_revision_note', e.target.checked)
                                                 }
-                                                className="rounded border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-primary)]"
+                                                className="rounded border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-primary)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                             />
                                             Tandai sebagai catatan revisi
                                         </label>
@@ -1527,19 +1552,19 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                     {/* TAB 3B: PUBLIC INSTAGRAM COMMENTS MODERATION */}
                     {activeTab === 'ig_comments' && (
                         <div className="space-y-3.5">
-                            <div className="p-3 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] flex flex-wrap items-center justify-between gap-2 text-xs">
                                 <div className="flex items-center gap-2">
-                                    <MessageCircle className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                                    <span className="font-bold text-[var(--md-sys-color-on-surface)]">
+                                    <MessageCircle className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
+                                    <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
                                         Komentar Publik Instagram ({igHandleLabel})
                                     </span>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <Link
                                         href={`/instagram/comments${item.id ? `?content_item_id=${item.id.replace(/^ci-/, '')}` : ''}`}
-                                        className="text-[11px] font-bold text-[var(--md-sys-color-primary)] hover:underline"
+                                        className="text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                     >
-                                        Buka Kotak Masuk IG →
+                                        Buka Kotak Masuk IG
                                     </Link>
                                     {(can?.updateTasks || can?.managePublishing) && (
                                         <Button
@@ -1706,8 +1731,8 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                                                 [igc.id]: e.target.value,
                                                             }))
                                                         }
-                                                        placeholder={`Balas ke @${igc.username}...`}
-                                                        className="flex-1 h-8 px-2.5 text-xs rounded-lg bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)]"
+                                                        placeholder={`Balas ke @${igc.username}…`}
+                                                        className="flex-1 h-8 px-2.5 text-xs rounded-lg bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                                     />
                                                     <Button
                                                         type="submit"
@@ -1764,18 +1789,18 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                     {activeTab === 'performa' && (
                         <div className="space-y-4">
                             {/* Meta / Instagram Graph API Sync Banner */}
-                            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-orange-500/10 border border-purple-500/20 space-y-3">
+                            <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] space-y-3">
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                                     <div className="flex items-center gap-2.5 min-w-0">
-                                        <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 flex items-center justify-center text-white shrink-0 shadow-xs">
+                                        <div className="w-8 h-8 rounded-lg bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
                                             <RefreshCw className={`w-4 h-4 ${isSyncingIg ? 'animate-spin' : ''}`} />
                                         </div>
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-2">
-                                                <p className="text-xs font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                                                <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
                                                     Instagram Graph API Insights
                                                 </p>
-                                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                                                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
                                                     {igHandleLabel}
                                                 </span>
                                             </div>
@@ -1815,42 +1840,42 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                 Boolean(item.metricsSyncedAt) ||
                                 (item.views ?? 0) > 0 ||
                                 (item.likes ?? 0) > 0 ? (
-                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-purple-500/20 text-[11px]">
-                                        <div className="px-2.5 py-1.5 rounded-xl bg-[var(--md-sys-color-surface)]/80 border border-[var(--md-sys-color-outline-variant)]">
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-[var(--md-sys-color-outline-variant)] text-[11px]">
+                                        <div className="px-2.5 py-1.5 rounded-lg bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]">
                                             <span className="text-[var(--md-sys-color-on-surface-muted)] block">
                                                 Reach Murni (Meta)
                                             </span>
-                                            <strong className="sparc-code-id text-xs text-[var(--md-sys-color-on-surface)]">
+                                            <strong className="sparc-code-id tabular-nums text-xs text-[var(--md-sys-color-on-surface)]">
                                                 {item.reach !== null && item.reach !== undefined
                                                     ? item.reach.toLocaleString('id-ID')
-                                                    : '—'}
+                                                    : '-'}
                                             </strong>
                                         </div>
-                                        <div className="px-2.5 py-1.5 rounded-xl bg-[var(--md-sys-color-surface)]/80 border border-[var(--md-sys-color-outline-variant)]">
+                                        <div className="px-2.5 py-1.5 rounded-lg bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]">
                                             <span className="text-[var(--md-sys-color-on-surface-muted)] block">
                                                 Saves Murni (Meta)
                                             </span>
-                                            <strong className="sparc-code-id text-xs text-[var(--md-sys-color-on-surface)]">
+                                            <strong className="sparc-code-id tabular-nums text-xs text-[var(--md-sys-color-on-surface)]">
                                                 {item.saves !== null && item.saves !== undefined
                                                     ? item.saves.toLocaleString('id-ID')
-                                                    : '—'}
+                                                    : '-'}
                                             </strong>
                                         </div>
-                                        <div className="px-2.5 py-1.5 rounded-xl bg-[var(--md-sys-color-surface)]/80 border border-[var(--md-sys-color-outline-variant)]">
+                                        <div className="px-2.5 py-1.5 rounded-lg bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]">
                                             <span className="text-[var(--md-sys-color-on-surface-muted)] block">
                                                 ER (%)
                                             </span>
-                                            <strong className="sparc-code-id text-xs text-[var(--md-sys-color-secondary)]">
+                                            <strong className="sparc-code-id tabular-nums text-xs text-[var(--md-sys-color-secondary)]">
                                                 {item.reach && item.reach > 0
                                                     ? `${((((item.likes ?? 0) + (item.commentsCount ?? 0) + (item.shares ?? 0) + (item.saves ?? 0)) / item.reach) * 100).toFixed(1)}%`
-                                                    : '—'}
+                                                    : '-'}
                                             </strong>
                                         </div>
-                                        <div className="px-2.5 py-1.5 rounded-xl bg-[var(--md-sys-color-surface)]/80 border border-[var(--md-sys-color-outline-variant)]">
+                                        <div className="px-2.5 py-1.5 rounded-lg bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]">
                                             <span className="text-[var(--md-sys-color-on-surface-muted)] block">
                                                 {item.reelsAvgWatchTime ? 'Retensi Reels' : 'Sync Terakhir'}
                                             </span>
-                                            <strong className="sparc-code-id text-xs text-[var(--md-sys-color-on-surface)]">
+                                            <strong className="sparc-code-id tabular-nums text-xs text-[var(--md-sys-color-on-surface)]">
                                                 {item.reelsAvgWatchTime
                                                     ? `${item.reelsAvgWatchTime.toFixed(1)} dtk`
                                                     : item.metricsSyncedAt || 'Tersinkronisasi'}
@@ -1859,8 +1884,8 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                     </div>
                                 ) : null}
                                 {item.reach === null && (item.views === null || (item.views ?? 0) === 0) && ((item.likes ?? 0) > 0 || (item.commentsCount ?? 0) > 0) && (
-                                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-800 dark:text-amber-200 flex items-start gap-2">
-                                        <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                                    <div className="p-2.5 rounded-lg bg-[var(--md-sys-color-tertiary-container)]/50 border border-[var(--md-sys-color-tertiary)]/30 text-[11px] text-[var(--md-sys-color-on-tertiary-container)] flex items-start gap-2">
+                                        <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--md-sys-color-tertiary)]" />
                                         <span>
                                             <strong>Postingan Pra-Bisnis (Meta):</strong> Postingan ini diunggah sebelum akun beralih ke Akun Bisnis. Meta Graph API secara resmi tidak mengumpulkan metrik views/reach untuk media sebelum konversi bisnis. Anda dapat memasukkan data tayangan manual di bawah jika memiliki catatan lama.
                                         </span>
@@ -1868,9 +1893,9 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                 )}
 
                                 {showRecentIg && (
-                                    <div className="pt-2 border-t border-purple-500/20 space-y-2">
-                                        <p className="text-[11px] font-bold text-[var(--md-sys-color-on-surface)]">
-                                            Postingan Terbaru dari {igHandleLabel} (klik untuk hubungkan & tarik metrik):
+                                    <div className="pt-2 border-t border-[var(--md-sys-color-outline-variant)] space-y-2">
+                                        <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                                            Postingan Terbaru dari {igHandleLabel} (klik untuk hubungkan &amp; tarik metrik):
                                         </p>
                                         {recentIgMedia.length === 0 && !isLoadingRecentIg && (
                                             <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] py-1">
@@ -1879,22 +1904,23 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                         )}
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                             {recentIgMedia.map((m) => (
-                                                <div
+                                                <button
                                                     key={m.id}
+                                                    type="button"
                                                     onClick={() => handleSelectRecentPost(m.permalink, m.like_count, m.comments_count)}
-                                                    className="p-2.5 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] hover:border-purple-500 cursor-pointer transition-colors space-y-1 group"
+                                                    className="w-full text-left p-2.5 rounded-lg border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] hover:border-[var(--md-sys-color-primary)] cursor-pointer transition-colors focus-visible:transition-none space-y-1 group outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                                 >
-                                                    <div className="flex items-center justify-between text-[10px] font-bold text-purple-600 dark:text-purple-400">
-                                                        <span>{m.media_type === 'VIDEO' ? '🎬 Reels / Video' : '📷 Foto / Feed'}</span>
-                                                        <span>{m.like_count ?? 0} suka • {m.comments_count ?? 0} komentar</span>
+                                                    <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--md-sys-color-primary)]">
+                                                        <span>{m.media_type === 'VIDEO' ? 'Reels / Video' : 'Foto / Feed'}</span>
+                                                        <span className="tabular-nums">{m.like_count ?? 0} suka • {m.comments_count ?? 0} komentar</span>
                                                     </div>
-                                                    <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] line-clamp-2 group-hover:text-purple-600 transition-colors">
+                                                    <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] line-clamp-2 group-hover:text-[var(--md-sys-color-primary)] transition-colors">
                                                         {m.caption || '(Tanpa caption)'}
                                                     </p>
-                                                    <span className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] truncate block">
+                                                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate block">
                                                         {m.permalink}
                                                     </span>
-                                                </div>
+                                                </button>
                                             ))}
                                         </div>
                                     </div>
@@ -2017,7 +2043,7 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                 isOpen={deleteConfirmOpen}
                 onClose={() => setDeleteConfirmOpen(false)}
                 title="Pindahkan Konten ke Trash?"
-                description={`"${item.contentId} — ${item.title}" akan dipindahkan ke Trash & Recovery selama 30 hari.`}
+                description={`"${item.contentId}: ${item.title}" akan dipindahkan ke Trash & Recovery selama 30 hari.`}
                 maxWidth="sm"
             >
                 <div className="flex items-center justify-end gap-2.5 pt-2">

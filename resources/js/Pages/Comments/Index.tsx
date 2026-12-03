@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     CheckCircle2,
     ChevronDown,
@@ -25,9 +25,11 @@ import { AppLayout, type SharedWorkspaceProps } from '@/Layouts/AppLayout';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import { Modal } from '@/Components/UI/Modal';
+import { PageHeader } from '@/Components/UI/PageHeader';
 import { Select } from '@/Components/UI/Select';
 import { ContentIdBadge } from '@/Components/UI/Semantics';
 import { Tabs } from '@/Components/UI/Tabs';
+import { Textarea } from '@/Components/UI/Textarea';
 import { useToast } from '@/Components/UI/Toast';
 import type { InstagramPublicComment, SparcSystemSettings, SparcTeamMember } from '@/types/sparc';
 
@@ -274,11 +276,11 @@ export default function CommentsIndex({
                 map.set(postKey, {
                     key: postKey,
                     mediaId: cm.igMediaId,
-                    contentCode: cm.contentCode,
-                    contentTitle: cm.contentTitle,
-                    mediaCaptionExcerpt: cm.mediaCaptionExcerpt,
-                    mediaPermalink: cm.mediaPermalink,
-                    mediaThumbnailUrl: cm.mediaThumbnailUrl,
+                    contentCode: cm.contentCode ?? undefined,
+                    contentTitle: cm.contentTitle ?? undefined,
+                    mediaCaptionExcerpt: cm.mediaCaptionExcerpt ?? undefined,
+                    mediaPermalink: cm.mediaPermalink ?? undefined,
+                    mediaThumbnailUrl: cm.mediaThumbnailUrl ?? undefined,
                     unrepliedCount: 0,
                     comments: [],
                 });
@@ -303,103 +305,47 @@ export default function CommentsIndex({
         );
     }, [selectedMediaId, postsWithComments, groupedByPost]);
 
-    // Helper: Render single comment item
+    // Helper: Render single comment item (flat row in grouped view, standalone card in stream view)
     const renderCommentItem = (cm: InstagramPublicComment, showPostHeader = false) => {
         const isReplyOpen = openReplyId === cm.id;
         const isBusy = busyActionId === cm.id;
 
-        return (
-            <div
-                key={cm.id}
-                className={`p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border transition-all ${
-                    cm.isHidden
-                        ? 'border-amber-500/35 opacity-75'
-                        : 'border-[var(--md-sys-color-outline-variant)]'
-                }`}
-            >
-                {/* Prominent Top Post Ribbon (used in stream/feed view) */}
-                {showPostHeader && (
-                    <div className="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-low)] -mx-4 -mt-4 p-3 rounded-t-xl">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                            {cm.mediaThumbnailUrl ? (
-                                <img
-                                    src={cm.mediaThumbnailUrl}
-                                    alt="Post thumbnail"
-                                    className="w-8 h-8 rounded-lg object-cover shrink-0 border border-[var(--md-sys-color-outline-variant)]"
-                                />
-                            ) : (
-                                <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 flex items-center justify-center text-white shrink-0">
-                                    <ImageIcon className="w-4 h-4" />
-                                </div>
-                            )}
-                            <div className="min-w-0 space-y-0.5">
-                                <div className="flex items-center gap-1.5">
-                                    {cm.contentCode && <ContentIdBadge contentId={cm.contentCode} />}
-                                    <span className="text-xs font-bold text-[var(--md-sys-color-on-surface)] truncate block max-w-sm">
-                                        {cm.contentTitle || cm.mediaCaptionExcerpt || 'Postingan Instagram'}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                            {cm.igMediaId && (
-                                <button
-                                    type="button"
-                                    onClick={() => applyFilter(selectedStatus, cm.igMediaId, searchText)}
-                                    className="text-[11px] font-semibold text-[var(--md-sys-color-primary)] hover:underline flex items-center gap-1"
-                                    title="Filter hanya komentar untuk postingan ini"
-                                >
-                                    <Filter className="w-3 h-3" /> Hanya Post Ini
-                                </button>
-                            )}
-                            {cm.mediaPermalink && (
-                                <a
-                                    href={cm.mediaPermalink}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-primary)] inline-flex items-center gap-1"
-                                >
-                                    Buka IG <ExternalLink className="w-3 h-3" />
-                                </a>
-                            )}
-                        </div>
-                    </div>
-                )}
-
+        const innerContent = (
+            <div className="space-y-3">
                 {/* Comment Content */}
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div className="space-y-1.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-extrabold text-[var(--md-sys-color-on-surface)]">
+                            <span className="text-xs font-bold text-[var(--md-sys-color-on-surface)]">
                                 @{cm.username}
                             </span>
-                            <span className="sparc-code-id text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
-                                • {cm.commentedAt}
+                            <span className="sparc-code-id tabular-nums text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                {cm.commentedAt}
                             </span>
                             {cm.likeCount > 0 && (
-                                <span className="inline-flex items-center gap-1 text-[11px] text-rose-600 dark:text-rose-400 font-semibold">
-                                    <Heart className="w-3 h-3 fill-current" /> {cm.likeCount}
+                                <span className="inline-flex items-center gap-1 text-[11px] text-[var(--md-sys-color-error)] font-semibold tabular-nums">
+                                    <Heart className="w-3 h-3 fill-current" />
+                                    <span>{cm.likeCount}</span>
                                 </span>
                             )}
                             {cm.isReplied ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
                                     <CheckCircle2 className="w-3 h-3" /> Sudah Dibalas
                                 </span>
                             ) : (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
                                     Menunggu Balasan
                                 </span>
                             )}
                             {cm.isHidden && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-500/15 text-slate-600 dark:text-slate-300">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
                                     <EyeOff className="w-3 h-3" /> Disembunyikan di IG
                                 </span>
                             )}
                             {cm.convertedContentCode && (
                                 <Link
                                     href="/content"
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-700 dark:text-purple-300 hover:underline"
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                 >
                                     <Lightbulb className="w-3 h-3" /> Ide {cm.convertedContentCode}
                                 </Link>
@@ -461,9 +407,10 @@ export default function CommentsIndex({
                                 size="sm"
                                 variant="ghost"
                                 disabled={isBusy}
-                                className="text-red-600 hover:bg-red-500/10"
+                                className="text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/40"
                                 onClick={() => handleDeleteComment(cm)}
                                 title="Hapus permanen dari Instagram"
+                                aria-label={`Hapus komentar @${cm.username}`}
                             >
                                 <Trash2 className="w-3.5 h-3.5" />
                             </Button>
@@ -473,13 +420,13 @@ export default function CommentsIndex({
 
                 {/* Official Reply Bubble */}
                 {cm.replyText && (
-                    <div className="ml-4 pl-3.5 py-2.5 pr-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border-l-2 border-emerald-500 text-xs space-y-1">
-                        <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                    <div className="ml-4 pl-3.5 py-2.5 pr-3 rounded-lg bg-[var(--md-sys-color-surface-container-low)] border-l-2 border-[var(--md-sys-color-secondary)] text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-semibold text-[var(--md-sys-color-secondary)]">
                                 Balasan Resmi ({cm.repliedBy || 'HUMAS'})
                             </span>
                             {cm.repliedAt && (
-                                <span className="sparc-code-id text-[var(--md-sys-color-on-surface-muted)]">
+                                <span className="sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-muted)]">
                                     {cm.repliedAt}
                                 </span>
                             )}
@@ -494,28 +441,23 @@ export default function CommentsIndex({
                         onSubmit={(e) => handleSendReply(e, cm)}
                         className="pt-3 border-t border-[var(--md-sys-color-outline-variant)]/70 space-y-2.5"
                     >
-                        <div className="space-y-1">
-                            <label className="text-[11px] font-bold text-[var(--md-sys-color-on-surface-variant)] block">
-                                Balas sebagai {igHandleLabel}:
-                            </label>
-                            <textarea
-                                rows={2}
-                                value={replyDrafts[cm.id] ?? ''}
-                                onChange={(e) =>
-                                    setReplyDrafts((prev) => ({
-                                        ...prev,
-                                        [cm.id]: e.target.value,
-                                    }))
-                                }
-                                placeholder="Ketik balasan resmi institusi..."
-                                className="w-full text-xs p-2.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25"
-                            />
-                        </div>
+                        <Textarea
+                            label={`Balas sebagai ${igHandleLabel}`}
+                            rows={2}
+                            value={replyDrafts[cm.id] ?? ''}
+                            onChange={(e) =>
+                                setReplyDrafts((prev) => ({
+                                    ...prev,
+                                    [cm.id]: e.target.value,
+                                }))
+                            }
+                            placeholder="Ketik balasan resmi institusi..."
+                        />
 
                         {/* Quick Replies chips */}
                         <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] font-semibold flex items-center gap-1">
-                                <Sparkles className="w-3 h-3 text-amber-500" /> Template Cepat:
+                            <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] font-semibold flex items-center gap-1">
+                                <Sparkles className="w-3 h-3 text-[var(--md-sys-color-tertiary)]" /> Template Cepat:
                             </span>
                             {QUICK_REPLIES.map((tmpl, idx) => (
                                 <button
@@ -527,7 +469,7 @@ export default function CommentsIndex({
                                             [cm.id]: tmpl,
                                         }))
                                     }
-                                    className="text-[10px] px-2 py-0.5 rounded-md bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-primary)] transition-colors"
+                                    className={`text-[11px] px-2.5 py-1 rounded-lg bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-primary)] transition-colors cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                 >
                                     Tanggapan #{idx + 1}
                                 </button>
@@ -557,88 +499,170 @@ export default function CommentsIndex({
                 )}
             </div>
         );
+
+        if (!showPostHeader) {
+            return (
+                <div
+                    key={cm.id}
+                    className={`p-4 transition-colors ${cm.isHidden ? 'opacity-75 bg-[var(--md-sys-color-surface-container-low)]/50' : ''}`}
+                >
+                    {innerContent}
+                </div>
+            );
+        }
+
+        return (
+            <div
+                key={cm.id}
+                className={`rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border shadow-[var(--md-elevation-1)] overflow-hidden transition-colors ${
+                    cm.isHidden
+                        ? 'border-[var(--md-sys-color-tertiary)]/50 opacity-80'
+                        : 'border-[var(--md-sys-color-outline-variant)]'
+                }`}
+            >
+                <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-low)]">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        {cm.mediaThumbnailUrl ? (
+                            <img
+                                src={cm.mediaThumbnailUrl}
+                                alt="Post thumbnail"
+                                className="w-8 h-8 rounded-lg object-cover shrink-0 border border-[var(--md-sys-color-outline-variant)]"
+                            />
+                        ) : (
+                            <div className="w-8 h-8 rounded-lg bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+                                <ImageIcon className="w-4 h-4" />
+                            </div>
+                        )}
+                        <div className="min-w-0 flex items-center gap-1.5">
+                            {cm.contentCode && <ContentIdBadge contentId={cm.contentCode} />}
+                            <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate block max-w-sm">
+                                {cm.contentTitle || cm.mediaCaptionExcerpt || 'Postingan Instagram'}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                        {cm.igMediaId && (
+                            <button
+                                type="button"
+                                onClick={() => applyFilter(selectedStatus, cm.igMediaId, searchText)}
+                                className={`text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline inline-flex items-center gap-1 rounded px-1.5 py-0.5 cursor-pointer active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
+                                title="Filter hanya komentar untuk postingan ini"
+                            >
+                                <Filter className="w-3 h-3" /> Hanya Post Ini
+                            </button>
+                        )}
+                        {cm.mediaPermalink && (
+                            <a
+                                href={cm.mediaPermalink}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={`text-xs font-semibold text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-primary)] inline-flex items-center gap-1 rounded px-1.5 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
+                            >
+                                Buka IG <ExternalLink className="w-3 h-3" />
+                            </a>
+                        )}
+                    </div>
+                </div>
+
+                <div className="p-4">{innerContent}</div>
+            </div>
+        );
     };
 
     return (
-        <AppLayout
-            title="Moderasi Komentar Instagram"
-            subtitle="Satu meja kerja terpusat tanggapan audiens publik, deteksi postingan, pembalasan resmi, dan penjaringan ide konten"
-            actions={
-                <div className="flex items-center gap-2">
+        <AppLayout title="Moderasi Komentar Instagram">
+            <PageHeader
+                title="Moderasi Komentar Instagram"
+                subtitle="Satu meja kerja terpusat untuk memantau tanggapan audiens publik, deteksi postingan, balasan resmi, dan penjaringan ide konten."
+                meta={
+                    <span className="inline-flex items-center h-7 px-2.5 rounded-lg text-xs font-medium bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] border border-[var(--md-sys-color-outline-variant)]">
+                        {igHandleLabel}
+                    </span>
+                }
+                actions={
                     <Button
                         type="button"
                         variant="primary"
-                        size="sm"
+                        size="md"
                         isLoading={isSyncing}
-                        icon={<RefreshCw className="w-3.5 h-3.5" />}
+                        icon={<RefreshCw className="w-4 h-4" />}
                         onClick={handleSyncComments}
                     >
                         Tarik Komentar IG
                     </Button>
-                </div>
-            }
-        >
-            <Head title="Moderasi Komentar Instagram - SPARC" />
+                }
+            />
 
             <div className="space-y-5">
                 {/* Metrics Summary Strip */}
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                    <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                        <span className="sparc-eyebrow block">Total Komentar</span>
-                        <span className="sparc-code-id text-2xl font-black text-[var(--md-sys-color-on-surface)] mt-1 block">
+                    <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                            Total komentar
+                        </span>
+                        <span className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-on-surface)] mt-1 block">
                             {summary.total}
                         </span>
                     </div>
-                    <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                        <span className="sparc-eyebrow block">Belum Dibalas</span>
-                        <span className="sparc-code-id text-2xl font-black text-amber-600 dark:text-amber-400 mt-1 block">
+                    <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                            Belum dibalas
+                        </span>
+                        <span className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-tertiary)] mt-1 block">
                             {summary.unreplied}
                         </span>
                     </div>
-                    <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                        <span className="sparc-eyebrow block">Sudah Dibalas</span>
-                        <span className="sparc-code-id text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 block">
+                    <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                            Sudah dibalas
+                        </span>
+                        <span className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-secondary)] mt-1 block">
                             {summary.replied}
                         </span>
                     </div>
-                    <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                        <span className="sparc-eyebrow block">Disembunyikan</span>
-                        <span className="sparc-code-id text-2xl font-black text-[var(--md-sys-color-on-surface-variant)] mt-1 block">
+                    <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                            Disembunyikan
+                        </span>
+                        <span className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-on-surface-variant)] mt-1 block">
                             {summary.hidden}
                         </span>
                     </div>
-                    <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] col-span-2 sm:col-span-1">
-                        <span className="sparc-eyebrow block">Jadi Ide Konten</span>
-                        <span className="sparc-code-id text-2xl font-black text-[var(--md-sys-color-primary)] mt-1 block">
+                    <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] col-span-2 sm:col-span-1">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                            Jadi ide konten
+                        </span>
+                        <span className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-primary)] mt-1 block">
                             {summary.converted}
                         </span>
                     </div>
                 </div>
 
                 {/* Filter Toolbar: Status Tabs, Post Dropdown, Search & View Switcher */}
-                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-4 rounded-3xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-3.5">
+                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-4 rounded-xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-3.5">
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                         {/* Status Tabs */}
                         <Tabs
                             tabs={[
-                                { id: 'all', label: `Semua (${summary.total})` },
-                                { id: 'unreplied', label: `Belum Dibalas (${summary.unreplied})` },
-                                { id: 'replied', label: `Dibalas (${summary.replied})` },
-                                { id: 'hidden', label: `Disembunyikan (${summary.hidden})` },
-                                { id: 'converted', label: `Ide Konten (${summary.converted})` },
+                                { id: 'all', label: 'Semua', count: summary.total },
+                                { id: 'unreplied', label: 'Belum Dibalas', count: summary.unreplied },
+                                { id: 'replied', label: 'Dibalas', count: summary.replied },
+                                { id: 'hidden', label: 'Disembunyikan', count: summary.hidden },
+                                { id: 'converted', label: 'Ide Konten', count: summary.converted },
                             ]}
                             activeTab={selectedStatus}
                             onChange={(id) => applyFilter(id, selectedMediaId, searchText)}
                         />
 
                         {/* View Mode Toggle Switcher */}
-                        <div className="flex items-center gap-1.5 bg-[var(--md-sys-color-surface-container-high)] p-1 rounded-xl shrink-0 self-start lg:self-center">
+                        <div className="flex items-center gap-1 bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] p-1 rounded-lg shrink-0 self-start lg:self-center">
                             <button
                                 type="button"
                                 onClick={() => setViewMode('grouped')}
-                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                                className={`flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none ${
                                     viewMode === 'grouped'
-                                        ? 'bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-primary)] shadow-xs'
+                                        ? 'bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-primary)] shadow-[var(--md-elevation-1)]'
                                         : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                                 }`}
                                 title="Kelompokkan komentar berdasarkan postingan Instagram"
@@ -648,9 +672,9 @@ export default function CommentsIndex({
                             <button
                                 type="button"
                                 onClick={() => setViewMode('stream')}
-                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                                className={`flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none ${
                                     viewMode === 'stream'
-                                        ? 'bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-primary)] shadow-xs'
+                                        ? 'bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-primary)] shadow-[var(--md-elevation-1)]'
                                         : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                                 }`}
                                 title="Tampilan linimasa semua komentar dengan label postingan"
@@ -661,17 +685,18 @@ export default function CommentsIndex({
                     </div>
 
                     {/* Secondary Row: Post Selector & Search Input */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[var(--md-sys-color-outline-variant)]/60">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-[var(--md-sys-color-outline-variant)]/60">
                         {/* Dropdown Filter Postingan Spesifik */}
                         <div className="flex items-center gap-2 w-full sm:w-auto">
                             <Filter className="w-4 h-4 text-[var(--md-sys-color-on-surface-muted)] shrink-0" />
                             <select
+                                aria-label="Filter postingan Instagram"
                                 value={selectedMediaId}
                                 onChange={(e) => applyFilter(selectedStatus, e.target.value, searchText)}
-                                className="w-full sm:w-80 h-9 px-3 text-xs rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] font-medium focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25"
+                                className={`w-full sm:w-80 h-9 px-3 text-xs rounded-lg bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                             >
                                 <option value="all">
-                                    -- Semua Postingan ({postsWithComments.length} postingan aktif) --
+                                    Semua Postingan ({postsWithComments.length} postingan aktif)
                                 </option>
                                 {postsWithComments.map((p) => {
                                     const titleLabel = p.contentTitle || p.mediaCaptionExcerpt?.slice(0, 40) || 'Postingan IG';
@@ -696,10 +721,11 @@ export default function CommentsIndex({
                             <Search className="w-4 h-4 absolute left-3 top-2.5 text-[var(--md-sys-color-on-surface-muted)] pointer-events-none" />
                             <input
                                 type="search"
+                                aria-label="Cari username atau teks komentar"
                                 value={searchText}
                                 onChange={(e) => setSearchText(e.target.value)}
                                 placeholder="Cari @username atau teks..."
-                                className="w-full h-9 pl-9 pr-3 text-xs rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25"
+                                className={`w-full h-9 pl-9 pr-3 text-xs rounded-lg bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                             />
                         </form>
                     </div>
@@ -707,31 +733,31 @@ export default function CommentsIndex({
 
                 {/* Active Post Filter Ribbon (if filtering single post) */}
                 {Boolean(selectedMediaId && selectedMediaId !== 'all') && (
-                    <div className="p-3.5 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-primary)]/25 flex items-center justify-between gap-3 text-xs shadow-xs animate-in fade-in duration-200">
+                    <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-primary)]/25 flex items-center justify-between gap-3 text-xs">
                         <div className="flex items-center gap-3 min-w-0">
                             {activeFilteredPost?.mediaThumbnailUrl ? (
                                 <img
                                     src={activeFilteredPost.mediaThumbnailUrl}
                                     alt="Post thumbnail"
-                                    className="w-9 h-9 rounded-lg object-cover shrink-0 border border-white/20 shadow-xs"
+                                    className="w-9 h-9 rounded-lg object-cover shrink-0 border border-[var(--md-sys-color-outline-variant)]"
                                 />
                             ) : (
-                                <div className="w-9 h-9 rounded-lg bg-[var(--md-sys-color-primary)] text-white flex items-center justify-center shrink-0">
+                                <div className="w-9 h-9 rounded-lg bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center shrink-0">
                                     <ImageIcon className="w-4 h-4" />
                                 </div>
                             )}
                             <div className="min-w-0 space-y-0.5">
-                                <div className="flex items-center gap-1.5">
-                                    <span className="font-extrabold uppercase tracking-wider text-[10px] opacity-80">
-                                        Fokus Postingan:
+                                <div className="flex items-center gap-2">
+                                    <span className="font-medium text-xs opacity-85">
+                                        Fokus postingan
                                     </span>
                                     {activeFilteredPost?.contentCode && (
-                                        <span className="sparc-code-id font-bold px-1.5 py-0.2 rounded bg-black/10 dark:bg-white/10 text-[10px]">
+                                        <span className="sparc-code-id font-semibold px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface)]/60 text-[11px] tabular-nums">
                                             {activeFilteredPost.contentCode}
                                         </span>
                                     )}
                                 </div>
-                                <p className="font-bold truncate text-sm">
+                                <p className="font-semibold truncate text-sm">
                                     {activeFilteredPost?.contentTitle || activeFilteredPost?.mediaCaptionExcerpt || selectedMediaId}
                                 </p>
                             </div>
@@ -743,7 +769,7 @@ export default function CommentsIndex({
                                     href={activeFilteredPost.mediaPermalink}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="text-xs font-bold hover:underline inline-flex items-center gap-1 opacity-90 hover:opacity-100"
+                                    className={`text-xs font-semibold hover:underline inline-flex items-center gap-1 rounded px-1.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                 >
                                     Buka IG <ExternalLink className="w-3 h-3" />
                                 </a>
@@ -752,7 +778,6 @@ export default function CommentsIndex({
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                className="bg-white/10 border-white/20 hover:bg-white/20"
                                 icon={<X className="w-3.5 h-3.5" />}
                                 onClick={() => applyFilter(selectedStatus, 'all', searchText)}
                             >
@@ -764,9 +789,9 @@ export default function CommentsIndex({
 
                 {/* Comments Content Display */}
                 {filteredComments.length === 0 ? (
-                    <div className="p-12 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-center space-y-2">
+                    <div className="p-12 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-center space-y-2">
                         <MessageCircle className="w-9 h-9 text-[var(--md-sys-color-on-surface-muted)] mx-auto" />
-                        <p className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                        <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                             Belum ada komentar publik pada filter ini
                         </p>
                         <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
@@ -774,44 +799,44 @@ export default function CommentsIndex({
                         </p>
                     </div>
                 ) : viewMode === 'grouped' ? (
-                    /* VIEW 1: GROUPED BY POST (Clear & Organized) */
+                    /* VIEW 1: GROUPED BY POST (Flat divided rows inside each post group) */
                     <div className="space-y-4">
                         {groupedByPost.map((postGroup) => {
                             const isCollapsed = Boolean(collapsedPosts[postGroup.key]);
                             return (
                                 <div
                                     key={postGroup.key}
-                                    className="rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] shadow-[var(--md-elevation-1)] overflow-hidden space-y-0"
+                                    className="rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] shadow-[var(--md-elevation-1)] overflow-hidden"
                                 >
-                                    {/* Big Post Identity Header Card */}
-                                    <div className="p-4 bg-[var(--md-sys-color-surface-container-low)]/80 border-b border-[var(--md-sys-color-outline-variant)] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                                    {/* Post Identity Header */}
+                                    <div className="p-4 bg-[var(--md-sys-color-surface-container-low)] border-b border-[var(--md-sys-color-outline-variant)] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
                                         <div className="flex items-center gap-3 min-w-0">
                                             {postGroup.mediaThumbnailUrl ? (
                                                 <img
                                                     src={postGroup.mediaThumbnailUrl}
                                                     alt="Thumbnail"
-                                                    className="w-12 h-12 rounded-xl object-cover shrink-0 border border-[var(--md-sys-color-outline-variant)] shadow-xs"
+                                                    className="w-12 h-12 rounded-lg object-cover shrink-0 border border-[var(--md-sys-color-outline-variant)]"
                                                 />
                                             ) : (
-                                                <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 flex items-center justify-center text-white shrink-0 shadow-xs">
+                                                <div className="w-12 h-12 rounded-lg bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
                                                     <ImageIcon className="w-6 h-6" />
                                                 </div>
                                             )}
-                                            <div className="min-w-0 space-y-0.5">
+                                            <div className="min-w-0 space-y-1">
                                                 <div className="flex flex-wrap items-center gap-2">
                                                     {postGroup.contentCode && (
                                                         <ContentIdBadge contentId={postGroup.contentCode} />
                                                     )}
-                                                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]">
+                                                    <span className="text-xs font-semibold tabular-nums px-2 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]">
                                                         {postGroup.comments.length} Komentar
                                                     </span>
                                                     {postGroup.unrepliedCount > 0 && (
-                                                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/30">
+                                                        <span className="text-xs font-semibold tabular-nums px-2 py-0.5 rounded-full bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
                                                             {postGroup.unrepliedCount} Belum Dibalas
                                                         </span>
                                                     )}
                                                 </div>
-                                                <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)] truncate max-w-xl">
+                                                <h4 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] truncate max-w-xl">
                                                     {postGroup.contentTitle || postGroup.mediaCaptionExcerpt || 'Postingan Instagram'}
                                                 </h4>
                                             </div>
@@ -834,7 +859,7 @@ export default function CommentsIndex({
                                                     href={postGroup.mediaPermalink}
                                                     target="_blank"
                                                     rel="noreferrer"
-                                                    className="text-xs font-bold text-[var(--md-sys-color-primary)] hover:underline inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)]"
+                                                    className={`text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                                 >
                                                     Buka IG <ExternalLink className="w-3.5 h-3.5" />
                                                 </a>
@@ -842,7 +867,9 @@ export default function CommentsIndex({
                                             <button
                                                 type="button"
                                                 onClick={() => toggleCollapsePost(postGroup.key)}
-                                                className="p-1.5 rounded-lg border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] transition-colors"
+                                                aria-label={isCollapsed ? 'Tampilkan komentar' : 'Sembunyikan komentar'}
+                                                aria-expanded={!isCollapsed}
+                                                className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] transition-colors cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                                 title={isCollapsed ? 'Tampilkan Komentar' : 'Sembunyikan Komentar'}
                                             >
                                                 {isCollapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
@@ -850,22 +877,19 @@ export default function CommentsIndex({
                                         </div>
                                     </div>
 
-                                    {/* Nested Comments for this Post */}
+                                    {/* Flat Divided Comment Rows (zero card-in-card nesting) */}
                                     {!isCollapsed ? (
-                                        <div className="p-4 space-y-3 bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)]/30 divide-y divide-[var(--md-sys-color-outline-variant)]/50">
-                                            {postGroup.comments.map((cm, idx) => (
-                                                <div key={cm.id} className={idx > 0 ? 'pt-3' : ''}>
-                                                    {renderCommentItem(cm, false)}
-                                                </div>
-                                            ))}
+                                        <div className="divide-y divide-[var(--md-sys-color-outline-variant)]/60">
+                                            {postGroup.comments.map((cm) => renderCommentItem(cm, false))}
                                         </div>
                                     ) : (
-                                        <div
+                                        <button
+                                            type="button"
                                             onClick={() => toggleCollapsePost(postGroup.key)}
-                                            className="p-3 text-center text-xs text-[var(--md-sys-color-on-surface-muted)] cursor-pointer hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors"
+                                            className="w-full p-3 text-center text-xs text-[var(--md-sys-color-on-surface-muted)] cursor-pointer hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors whitespace-nowrap disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none"
                                         >
-                                            {postGroup.comments.length} komentar disembunyikan. Klik untuk menampilkan.
-                                        </div>
+                                            Tampilkan {postGroup.comments.length} komentar
+                                        </button>
                                     )}
                                 </div>
                             );

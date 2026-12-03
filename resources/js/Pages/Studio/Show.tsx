@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { Head, Link } from '@inertiajs/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-    ArrowLeft,
     Save,
     Copy,
     Check,
@@ -13,6 +12,7 @@ import {
     Search,
 } from 'lucide-react';
 import { AppLayout } from '@/Layouts/AppLayout';
+import { PageHeader } from '@/Components/UI/PageHeader';
 import { Button } from '@/Components/UI/Button';
 import { Badge } from '@/Components/UI/Badge';
 import { Input } from '@/Components/UI/Input';
@@ -285,59 +285,66 @@ export default function StudioShow({
         }, 320);
     };
 
+    const formatLabel =
+        project.format === 'reels_shorts'
+            ? 'Video Reels'
+            : project.format === 'carousel_feed'
+              ? 'Carousel Feed'
+              : 'Single Feed';
+
     return (
-        <AppLayout
-            title={project.title}
-            subtitle={`Format: ${
-                project.format === 'reels_shorts'
-                    ? 'Video Reels'
-                    : project.format === 'carousel_feed'
-                      ? 'Carousel Feed'
-                      : 'Single Feed'
-            } • PIC: ${project.picName}`}
-            actions={
-                <div className="flex flex-wrap items-center gap-2">
-                    <Link href="/studio">
-                        <Button variant="ghost" size="sm" icon={<ArrowLeft className="w-3.5 h-3.5" />}>
-                            Kembali
-                        </Button>
-                    </Link>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        icon={
-                            copiedAll ? (
-                                <Check className="w-3.5 h-3.5 text-[#00A870] dark:text-emerald-400" />
-                            ) : (
-                                <Copy className="w-3.5 h-3.5" />
-                            )
-                        }
-                        onClick={handleCopyAllScript}
-                    >
-                        {copiedAll ? 'Tersalin!' : 'Salin Naskah'}
-                    </Button>
-                    <Button
-                        variant="primary"
-                        size="sm"
-                        isLoading={isSaving}
-                        icon={<Save className="w-3.5 h-3.5" />}
-                        onClick={handleSave}
-                    >
-                        Simpan
-                    </Button>
-                </div>
-            }
-        >
+        <AppLayout title={project.title}>
             <Head title={`Studio: ${project.title} - SPARC`} />
+
+            <PageHeader
+                backHref="/studio"
+                backLabel="Kembali ke Script Studio"
+                title={project.title}
+                subtitle={`Format: ${formatLabel}, PIC: ${project.picName}`}
+                meta={
+                    project.haloapuTicketId ? (
+                        <Badge variant="primary" className="sparc-code-id">
+                            Tiket #{project.haloapuTicketId}
+                        </Badge>
+                    ) : undefined
+                }
+                actions={
+                    <>
+                        <Button
+                            variant="outline"
+                            size="md"
+                            icon={
+                                copiedAll ? (
+                                    <Check className="w-4 h-4 text-[var(--md-sys-color-secondary)]" aria-hidden="true" />
+                                ) : (
+                                    <Copy className="w-4 h-4" aria-hidden="true" />
+                                )
+                            }
+                            onClick={handleCopyAllScript}
+                        >
+                            {copiedAll ? 'Tersalin!' : 'Salin Naskah'}
+                        </Button>
+                        <Button
+                            variant="primary"
+                            size="md"
+                            isLoading={isSaving}
+                            icon={<Save className="w-4 h-4" aria-hidden="true" />}
+                            onClick={handleSave}
+                        >
+                            Simpan
+                        </Button>
+                    </>
+                }
+            />
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 {/* Main Script Editor (8 Cols) */}
                 <div className="lg:col-span-8 space-y-6">
                     {/* Top Status & Format Switcher Bar */}
-                    <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-4 rounded-3xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-wrap items-center justify-between gap-3">
+                    <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-4 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-wrap items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-3">
                             <div className="flex items-center gap-2">
-                                <span className="text-xs font-bold text-[var(--md-sys-color-on-surface-variant)]">
+                                <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                                     Status:
                                 </span>
                                 <select
@@ -348,7 +355,7 @@ export default function StudioShow({
                                         setProject({ ...project, status: next });
                                         info('Status Proyek Diubah', `Status naskah diperbarui ke "${next.replace(/_/g, ' ')}".`);
                                     }}
-                                    className="h-8 text-xs font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-primary)]/30 rounded-xl px-3 focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/30 cursor-pointer"
+                                    className="h-9 text-xs font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-primary)]/30 rounded-lg px-3 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                                 >
                                     <option value="drafting">Drafting</option>
                                     <option value="in_scripting">Naskah Sedang Ditulis</option>
@@ -359,7 +366,7 @@ export default function StudioShow({
                             </div>
 
                             <div className="flex items-center gap-2">
-                                <span className="text-xs font-bold text-[var(--md-sys-color-on-surface-variant)]">
+                                <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                                     Mode Editor:
                                 </span>
                                 <select
@@ -371,7 +378,7 @@ export default function StudioShow({
                                             format: e.target.value as StudioProjectDetail['format'],
                                         })
                                     }
-                                    className="h-8 text-xs font-bold bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-3 focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/30 cursor-pointer"
+                                    className="h-9 text-xs font-semibold bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-3 outline-none hover:border-[var(--md-sys-color-outline)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                                 >
                                     <option value="reels_shorts">Video Reels (Hook-Body-CTA)</option>
                                     <option value="carousel_feed">Carousel Multi-Slide</option>
@@ -384,7 +391,7 @@ export default function StudioShow({
                                 <span className="text-[var(--md-sys-color-on-surface-variant)]">Tiket:</span>
                                 <Link
                                     href="/incoming"
-                                    className="font-mono font-bold text-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)] px-2.5 py-0.5 rounded-lg hover:underline"
+                                    className="font-mono tabular-nums font-semibold text-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)] px-2.5 py-1 rounded-lg hover:underline outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-85"
                                 >
                                     #{project.haloapuTicketId}
                                 </Link>
@@ -396,11 +403,11 @@ export default function StudioShow({
                     {project.format === 'reels_shorts' ? (
                         <div className="space-y-5">
                             {/* Hook Segment */}
-                            <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-5 rounded-3xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-3.5 relative overflow-hidden">
-                                <div className="absolute top-0 left-0 w-1.5 h-full bg-[#1546D8] dark:bg-blue-500" />
+                            <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-5 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-3.5 relative overflow-hidden">
+                                <div className="absolute top-0 left-0 w-1 h-full bg-[var(--md-sys-color-primary-filled)]" aria-hidden="true" />
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex items-center gap-2">
-                                        <Badge variant="primary">0 - 3 Detik</Badge>
+                                        <Badge variant="primary" className="tabular-nums">0 - 3 Detik</Badge>
                                         <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
                                             The Hook (Pengait Perhatian)
                                         </h3>
@@ -408,8 +415,8 @@ export default function StudioShow({
                                     <Button
                                         type="button"
                                         variant="outline"
-                                        size="sm"
-                                        icon={<Sparkles className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />}
+                                        size="md"
+                                        icon={<Sparkles className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" aria-hidden="true" />}
                                         onClick={() => setHookModalOpen(true)}
                                     >
                                         Pilih dari Hook Bank
@@ -418,7 +425,7 @@ export default function StudioShow({
 
                                 <Textarea
                                     rows={2}
-                                    placeholder="Tulis kalimat hook pembuka video..."
+                                    placeholder="Tulis kalimat hook pembuka video…"
                                     value={project.reelsScript.hookText}
                                     onChange={(e) =>
                                         setProject({
@@ -430,7 +437,7 @@ export default function StudioShow({
 
                                 <Input
                                     label="Instruksi Aksi / Visual Hook (Untuk Kreator / Editor)"
-                                    placeholder="Contoh: Talenta tatap kamera ekspresi terkejut, sound effect 'pop'..."
+                                    placeholder="Contoh: Talenta tatap kamera ekspresi terkejut, sound effect 'pop'…"
                                     value={project.reelsScript.hookVisualNotes}
                                     onChange={(e) =>
                                         setProject({
@@ -445,10 +452,10 @@ export default function StudioShow({
                             </div>
 
                             {/* Core Body Segment */}
-                            <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-5 rounded-3xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-3.5 relative overflow-hidden">
-                                <div className="absolute top-0 left-0 w-1.5 h-full bg-[#00A870] dark:bg-emerald-500" />
+                            <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-5 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-3.5 relative overflow-hidden">
+                                <div className="absolute top-0 left-0 w-1 h-full bg-[var(--md-sys-color-secondary)]" aria-hidden="true" />
                                 <div className="flex items-center gap-2">
-                                    <Badge variant="success">4 - 45 Detik</Badge>
+                                    <Badge variant="success" className="tabular-nums">4 - 45 Detik</Badge>
                                     <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
                                         The Core Value (Daging Materi)
                                     </h3>
@@ -456,7 +463,7 @@ export default function StudioShow({
 
                                 <Textarea
                                     rows={4}
-                                    placeholder="Tulis naskah monolog / dialog lengkap isi materi..."
+                                    placeholder="Tulis naskah monolog / dialog lengkap isi materi…"
                                     value={project.reelsScript.bodyText}
                                     onChange={(e) =>
                                         setProject({
@@ -468,7 +475,7 @@ export default function StudioShow({
 
                                 <Input
                                     label="Catatan Footage / B-Roll / Screen Recording"
-                                    placeholder="Contoh: Tampilkan screen record cara klik tombol pendaftaran..."
+                                    placeholder="Contoh: Tampilkan screen record cara klik tombol pendaftaran…"
                                     value={project.reelsScript.bodyVisualNotes}
                                     onChange={(e) =>
                                         setProject({
@@ -483,8 +490,8 @@ export default function StudioShow({
                             </div>
 
                             {/* CTA Segment */}
-                            <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-5 rounded-3xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-3.5 relative overflow-hidden">
-                                <div className="absolute top-0 left-0 w-1.5 h-full bg-[#F59E0B]" />
+                            <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-5 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-3.5 relative overflow-hidden">
+                                <div className="absolute top-0 left-0 w-1 h-full bg-[var(--md-sys-color-tertiary)]" aria-hidden="true" />
                                 <div className="flex items-center gap-2">
                                     <Badge variant="warning">Detik Akhir</Badge>
                                     <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
@@ -494,7 +501,7 @@ export default function StudioShow({
 
                                 <Textarea
                                     rows={2}
-                                    placeholder="Tulis kalimat ajakan: simpan, bagikan, atau komen..."
+                                    placeholder="Tulis kalimat ajakan: simpan, bagikan, atau komen…"
                                     value={project.reelsScript.ctaText}
                                     onChange={(e) =>
                                         setProject({
@@ -506,7 +513,7 @@ export default function StudioShow({
 
                                 <Input
                                     label="Catatan Visual Outro / Closing Card"
-                                    placeholder="Contoh: Tampilkan logo instansi dan tag sosial media..."
+                                    placeholder="Contoh: Tampilkan logo instansi dan tag sosial media…"
                                     value={project.reelsScript.ctaVisualNotes}
                                     onChange={(e) =>
                                         setProject({
@@ -524,7 +531,7 @@ export default function StudioShow({
                         /* Editor Format: CAROUSEL FEED (MULTI-SLIDE) */
                         <div className="space-y-5">
                             {/* Slide Navigation Tabs with layoutId */}
-                            <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3 rounded-3xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex items-center justify-between gap-3 overflow-x-auto">
+                            <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex items-center justify-between gap-3 overflow-x-auto">
                                 <div className="flex items-center gap-1.5">
                                     {project.slides.map((slide, idx) => {
                                         const active = activeSlideIndex === idx;
@@ -533,7 +540,7 @@ export default function StudioShow({
                                                 key={slide.id}
                                                 type="button"
                                                 onClick={() => setActiveSlideIndex(idx)}
-                                                className={`relative px-3.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap ${
+                                                className={`relative h-8 px-3.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none active:scale-[0.98] ${
                                                     active
                                                         ? 'text-[var(--md-sys-color-on-primary)]'
                                                         : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
@@ -543,19 +550,19 @@ export default function StudioShow({
                                                     <motion.span
                                                         layoutId="studio-slide-active-pill"
                                                         transition={MD3_SPRING.indicator}
-                                                        className="absolute inset-0 rounded-xl bg-[var(--md-sys-color-primary)] shadow-2xs"
+                                                        className="absolute inset-0 rounded-lg bg-[var(--md-sys-color-primary)] shadow-2xs"
                                                     />
                                                 )}
-                                                <span className="relative z-10">Slide {idx + 1}</span>
+                                                <span className="relative z-10 tabular-nums">Slide {idx + 1}</span>
                                             </button>
                                         );
                                     })}
                                 </div>
 
                                 <Button
-                                    size="sm"
+                                    size="md"
                                     variant="outline"
-                                    icon={<Plus className="w-3.5 h-3.5" />}
+                                    icon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
                                     onClick={handleAddSlide}
                                     className="shrink-0"
                                 >
@@ -572,11 +579,11 @@ export default function StudioShow({
                                         animate={{ opacity: 1, y: 0 }}
                                         exit={{ opacity: 0, y: -3 }}
                                         transition={{ duration: 0.15, ease: MD3_EASING.decelerate }}
-                                        className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-6 rounded-3xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-4"
+                                        className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-6 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-4"
                                     >
                                         <div className="flex items-center justify-between pb-3 border-b border-[var(--md-sys-color-outline-variant)]">
-                                            <div className="flex items-center gap-2">
-                                                <Badge variant="primary">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <Badge variant="primary" className="tabular-nums shrink-0">
                                                     Slide {activeSlideIndex + 1} / {project.slides.length}
                                                 </Badge>
                                                 <input
@@ -591,17 +598,17 @@ export default function StudioShow({
                                                         };
                                                         setProject({ ...project, slides: updated });
                                                     }}
-                                                    className="text-sm font-bold text-[var(--md-sys-color-on-surface)] bg-transparent border-b border-transparent hover:border-[var(--md-sys-color-outline)] focus:border-[var(--md-sys-color-primary)] focus:outline-none px-1"
+                                                    className="h-9 text-sm font-bold text-[var(--md-sys-color-on-surface)] bg-transparent border-b border-transparent hover:border-[var(--md-sys-color-outline)] focus-visible:border-[var(--md-sys-color-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] rounded-lg px-2 min-w-0"
                                                 />
                                             </div>
 
-                                            <div className="flex items-center gap-2">
+                                            <div className="flex items-center gap-2 shrink-0">
                                                 {activeSlideIndex === 0 && (
                                                     <Button
                                                         type="button"
                                                         variant="outline"
-                                                        size="sm"
-                                                        icon={<Sparkles className="w-3.5 h-3.5" />}
+                                                        size="md"
+                                                        icon={<Sparkles className="w-3.5 h-3.5" aria-hidden="true" />}
                                                         onClick={() => setHookModalOpen(true)}
                                                     >
                                                         Pilih Hook
@@ -612,10 +619,10 @@ export default function StudioShow({
                                                         type="button"
                                                         aria-label="Hapus slide ini"
                                                         onClick={() => handleDeleteSlide(activeSlideIndex)}
-                                                        className="p-1.5 rounded-xl text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/50 transition-colors cursor-pointer"
+                                                        className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/50 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:scale-95"
                                                         title="Hapus Slide Ini"
                                                     >
-                                                        <Trash2 className="w-4 h-4" />
+                                                        <Trash2 className="w-4 h-4" aria-hidden="true" />
                                                     </button>
                                                 )}
                                             </div>
@@ -624,7 +631,7 @@ export default function StudioShow({
                                         <Textarea
                                             label="Isi Teks Slide"
                                             rows={4}
-                                            placeholder="Tulis naskah yang akan tampil di slide desain ini..."
+                                            placeholder="Tulis naskah yang akan tampil di slide desain ini…"
                                             value={project.slides[activeSlideIndex].textContent}
                                             onChange={(e) => {
                                                 const updated = [...project.slides];
@@ -639,7 +646,7 @@ export default function StudioShow({
                                         <Textarea
                                             label="Instruksi Visual / Catatan untuk Desainer"
                                             rows={2}
-                                            placeholder="Contoh: Gunakan latar tonal slate, teks judul dibuat bold di atas..."
+                                            placeholder="Contoh: Gunakan latar tonal slate, teks judul dibuat bold di atas…"
                                             value={project.slides[activeSlideIndex].visualNotes}
                                             onChange={(e) => {
                                                 const updated = [...project.slides];
@@ -660,7 +667,7 @@ export default function StudioShow({
                 {/* Right Sidebar Utility Panel (4 Cols) */}
                 <div className="lg:col-span-4 space-y-6">
                     {/* Caption & Hashtags Box */}
-                    <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-5 rounded-3xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-4">
+                    <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-5 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-4">
                         <div className="flex items-center justify-between pb-3 border-b border-[var(--md-sys-color-outline-variant)]">
                             <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
                                 Caption & Tagar
@@ -668,12 +675,12 @@ export default function StudioShow({
                             <button
                                 type="button"
                                 onClick={handleCopyCaptionOnly}
-                                className="text-xs font-bold text-[var(--md-sys-color-primary)] hover:underline flex items-center gap-1 cursor-pointer"
+                                className="text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline inline-flex items-center gap-1 cursor-pointer rounded-md px-1.5 py-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-80"
                             >
                                 {copiedCaption ? (
-                                    <Check className="w-3.5 h-3.5 text-[#00A870] dark:text-emerald-400" />
+                                    <Check className="w-3.5 h-3.5 text-[var(--md-sys-color-secondary)]" aria-hidden="true" />
                                 ) : (
-                                    <Copy className="w-3.5 h-3.5" />
+                                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                                 )}
                                 {copiedCaption ? 'Tersalin' : 'Salin Caption'}
                             </button>
@@ -682,7 +689,7 @@ export default function StudioShow({
                         <Textarea
                             label="Teks Caption Publikasi"
                             rows={4}
-                            placeholder="Tulis caption postingan..."
+                            placeholder="Tulis caption postingan…"
                             value={project.caption}
                             onChange={(e) => setProject({ ...project, caption: e.target.value })}
                         />
@@ -690,7 +697,7 @@ export default function StudioShow({
                         <Textarea
                             label="Kumpulan Tagar (Hashtags)"
                             rows={2}
-                            placeholder="#LayananPublik #Humas..."
+                            placeholder="#LayananPublik #Humas…"
                             value={project.hashtags}
                             onChange={(e) => setProject({ ...project, hashtags: e.target.value })}
                         />
@@ -706,21 +713,21 @@ export default function StudioShow({
                     />
 
                     {/* Production Links & Published URL */}
-                    <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-5 rounded-3xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-4">
+                    <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-5 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-4">
                         <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)] pb-3 border-b border-[var(--md-sys-color-outline-variant)]">
                             Tautan Produksi & Publikasi
                         </h3>
 
                         <Input
                             label="Tautan Desain Canva / Figma"
-                            placeholder="https://canva.com/design/..."
+                            placeholder="https://canva.com/design/…"
                             value={project.canvaUrl || ''}
                             onChange={(e) => setProject({ ...project, canvaUrl: e.target.value })}
                         />
 
                         <Input
                             label="Tautan Referensi Moodboard"
-                            placeholder="https://instagram.com/..."
+                            placeholder="https://instagram.com/…"
                             value={project.referenceUrl || ''}
                             onChange={(e) => setProject({ ...project, referenceUrl: e.target.value })}
                         />
@@ -728,7 +735,7 @@ export default function StudioShow({
                         <div className="pt-2 border-t border-[var(--md-sys-color-outline-variant)]">
                             <Input
                                 label="Published URL (Medsos Resmi)"
-                                placeholder="https://instagram.com/p/..."
+                                placeholder="https://instagram.com/p/…"
                                 helperText="Memasukkan URL ini menandai materi siap disinkronkan ke HaloAPU"
                                 value={project.publishedUrl || ''}
                                 onChange={(e) => setProject({ ...project, publishedUrl: e.target.value })}
@@ -736,11 +743,11 @@ export default function StudioShow({
                         </div>
 
                         <div className="pt-1">
-                            <Link href="/grid" className="w-full block">
+                            <Link href="/grid" className="w-full block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]">
                                 <Button
                                     variant="outline"
-                                    size="sm"
-                                    icon={<Grid3x3 className="w-3.5 h-3.5" />}
+                                    size="md"
+                                    icon={<Grid3x3 className="w-4 h-4" aria-hidden="true" />}
                                     className="w-full"
                                 >
                                     Susun di Visual Grid
@@ -761,22 +768,25 @@ export default function StudioShow({
             >
                 <div className="space-y-4">
                     <div className="relative">
-                        <Search className="w-4 h-4 absolute left-3 top-2.5 text-[var(--md-sys-color-on-surface-variant)] pointer-events-none" />
+                        <Search className="w-4 h-4 absolute left-3 top-2.5 text-[var(--md-sys-color-on-surface-variant)] pointer-events-none" aria-hidden="true" />
                         <input
                             type="text"
                             aria-label="Cari formula hook"
-                            placeholder="Cari formula atau kategori hook..."
+                            placeholder="Cari formula atau kategori hook…"
                             value={hookSearch}
                             onChange={(e) => setHookSearch(e.target.value)}
-                            className="w-full h-9 pl-9 pr-3 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl text-[var(--md-sys-color-on-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/30"
+                            className="w-full h-9 pl-9 pr-3 text-xs bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] rounded-lg text-[var(--md-sys-color-on-surface)] outline-none hover:border-[var(--md-sys-color-outline)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:border-[var(--md-sys-color-primary)] focus-visible:transition-none"
                         />
                     </div>
 
                     <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
                         {filteredHooks.length === 0 && (
-                            <div className="rounded-2xl border border-dashed border-[var(--md-sys-color-outline-variant)] p-4 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                            <div className="rounded-xl border border-dashed border-[var(--md-sys-color-outline-variant)] p-4 text-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
                                 Belum ada hook yang cocok. Cari tren baru di{' '}
-                                <Link href="/trends" className="font-semibold text-[var(--md-sys-color-primary)]">
+                                <Link
+                                    href="/trends"
+                                    className="font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+                                >
                                     halaman Tren
                                 </Link>
                                 .
@@ -785,7 +795,7 @@ export default function StudioShow({
                         {filteredHooks.map((h) => (
                             <div
                                 key={h.id}
-                                className="p-3.5 rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)]/60 hover:border-[var(--md-sys-color-primary)]/60 transition-all flex items-center justify-between gap-3 group"
+                                className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container)] transition-colors duration-150 flex items-center justify-between gap-3 group"
                             >
                                 <div className="space-y-1">
                                     <Badge variant="default">{h.category}</Badge>

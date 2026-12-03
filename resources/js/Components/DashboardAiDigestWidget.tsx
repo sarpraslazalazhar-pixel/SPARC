@@ -50,34 +50,34 @@ export function DashboardAiDigestWidget() {
     }
 
     return (
-        <section className="rounded-3xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] p-4 sm:p-5 shadow-2xs space-y-3">
+        <section className="rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] p-4 sm:p-5 shadow-[var(--md-elevation-1)] space-y-3">
             <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 via-purple-500 to-rose-500 flex items-center justify-center text-white shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
                         <Sparkles className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--md-sys-color-on-surface-muted)]">
-                            Ringkasan Strategi AI
-                        </p>
-                        <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)] truncate">
-                            {digest?.headline ?? 'Belum ada ringkasan'}
+                        <h3 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] truncate">
+                            {digest?.headline ?? 'Ringkasan Strategi AI'}
                         </h3>
+                        <p className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                            {digest ? 'Ringkasan Strategi AI' : 'Belum ada ringkasan periode'}
+                        </p>
                     </div>
                 </div>
                 <button
                     type="button"
                     onClick={refresh}
                     disabled={loading}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-xl border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] disabled:opacity-60 cursor-pointer shrink-0"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] disabled:opacity-60 cursor-pointer shrink-0 transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                 >
-                    <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                     {digest ? 'Segarkan' : 'Buat Ringkasan'}
                 </button>
             </div>
 
             {error && (
-                <p className="text-[11px] text-rose-600 dark:text-rose-400 leading-relaxed">{error}</p>
+                <p className="text-xs text-[var(--md-sys-color-error)] leading-relaxed">{error}</p>
             )}
 
             {digest && (
@@ -86,15 +86,16 @@ export function DashboardAiDigestWidget() {
                         {digest.summary}
                     </p>
                     {digest.winning_patterns.length > 0 && (
-                        <div className="space-y-1">
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
-                                <TrendingUp className="w-3 h-3" /> Pola Berhasil
+                        <div className="space-y-1.5">
+                            <p className="text-xs font-semibold text-[var(--md-sys-color-secondary)] flex items-center gap-1.5">
+                                <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>Pola Berhasil</span>
                             </p>
                             <ul className="space-y-1">
                                 {digest.winning_patterns.slice(0, 3).map((pattern) => (
                                     <li
                                         key={pattern}
-                                        className="text-[11px] leading-relaxed text-[var(--md-sys-color-on-surface-variant)] pl-3 relative before:content-['•'] before:absolute before:left-0"
+                                        className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] pl-3 relative before:content-['•'] before:absolute before:left-0"
                                     >
                                         {pattern}
                                     </li>
@@ -107,7 +108,7 @@ export function DashboardAiDigestWidget() {
                             {digest.pillar_recommendations.slice(0, 3).map((idea) => (
                                 <span
                                     key={idea}
-                                    className="text-[10px] font-bold px-2 py-1 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] border border-[var(--md-sys-color-outline-variant)]/60"
+                                    className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] border border-[var(--md-sys-color-outline-variant)]/60"
                                 >
                                     {idea}
                                 </span>
@@ -116,10 +117,10 @@ export function DashboardAiDigestWidget() {
                     )}
                     <Link
                         href="/trends"
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--md-sys-color-primary)] hover:underline"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded-md px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                     >
-                        Lihat tren terkait
-                        <ArrowUpRight className="w-3 h-3" />
+                        <span>Lihat tren terkait</span>
+                        <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </Link>
                 </div>
             )}

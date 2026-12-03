@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import {
     DndContext,
     DragOverlay,
@@ -29,10 +29,12 @@ import {
 import { AppLayout, type SharedWorkspaceProps } from '@/Layouts/AppLayout';
 import { ContentDetailSheet } from '@/Components/ContentDetailSheet';
 import { MonthNavigator } from '@/Components/MonthNavigator';
+import { Badge } from '@/Components/UI/Badge';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import { DroppableColumn, SortableCardItem, useKanbanSensors } from '@/Components/UI/KanbanDnd';
 import { Modal } from '@/Components/UI/Modal';
+import { PageHeader } from '@/Components/UI/PageHeader';
 import { Select } from '@/Components/UI/Select';
 import { PillarSelect } from '@/Components/UI/PillarSelect';
 import {
@@ -51,6 +53,7 @@ import {
 } from '@/Components/UI/Semantics';
 import { Textarea } from '@/Components/UI/Textarea';
 import { useToast } from '@/Components/UI/Toast';
+import { cn } from '@/lib/utils';
 import { runChunkedInstagramSync } from '@/lib/instagramSync';
 import type { InstitutionalActivity, SparcContentItem, SparcTeamMember } from '@/types/sparc';
 
@@ -72,18 +75,60 @@ const KANBAN_COLUMNS: CanonicalWorkflowStatus[] = [
     'published',
 ];
 
-function resolvePicAvatar(item: SparcContentItem, team: SparcTeamMember[] = []): string {
+function resolvePicAvatar(item: SparcContentItem, team: SparcTeamMember[] = []): string | null {
     if (item.picAvatar) {
         return item.picAvatar;
     }
     const matched = team.find(
         (m) => m.name.toLowerCase() === (item.picName || '').toLowerCase()
     );
-    if (matched?.avatar) {
-        return matched.avatar;
-    }
-    return `https://ui-avatars.com/api/?name=${encodeURIComponent(item.picName || 'PIC')}&background=0F172A&color=fff&size=96&bold=true`;
+    return matched?.avatar ?? null;
 }
+
+function getInitials(name?: string | null): string {
+    const parts = (name || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) {
+        return 'SP';
+    }
+    if (parts.length === 1) {
+        return parts[0].slice(0, 2).toUpperCase();
+    }
+    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+}
+
+const PersonAvatar: React.FC<{
+    name: string;
+    src?: string | null;
+    sizeClass?: string;
+}> = ({ name, src, sizeClass = 'w-5 h-5 text-[9px]' }) => {
+    const [imgFailed, setImgFailed] = useState(false);
+
+    if (src && !imgFailed) {
+        return (
+            <img
+                src={src}
+                alt={name}
+                onError={() => setImgFailed(true)}
+                className={cn(
+                    sizeClass,
+                    'rounded-full object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0'
+                )}
+            />
+        );
+    }
+
+    return (
+        <span
+            aria-hidden="true"
+            className={cn(
+                sizeClass,
+                'rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-outline-variant)] font-semibold flex items-center justify-center shrink-0 select-none'
+            )}
+        >
+            {getInitials(name)}
+        </span>
+    );
+};
 
 export default function PlannerIndex({
     today = '2026-10-27',
@@ -338,7 +383,7 @@ export default function PlannerIndex({
                     <div className="flex items-center gap-1.5 min-w-0">
                         <ContentIdBadge contentId={item.contentId} />
                         {item.isCarryOver && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] whitespace-nowrap">
                                 Bulan lalu
                             </span>
                         )}
@@ -381,20 +426,21 @@ export default function PlannerIndex({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     onClick={(e) => e.stopPropagation()}
-                                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/25 transition-colors"
+                                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-primary)]/25 hover:opacity-90 transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                     title={`Tonton & review materi: ${item.resultDesignUrl}`}
                                 >
-                                    <Video className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
-                                    Review Video / Desain ↗
+                                    <Video className="w-3 h-3 shrink-0" />
+                                    <span>Review Video / Desain</span>
+                                    <ExternalLink className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
                                 </a>
                             </div>
                         )}
                         {item.revisionNote && (
                             <div
                                 title={item.revisionNote}
-                                className="px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-[10px] text-amber-900 dark:text-amber-200 flex items-center gap-1 line-clamp-1"
+                                className="px-2 py-1 rounded-lg bg-[var(--md-sys-color-tertiary-container)]/60 border border-[var(--md-sys-color-tertiary)]/30 text-[10px] text-[var(--md-sys-color-on-tertiary-container)] flex items-center gap-1 line-clamp-1"
                             >
-                                <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
+                                <AlertCircle className="w-3 h-3 text-[var(--md-sys-color-tertiary)] shrink-0" />
                                 <span className="truncate">Revisi: {item.revisionNote}</span>
                             </div>
                         )}
@@ -403,17 +449,17 @@ export default function PlannerIndex({
 
                 {/* Row 3.75: Pemohon HaloAPU & Yang Dipertugaskan (PIC) */}
                 {(item.requesterName || item.haloapuTicketId || item.ticketId) && (
-                    <div className="rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/70 px-2.5 py-2 space-y-1.5 text-[10px]">
+                    <div className="pt-2 border-t border-[var(--md-sys-color-outline-variant)]/60 space-y-1.5 text-[10px]">
                         <div className="flex items-center justify-between gap-2 min-w-0">
                             <span className="text-[var(--md-sys-color-on-surface-muted)] font-medium shrink-0">
                                 Diajukan:
                             </span>
                             <div className="inline-flex items-center gap-1.5 min-w-0">
                                 {item.requesterAvatar && (
-                                    <img
+                                    <PersonAvatar
+                                        name={item.requesterName || 'Pemohon'}
                                         src={item.requesterAvatar}
-                                        alt={item.requesterName || 'Pemohon'}
-                                        className="w-4 h-4 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0"
+                                        sizeClass="w-4 h-4 text-[8px]"
                                     />
                                 )}
                                 <span
@@ -425,11 +471,11 @@ export default function PlannerIndex({
                                     className="font-semibold text-[var(--md-sys-color-on-surface)] truncate"
                                 >
                                     {item.requesterName || 'Pemohon HaloAPU'}
-                                    {item.requesterUnit ? ` • ${item.requesterUnit}` : ''}
+                                    {item.requesterUnit ? ` (${item.requesterUnit})` : ''}
                                 </span>
                             </div>
                         </div>
-                        <div className="flex items-center justify-between gap-2 min-w-0 pt-1 border-t border-[var(--md-sys-color-outline-variant)]/50">
+                        <div className="flex items-center justify-between gap-2 min-w-0">
                             <span className="text-[var(--md-sys-color-on-surface-muted)] font-medium shrink-0">
                                 Dipertugaskan:
                             </span>
@@ -438,17 +484,17 @@ export default function PlannerIndex({
                                     title={`Dipertugaskan ke: ${item.picName}`}
                                     className="inline-flex items-center gap-1.5 min-w-0"
                                 >
-                                    <span className="font-bold text-[var(--md-sys-color-primary)] truncate">
+                                    <span className="font-semibold text-[var(--md-sys-color-primary)] truncate">
                                         {item.picName}
                                     </span>
-                                    <img
+                                    <PersonAvatar
+                                        name={item.picName}
                                         src={resolvePicAvatar(item, team)}
-                                        alt={item.picName}
-                                        className="w-4 h-4 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0"
+                                        sizeClass="w-4 h-4 text-[8px]"
                                     />
                                 </div>
                             ) : (
-                                <span className="font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/15 px-1.5 py-0.5 rounded text-[9px]">
+                                <span className="font-semibold text-[var(--md-sys-color-on-tertiary-container)] bg-[var(--md-sys-color-tertiary-container)] px-1.5 py-0.5 rounded text-[10px]">
                                     Belum ditugaskan
                                 </span>
                             )}
@@ -476,7 +522,7 @@ export default function PlannerIndex({
                         {totalTasks > 0 && (
                             <span
                                 title="Progres sub-tugas produksi"
-                                className="sparc-code-id inline-flex items-center gap-0.5 text-[10px] font-medium text-[var(--md-sys-color-on-surface-muted)]"
+                                className="tabular-nums inline-flex items-center gap-0.5 text-[10px] font-medium text-[var(--md-sys-color-on-surface-muted)]"
                             >
                                 <ListTodo className="w-3 h-3" />
                                 {doneTasks}/{totalTasks}
@@ -485,7 +531,7 @@ export default function PlannerIndex({
                         {revisionCount > 0 && (
                             <span
                                 title={`${revisionCount} catatan revisi`}
-                                className="sparc-code-id inline-flex items-center gap-0.5 text-[10px] font-semibold text-[var(--md-sys-color-tertiary)]"
+                                className="tabular-nums inline-flex items-center gap-0.5 text-[10px] font-semibold text-[var(--md-sys-color-tertiary)]"
                             >
                                 <MessageSquare className="w-3 h-3" />
                                 {revisionCount}
@@ -503,14 +549,14 @@ export default function PlannerIndex({
                                     <span className="text-[10px] font-medium text-[var(--md-sys-color-on-surface-variant)] max-w-[68px] truncate">
                                         {item.picName.split(' ')[0]}
                                     </span>
-                                    <img
+                                    <PersonAvatar
+                                        name={item.picName}
                                         src={resolvePicAvatar(item, team)}
-                                        alt={item.picName}
-                                        className="w-5 h-5 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)]"
+                                        sizeClass="w-5 h-5 text-[9px]"
                                     />
                                 </>
                             ) : (
-                                <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                                <span className="text-[10px] font-semibold text-[var(--md-sys-color-tertiary)]">
                                     Belum ada PIC
                                 </span>
                             )}
@@ -534,7 +580,7 @@ export default function PlannerIndex({
                                 }
                                 onPointerDown={(e) => e.stopPropagation()}
                                 onClick={(e) => e.stopPropagation()}
-                                className="h-8 text-xs font-semibold bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2 text-[var(--md-sys-color-on-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 cursor-pointer"
+                                className="h-9 text-xs font-semibold bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2 text-[var(--md-sys-color-on-surface)] focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] cursor-pointer disabled:opacity-50"
                             >
                                 {KANBAN_COLUMNS.map((statusKey) => (
                                     <option
@@ -559,59 +605,39 @@ export default function PlannerIndex({
     };
 
     return (
-        <AppLayout
-            title="Production Board"
-            subtitle="Papan alur produksi 6 tahap HUMAS — seret kartu antar kolom atau buka rincian tugas & catatan revisi"
-            actions={
-                <div className="flex flex-wrap items-center gap-2">
-                    <div
-                        role="navigation"
-                        aria-label="Alih tampilan alur konten"
-                        className="bg-[var(--md-sys-color-surface-container)] p-1 rounded-xl inline-flex items-center border border-[var(--md-sys-color-outline-variant)]"
-                    >
-                        <button
-                            type="button"
-                            onClick={() => setViewMode('table')}
-                            className={`px-2.5 py-1 rounded-lg text-xs inline-flex items-center gap-1.5 transition-colors ${
-                                viewMode === 'table'
-                                    ? 'font-bold bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-2xs'
-                                    : 'font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
-                            }`}
-                        >
-                            <TableProperties className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
-                            Content Plan
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setViewMode('kanban')}
-                            className={`px-2.5 py-1 rounded-lg text-xs inline-flex items-center gap-1.5 transition-colors ${
-                                viewMode === 'kanban'
-                                    ? 'font-bold bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-2xs'
-                                    : 'font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
-                            }`}
-                        >
-                            <KanbanIcon className="w-3.5 h-3.5" />
-                            Production Board
-                        </button>
-                    </div>
-
-                    {can?.editContent && (
+        <AppLayout title="Production Board">
+            <PageHeader
+                title="Production Board"
+                subtitle="Papan alur produksi 6 tahap HUMAS: seret kartu antar kolom atau buka rincian tugas dan catatan revisi"
+                meta={
+                    <Badge variant="primary" className="tabular-nums">
+                        {items.length} kartu
+                    </Badge>
+                }
+                actions={
+                    can?.editContent ? (
                         <>
                             <Button
                                 type="button"
                                 variant="outline"
-                                size="sm"
+                                size="md"
                                 isLoading={isSyncingAll}
-                                icon={<RefreshCw className={`w-3.5 h-3.5 text-purple-600 dark:text-purple-400 ${isSyncingAll ? 'animate-spin' : ''}`} />}
+                                icon={
+                                    <RefreshCw
+                                        className={`w-3.5 h-3.5 text-[var(--md-sys-color-primary)] ${isSyncingAll ? 'motion-safe:animate-spin' : ''}`}
+                                    />
+                                }
                                 onClick={handleSyncAllInstagram}
                                 title="Tarik pembaruan metrik dari Instagram untuk semua konten yang sudah tayang"
                             >
-                                {isSyncingAll && syncProgressCount > 0 ? `Menarik IG (${syncProgressCount})...` : 'Sync Metrik IG'}
+                                {isSyncingAll && syncProgressCount > 0
+                                    ? `Menarik IG (${syncProgressCount})…`
+                                    : 'Sync Metrik IG'}
                             </Button>
                             <Button
                                 variant="primary"
-                                size="sm"
-                                icon={<Plus className="w-3.5 h-3.5" />}
+                                size="md"
+                                icon={<Plus className="w-4 h-4" />}
                                 onClick={() => {
                                     createForm.clearErrors();
                                     setCreateModalOpen(true);
@@ -620,11 +646,51 @@ export default function PlannerIndex({
                                 Tambah Konten
                             </Button>
                         </>
-                    )}
-                </div>
-            }
-        >
-            <Head title="Production Board - SPARC" />
+                    ) : undefined
+                }
+                toolbar={
+                    <>
+                        <div
+                            role="navigation"
+                            aria-label="Alih tampilan alur konten"
+                            className="inline-flex h-9 items-center gap-1 p-1 rounded-lg bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]"
+                        >
+                            <button
+                                type="button"
+                                onClick={() => setViewMode('table')}
+                                className={`h-7 px-3 rounded-md text-xs inline-flex items-center gap-1.5 transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 ${
+                                    viewMode === 'table'
+                                        ? 'font-semibold bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]/70'
+                                        : 'font-medium text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                                }`}
+                            >
+                                <TableProperties className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
+                                <span>Content Plan</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setViewMode('kanban')}
+                                className={`h-7 px-3 rounded-md text-xs inline-flex items-center gap-1.5 transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 ${
+                                    viewMode === 'kanban'
+                                        ? 'font-semibold bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]/70'
+                                        : 'font-medium text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                                }`}
+                            >
+                                <KanbanIcon className="w-3.5 h-3.5" />
+                                <span>Production Board</span>
+                            </button>
+                        </div>
+
+                        <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                            Menampilkan{' '}
+                            <strong className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                                {filteredItems.length}
+                            </strong>{' '}
+                            dari {items.length} kartu
+                        </span>
+                    </>
+                }
+            />
 
             <div className="space-y-4 min-w-0">
                 <MonthNavigator
@@ -646,18 +712,18 @@ export default function PlannerIndex({
                     </div>
                 )}
 
-                {/* Compact Search & Filter Bar */}
-                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3.5 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                        <div className="relative w-full sm:w-64">
+                {/* Unified Responsive Single-Row Filter Toolbar */}
+                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative min-w-[220px] flex-1">
                             <Search className="w-4 h-4 absolute left-3 top-2.5 text-[var(--md-sys-color-on-surface-muted)] pointer-events-none" />
                             <input
                                 type="search"
                                 aria-label="Cari kode SPARC, judul, atau PIC"
-                                placeholder="Cari SPARC-2026-XXXX, judul, PIC..."
+                                placeholder="Cari SPARC-2026-XXXX, judul, PIC…"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                className="w-full h-9 pl-9 pr-3 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 focus:border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-muted)]"
+                                className="w-full h-9 pl-9 pr-3 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-muted)] transition-colors focus-visible:transition-none focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:border-[var(--md-sys-color-primary)] disabled:opacity-50"
                             />
                         </div>
 
@@ -665,7 +731,7 @@ export default function PlannerIndex({
                             aria-label="Filter berdasarkan kanal"
                             value={platformFilter}
                             onChange={(e) => setPlatformFilter(e.target.value)}
-                            className="h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-3 text-[var(--md-sys-color-on-surface)] font-medium focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 cursor-pointer"
+                            className="h-9 shrink-0 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:transition-none focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:border-[var(--md-sys-color-primary)] disabled:opacity-50"
                         >
                             <option value="all">Kanal: Semua</option>
                             <option value="instagram">Instagram</option>
@@ -676,18 +742,20 @@ export default function PlannerIndex({
                             <option value="facebook">Facebook</option>
                         </select>
 
-                        <PillarSelect
-                            aria-label="Filter berdasarkan pilar"
-                            value={pillarFilter}
-                            onChange={(e) => setPillarFilter(e.target.value)}
-                            className="w-auto h-9"
-                        />
+                        <div className="w-fit shrink-0">
+                            <PillarSelect
+                                aria-label="Filter berdasarkan pilar"
+                                value={pillarFilter}
+                                onChange={(e) => setPillarFilter(e.target.value)}
+                                className="w-auto h-9 rounded-lg"
+                            />
+                        </div>
 
                         <select
                             aria-label="Filter berdasarkan prioritas"
                             value={priorityFilter}
                             onChange={(e) => setPriorityFilter(e.target.value)}
-                            className="h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-3 text-[var(--md-sys-color-on-surface)] font-medium focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 cursor-pointer"
+                            className="h-9 shrink-0 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:transition-none focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:border-[var(--md-sys-color-primary)] disabled:opacity-50"
                         >
                             <option value="all">Prioritas: Semua</option>
                             <option value="critical">Kritis</option>
@@ -696,25 +764,25 @@ export default function PlannerIndex({
                             <option value="rendah">Rendah</option>
                         </select>
 
-                        {hasActiveFilters && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                icon={<RotateCcw className="w-3.5 h-3.5" />}
-                                onClick={resetFilters}
-                            >
-                                Reset
-                            </Button>
-                        )}
-                    </div>
-
-                    <div className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                        Menampilkan{' '}
-                        <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">
-                            {filteredItems.length}
-                        </strong>{' '}
-                        dari {items.length} kartu
+                        <div className="ml-auto flex items-center gap-2 shrink-0">
+                            <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                                <strong className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                                    {filteredItems.length}
+                                </strong>
+                                /{items.length} kartu
+                            </span>
+                            {hasActiveFilters && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="md"
+                                    icon={<RotateCcw className="w-3.5 h-3.5" />}
+                                    onClick={resetFilters}
+                                >
+                                    Reset
+                                </Button>
+                            )}
+                        </div>
                     </div>
                 </div>
 
@@ -750,12 +818,12 @@ export default function PlannerIndex({
                                                     key={statusKey}
                                                     type="button"
                                                     onClick={() => scrollToColumn(statusKey)}
-                                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)]/80 text-[var(--md-sys-color-on-surface)] shrink-0 cursor-pointer transition-colors"
+                                                    className="inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-semibold bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)]/80 text-[var(--md-sys-color-on-surface)] shrink-0 cursor-pointer transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-90"
                                                 >
                                                     <span className="truncate max-w-[120px]">{meta.label}</span>
                                                     <span
                                                         style={meta.styleVars}
-                                                        className="sparc-code-id px-1.5 py-0.5 leading-none rounded-full border text-[10px] font-bold"
+                                                        className="tabular-nums px-1.5 py-0.5 leading-none rounded-full border text-[10px] font-bold"
                                                     >
                                                         {count}
                                                     </span>
@@ -769,7 +837,7 @@ export default function PlannerIndex({
                                             onClick={() => scrollBoardBy(-300)}
                                             aria-label="Geser papan ke kiri"
                                             title="Geser ke kiri"
-                                            className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-colors"
+                                            className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-80"
                                         >
                                             <ChevronLeft className="w-4 h-4" />
                                         </button>
@@ -778,7 +846,7 @@ export default function PlannerIndex({
                                             onClick={() => scrollBoardBy(300)}
                                             aria-label="Geser papan ke kanan"
                                             title="Geser ke kanan"
-                                            className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-colors"
+                                            className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-80"
                                         >
                                             <ChevronRight className="w-4 h-4" />
                                         </button>
@@ -888,18 +956,18 @@ export default function PlannerIndex({
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left border-collapse text-xs">
                                     <thead>
-                                        <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-[11px] font-bold text-[var(--md-sys-color-on-surface-variant)] uppercase tracking-wider">
-                                            <th className="py-3 px-3.5">Kode & Judul Konten</th>
-                                            <th className="py-3 px-3">Status Alur</th>
+                                        <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                                            <th className="py-3 px-3.5">Kode & judul konten</th>
+                                            <th className="py-3 px-3">Status alur</th>
                                             <th className="py-3 px-3">Prioritas</th>
-                                            <th className="py-3 px-3">Kanal & Format</th>
+                                            <th className="py-3 px-3">Kanal & format</th>
                                             <th className="py-3 px-3">Pilar</th>
-                                            <th className="py-3 px-3">Dipertugaskan / Pemohon</th>
-                                            <th className="py-3 px-3">Tenggat Produksi</th>
-                                            <th className="py-3 px-3">Jadwal Tayang</th>
-                                            <th className="py-3 px-3">Hasil Video / Review</th>
+                                            <th className="py-3 px-3">PIC / pemohon</th>
+                                            <th className="py-3 px-3">Tenggat produksi</th>
+                                            <th className="py-3 px-3">Jadwal tayang</th>
+                                            <th className="py-3 px-3">Hasil video / review</th>
                                             <th className="py-3 px-3">Revisi</th>
-                                            <th className="py-3 px-3">Link Socmed</th>
+                                            <th className="py-3 px-3">Link media sosial</th>
                                             <th className="py-3 pl-3 pr-4 text-right">Aksi</th>
                                         </tr>
                                     </thead>
@@ -917,7 +985,7 @@ export default function PlannerIndex({
                                                             <div className="flex items-center gap-1.5 flex-wrap">
                                                                 <ContentIdBadge contentId={item.contentId} />
                                                                 {item.isCarryOver && (
-                                                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                                                                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] whitespace-nowrap">
                                                                         Bulan lalu
                                                                     </span>
                                                                 )}
@@ -949,17 +1017,17 @@ export default function PlannerIndex({
                                                             <div className="flex items-center gap-2">
                                                                 {item.picName && item.picName !== 'Belum Ditugaskan' ? (
                                                                     <>
-                                                                        <img
+                                                                        <PersonAvatar
+                                                                            name={item.picName}
                                                                             src={resolvePicAvatar(item, team)}
-                                                                            alt={item.picName}
-                                                                            className="w-5 h-5 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)]"
+                                                                            sizeClass="w-5 h-5 text-[9px]"
                                                                         />
                                                                         <span className="text-xs text-[var(--md-sys-color-on-surface)] font-medium">
                                                                             {item.picName}
                                                                         </span>
                                                                     </>
                                                                 ) : (
-                                                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                                                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
                                                                         Belum ditugaskan
                                                                     </span>
                                                                 )}
@@ -967,10 +1035,10 @@ export default function PlannerIndex({
                                                             {(item.requesterName || item.haloapuTicketId || item.ticketId) && (
                                                                 <div className="flex items-center gap-1.5 text-[10px] text-[var(--md-sys-color-on-surface-muted)]">
                                                                     {item.requesterAvatar && (
-                                                                        <img
+                                                                        <PersonAvatar
+                                                                            name={item.requesterName || 'Pemohon'}
                                                                             src={item.requesterAvatar}
-                                                                            alt={item.requesterName || 'Pemohon'}
-                                                                            className="w-3.5 h-3.5 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)]"
+                                                                            sizeClass="w-3.5 h-3.5 text-[8px]"
                                                                         />
                                                                     )}
                                                                     <span className="truncate max-w-[160px]">
@@ -1003,14 +1071,15 @@ export default function PlannerIndex({
                                                                 href={item.resultDesignUrl}
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
-                                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/25 transition-colors"
+                                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 transition-colors"
                                                                 title={`Review materi: ${item.resultDesignUrl}`}
                                                             >
-                                                                <Video className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
-                                                                Lihat Video ↗
+                                                                <Video className="w-3 h-3 shrink-0" />
+                                                                <span>Lihat Video</span>
+                                                                <ExternalLink className="w-3 h-3 shrink-0" />
                                                             </a>
                                                         ) : (
-                                                            <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">—</span>
+                                                            <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">-</span>
                                                         )}
                                                     </td>
 
@@ -1018,13 +1087,13 @@ export default function PlannerIndex({
                                                         {item.revisionNote ? (
                                                             <span
                                                                 title={item.revisionNote}
-                                                                className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-md border border-amber-500/30 max-w-full"
+                                                                className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--md-sys-color-on-tertiary-container)] bg-[var(--md-sys-color-tertiary-container)] px-2 py-0.5 rounded-md border border-[var(--md-sys-color-outline-variant)] max-w-full"
                                                             >
-                                                                <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
+                                                                <AlertCircle className="w-3 h-3 shrink-0" />
                                                                 <span className="truncate">{item.revisionNote}</span>
                                                             </span>
                                                         ) : (
-                                                            <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">—</span>
+                                                            <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">-</span>
                                                         )}
                                                     </td>
 
@@ -1034,14 +1103,14 @@ export default function PlannerIndex({
                                                                 href={item.publishedUrl}
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
-                                                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                                                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--md-sys-color-secondary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 rounded"
                                                                 title={item.publishedUrl}
                                                             >
-                                                                <ExternalLink className="w-3 h-3" />
-                                                                Postingan ↗
+                                                                <ExternalLink className="w-3 h-3 shrink-0" />
+                                                                <span>Postingan</span>
                                                             </a>
                                                         ) : (
-                                                            <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">—</span>
+                                                            <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">-</span>
                                                         )}
                                                     </td>
                                                     <td
@@ -1198,7 +1267,7 @@ export default function PlannerIndex({
                                     key={bh}
                                     type="button"
                                     onClick={() => createForm.setData('publish_time', bh.slice(0, 5))}
-                                    className="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-700 dark:text-purple-300 font-bold hover:bg-purple-500/25 cursor-pointer"
+                                    className="h-7 px-2.5 rounded-lg bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold tabular-nums hover:bg-[var(--md-sys-color-surface-container-high)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 cursor-pointer"
                                 >
                                     {bh}
                                 </button>
@@ -1212,10 +1281,10 @@ export default function PlannerIndex({
                             value={createForm.data.activity_title}
                             onChange={(e) => createForm.setData('activity_title', e.target.value)}
                         >
-                            <option value="">— Tanpa tautan agenda —</option>
+                            <option value="">Tanpa tautan agenda</option>
                             {activities.map((act) => (
                                 <option key={act.id} value={act.title}>
-                                    {act.activityDate} • {act.title}
+                                    {act.activityDate} - {act.title}
                                 </option>
                             ))}
                         </Select>
@@ -1224,20 +1293,20 @@ export default function PlannerIndex({
                     <Textarea
                         label="Brief Kreatif"
                         rows={3}
-                        placeholder="Ringkasan pesan utama dan referensi visual..."
+                        placeholder="Ringkasan pesan utama dan referensi visual…"
                         value={createForm.data.brief}
                         onChange={(e) => createForm.setData('brief', e.target.value)}
                     />
                     <Input
                         label="Link Referensi Desain (Opsional)"
-                        placeholder="Canva, Pinterest, Google Drive..."
+                        placeholder="Canva, Pinterest, Google Drive…"
                         value={createForm.data.ref_design_url}
                         onChange={(e) => createForm.setData('ref_design_url', e.target.value)}
                     />
                     <Textarea
                         label="Caption / Copywriting"
                         rows={3}
-                        placeholder="Draft caption untuk postingan..."
+                        placeholder="Draft caption untuk postingan…"
                         value={createForm.data.caption}
                         onChange={(e) => createForm.setData('caption', e.target.value)}
                     />

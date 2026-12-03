@@ -17,6 +17,7 @@ import {
     Unlink,
 } from 'lucide-react';
 import { AppLayout } from '@/Layouts/AppLayout';
+import { PageHeader } from '@/Components/UI/PageHeader';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import { AiProviderCard } from '@/Components/AiProviderCard';
@@ -242,11 +243,13 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
     };
 
     return (
-        <AppLayout
-            title="System Settings"
-            subtitle="Konfigurasi parameter operasional SPARC v3, standar taksonomi komunikasi, dan pemantauan integrasi REST API HALO APU"
-        >
+        <AppLayout title="System Settings">
             <Head title="Settings - SPARC" />
+
+            <PageHeader
+                title="System Settings"
+                subtitle="Konfigurasi parameter operasional SPARC v3, standar taksonomi komunikasi, dan pemantauan integrasi REST API HALO APU"
+            />
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 {/* Left Column: Operational Parameters & Taxonomy */}
@@ -259,7 +262,7 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                         noValidate
                     >
                         <div className="flex items-center gap-2 pb-3 border-b border-[var(--md-sys-color-outline-variant)]">
-                            <Sliders className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
+                            <Sliders className="w-4 h-4 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
                             <div>
                                 <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
                                     Parameter Operasional Ruang Kerja
@@ -322,22 +325,22 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                             <Button
                                 type="submit"
                                 variant="primary"
-                                size="sm"
+                                size="md"
                                 isLoading={form.processing}
-                                icon={<Save className="w-3.5 h-3.5" />}
+                                icon={<Save className="w-3.5 h-3.5" aria-hidden="true" />}
                             >
                                 Simpan Konfigurasi
                             </Button>
                         </div>
                     </form>
 
-                {/* Active Taxonomy Reference */}
+                    {/* Active Taxonomy Reference */}
                     <div className="p-5 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-4">
                         <div className="flex items-center gap-2 pb-3 border-b border-[var(--md-sys-color-outline-variant)]">
-                            <Layers className="w-4 h-4 text-[var(--md-sys-color-secondary)]" />
+                            <Layers className="w-4 h-4 text-[var(--md-sys-color-secondary)]" aria-hidden="true" />
                             <div>
                                 <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                                    Standar Pilar Komunikasi & Kanal Resmi
+                                    Standar Pilar Komunikasi &amp; Kanal Resmi
                                 </h3>
                                 <p className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
                                     Kelola pilar (taksonomi konten) dan kanal resmi. Pilar yang dinonaktifkan tetap tampil pada konten lama.
@@ -345,14 +348,18 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                             </div>
                         </div>
 
-                        <div className="space-y-3">
+                        <div className="space-y-4">
                             <div>
-                                <span className="sparc-eyebrow block mb-2">Pilar Komunikasi Aktif</span>
+                                <h4 className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-2">
+                                    Pilar komunikasi aktif
+                                </h4>
                                 <PillarManager inactivePillars={inactivePillars} />
                             </div>
 
-                            <div>
-                                <span className="sparc-eyebrow block mb-2">Kanal Distribusi Resmi</span>
+                            <div className="pt-3 border-t border-[var(--md-sys-color-outline-variant)]/60">
+                                <h4 className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-2">
+                                    Kanal distribusi resmi
+                                </h4>
                                 <div className="flex flex-wrap gap-2">
                                     {(settings.platforms ?? []).map((pl) => (
                                         <PlatformChip key={pl.key} platform={pl.key} />
@@ -361,15 +368,14 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                             </div>
                         </div>
                     </div>
-
                 </div>
 
-                {/* Right Column: HALO APU Integration & Sync Logs */}
+                {/* Right Column: HALO APU & Instagram Integration */}
                 <div className="lg:col-span-5 space-y-5">
                     <div className="p-5 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-4">
                         <div className="flex items-start justify-between gap-3 pb-3 border-b border-[var(--md-sys-color-outline-variant)]">
                             <div className="flex items-center gap-2.5">
-                                <Server className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0" />
+                                <Server className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0" aria-hidden="true" />
                                 <div>
                                     <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
                                         Integrasi REST API HALO APU
@@ -380,8 +386,15 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                 </div>
                             </div>
 
-                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${settings.haloApu?.isEnabled ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]' : 'bg-muted text-muted-foreground'}`}>
-                                <CheckCircle2 className="w-3 h-3" /> {settings.haloApu?.isEnabled ? 'Terhubung' : 'Belum Aktif'}
+                            <span
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                                    settings.haloApu?.isEnabled
+                                        ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
+                                        : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
+                                }`}
+                            >
+                                <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                                {settings.haloApu?.isEnabled ? 'Terhubung' : 'Belum Aktif'}
                             </span>
                         </div>
 
@@ -399,7 +412,7 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                 <Input
                                     type="password"
                                     label="API Bearer Token"
-                                    placeholder={settings.haloApu?.isEnabled ? '•••••••• (tersimpan)' : 'Salin dari HaloAPU'}
+                                    placeholder={settings.haloApu?.isEnabled ? 'Tersimpan (terenkripsi)' : 'Salin dari HaloAPU'}
                                     value={haloApuForm.data.api_token}
                                     onChange={(e) => haloApuForm.setData('api_token', e.target.value)}
                                     error={haloApuForm.errors.api_token}
@@ -407,14 +420,17 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                 <Input
                                     type="password"
                                     label="Webhook HMAC Secret"
-                                    placeholder={settings.haloApu?.isEnabled ? '•••••••• (tersimpan)' : 'Salin dari HaloAPU'}
+                                    placeholder={settings.haloApu?.isEnabled ? 'Tersimpan (terenkripsi)' : 'Salin dari HaloAPU'}
                                     value={haloApuForm.data.webhook_secret}
                                     onChange={(e) => haloApuForm.setData('webhook_secret', e.target.value)}
                                     error={haloApuForm.errors.webhook_secret}
                                 />
                             </div>
 
-                            <div className="flex items-center justify-between p-2.5 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)]">
+                            <label
+                                htmlFor="haloapu-auto-solve"
+                                className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] cursor-pointer"
+                            >
                                 <div className="space-y-0.5">
                                     <span className="text-xs font-bold text-[var(--md-sys-color-on-surface)] block">
                                         Auto-Solve Saat Konten Published
@@ -424,16 +440,19 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                     </span>
                                 </div>
                                 <input
+                                    id="haloapu-auto-solve"
                                     type="checkbox"
-                                    className="h-4 w-4 rounded accent-[var(--md-sys-color-primary)] cursor-pointer"
+                                    className="h-4 w-4 rounded accent-[var(--md-sys-color-primary)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1"
                                     checked={haloApuForm.data.auto_solve_on_publish}
                                     onChange={(e) => haloApuForm.setData('auto_solve_on_publish', e.target.checked)}
                                 />
-                            </div>
+                            </label>
 
-                            <div className="p-3 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] space-y-1.5 text-xs">
-                                <span className="sparc-eyebrow block">Endpoint Webhook SPARC (Didaftarkan di HaloAPU):</span>
-                                <code className="block p-1.5 rounded bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)] font-mono text-[10px] select-all">
+                            <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] space-y-1.5 text-xs">
+                                <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] block">
+                                    Endpoint webhook SPARC (didaftarkan di HaloAPU)
+                                </span>
+                                <code className="block px-2.5 py-1.5 rounded-lg bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] font-mono text-[11px] text-[var(--md-sys-color-on-surface)] select-all break-all">
                                     {typeof window !== 'undefined' ? `${window.location.origin}/api/webhooks/haloapu` : '/api/webhooks/haloapu'}
                                 </code>
                             </div>
@@ -442,7 +461,7 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    size="sm"
+                                    size="md"
                                     isLoading={isTestingHaloApu}
                                     onClick={handleTestHaloApu}
                                 >
@@ -451,7 +470,7 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                 <Button
                                     type="submit"
                                     variant="primary"
-                                    size="sm"
+                                    size="md"
                                     isLoading={haloApuForm.processing}
                                 >
                                     Simpan Konfigurasi
@@ -459,12 +478,12 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                             </div>
                         </form>
 
-                        <div className="pt-3 border-t border-[var(--md-sys-color-outline-variant)] space-y-3">
-                            <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] flex items-center justify-between gap-2 text-xs">
+                        <div className="pt-3.5 border-t border-[var(--md-sys-color-outline-variant)] space-y-3">
+                            <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-between gap-2 text-xs">
                                 <span className="text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-1.5">
-                                    <Clock className="w-3.5 h-3.5" /> Sinkronisasi Terakhir:
+                                    <Clock className="w-3.5 h-3.5" aria-hidden="true" /> Sinkronisasi Terakhir:
                                 </span>
-                                <span className="sparc-code-id font-bold text-[var(--md-sys-color-on-surface)]">
+                                <span className="sparc-code-id tabular-nums font-bold text-[var(--md-sys-color-on-surface)]">
                                     {settings.haloApu?.lastSyncAt || settings.lastSyncAt}
                                 </span>
                             </div>
@@ -472,29 +491,31 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                             <Button
                                 type="button"
                                 variant="outline"
-                                size="sm"
+                                size="md"
                                 className="w-full justify-center"
                                 isLoading={isSyncing}
-                                icon={<RefreshCw className="w-3.5 h-3.5" />}
+                                icon={<RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
                                 onClick={handleSyncHaloApu}
                             >
                                 Sinkronisasi Tiket HALO APU Sekarang
                             </Button>
 
                             <div className="space-y-2 pt-2">
-                                <span className="sparc-eyebrow block">Riwayat Log Sinkronisasi</span>
-                                <div className="space-y-2 max-h-[240px] overflow-y-auto pr-1">
+                                <h4 className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                                    Riwayat log sinkronisasi
+                                </h4>
+                                <div className="rounded-xl bg-[var(--md-sys-color-surface-container-low)] divide-y divide-[var(--md-sys-color-outline-variant)]/60 max-h-[240px] overflow-y-auto px-3">
                                     {(settings.haloApuLogs ?? []).map((log) => (
                                         <div
                                             key={log.id}
-                                            className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] space-y-1 text-xs"
+                                            className="py-2.5 space-y-1 text-xs"
                                         >
-                                            <div className="flex items-center justify-between gap-2">
-                                                <span className="sparc-code-id font-semibold text-[var(--md-sys-color-on-surface)]">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className="sparc-code-id tabular-nums font-semibold text-[var(--md-sys-color-on-surface)]">
                                                     {log.timestamp}
                                                 </span>
-                                                <span className="sparc-code-id text-[10px] font-bold text-[var(--md-sys-color-secondary)]">
-                                                    {log.latencyMs} ms • +{log.fetched} tiket
+                                                <span className="sparc-code-id tabular-nums text-[11px] font-bold text-[var(--md-sys-color-secondary)]">
+                                                    {log.latencyMs} ms (+{log.fetched} tiket)
                                                 </span>
                                             </div>
                                             <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
@@ -512,34 +533,34 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                         {/* Header Status */}
                         <div className="flex items-start justify-between gap-3 pb-3 border-b border-[var(--md-sys-color-outline-variant)]">
                             <div className="flex items-center gap-2.5">
-                                <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 flex items-center justify-center text-white shrink-0 shadow-xs">
-                                    <RefreshCw className="w-4 h-4" />
+                                <div className="w-9 h-9 rounded-xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+                                    <RefreshCw className="w-4 h-4" aria-hidden="true" />
                                 </div>
                                 <div>
                                     <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
                                         Integrasi Instagram Graph API
                                     </h3>
                                     <p className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
-                                        Otorisasi resmi Meta & sinkronisasi metrik performa postingan
+                                        Otorisasi resmi Meta &amp; sinkronisasi metrik performa postingan
                                     </p>
                                 </div>
                             </div>
 
                             {settings.instagram?.connected ? (
                                 <div className="flex items-center gap-1.5 shrink-0">
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                                        <CheckCircle2 className="w-3 h-3 text-emerald-600" /> @{settings.instagram.username}
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
+                                        <CheckCircle2 className="w-3 h-3" aria-hidden="true" /> @{settings.instagram.username}
                                     </span>
                                     <Button
                                         type="button"
                                         variant="ghost"
                                         size="sm"
-                                        className="text-red-600 hover:text-red-700 hover:bg-red-500/10"
+                                        className="text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/50"
                                         isLoading={isDisconnectingIg}
                                         onClick={handleDisconnectInstagram}
                                         title="Putuskan akun Instagram"
                                     >
-                                        <Unlink className="w-3 h-3" /> Putuskan
+                                        <Unlink className="w-3 h-3" aria-hidden="true" /> Putuskan
                                     </Button>
                                 </div>
                             ) : (
@@ -549,25 +570,27 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                             )}
                         </div>
 
-                        {/* Connection Metadata Pill */}
+                        {/* Connection Metadata Tonal Block */}
                         {settings.instagram?.connected && (
                             <div className="space-y-3">
-                                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-secondary-container)]/60 flex flex-wrap items-center justify-between gap-2 text-xs">
                                     <div className="flex items-center gap-2.5">
                                         {settings.instagram.profilePictureUrl && (
                                             <img
                                                 src={settings.instagram.profilePictureUrl}
                                                 alt={settings.instagram.username}
-                                                className="w-9 h-9 rounded-full object-cover border border-emerald-500/30"
+                                                className="w-9 h-9 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)]"
                                             />
                                         )}
                                         <div className="space-y-0.5">
-                                            <span className="font-bold text-emerald-800 dark:text-emerald-300 block">
-                                                @{settings.instagram.username}
-                                                {settings.instagram.followersCount !== null && settings.instagram.followersCount !== undefined
-                                                    ? ` • ${settings.instagram.followersCount.toLocaleString('id-ID')} pengikut`
-                                                    : ''}
-                                            </span>
+                                            <div className="flex flex-wrap items-center gap-x-2.5 font-bold text-[var(--md-sys-color-on-secondary-container)]">
+                                                <span>@{settings.instagram.username}</span>
+                                                {settings.instagram.followersCount !== null && settings.instagram.followersCount !== undefined && (
+                                                    <span className="tabular-nums font-semibold">
+                                                        {settings.instagram.followersCount.toLocaleString('id-ID')} pengikut
+                                                    </span>
+                                                )}
+                                            </div>
                                             {settings.instagram.pageName && (
                                                 <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] block">
                                                     Page: {settings.instagram.pageName}
@@ -577,27 +600,29 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                     </div>
                                     <div className="text-right">
                                         {settings.instagram.tokenDaysRemaining !== null && settings.instagram.tokenDaysRemaining !== undefined ? (
-                                            <span className="sparc-code-id text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 block">
-                                                Token Aktif • {settings.instagram.tokenDaysRemaining} hari tersisa
+                                            <span className="sparc-code-id tabular-nums text-[11px] font-semibold text-[var(--md-sys-color-on-secondary-container)] block">
+                                                Token Aktif ({settings.instagram.tokenDaysRemaining} hari tersisa)
                                             </span>
                                         ) : (
-                                            <span className="sparc-code-id text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 block">
+                                            <span className="sparc-code-id tabular-nums text-[11px] font-semibold text-[var(--md-sys-color-on-secondary-container)] block">
                                                 Token Aktif (60 Hari)
                                             </span>
                                         )}
                                         {settings.instagram.lastSyncedAt && (
-                                            <span className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] block">
+                                            <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] tabular-nums block">
                                                 Terakhir Sync: {settings.instagram.lastSyncedAt}
                                             </span>
                                         )}
                                     </div>
                                 </div>
 
-                                {/* Capability Inspector Badges */}
-                                <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] space-y-2">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="sparc-eyebrow">Kapabilitas Token Aktif (/me/permissions)</span>
-                                        <div className="flex items-center gap-1.5">
+                                {/* Capability Inspector Section */}
+                                <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] space-y-2.5">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                                            Kapabilitas token aktif (/me/permissions)
+                                        </span>
+                                        <div className="flex flex-wrap items-center gap-1.5">
                                             <Button
                                                 type="button"
                                                 size="sm"
@@ -605,7 +630,7 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                                 isLoading={isSyncingProfile}
                                                 onClick={handleSyncIgProfile}
                                             >
-                                                Sync Profil & Insights
+                                                Sync Profil &amp; Insights
                                             </Button>
                                             <Button
                                                 type="button"
@@ -637,13 +662,13 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                         ].map((cap) => (
                                             <div
                                                 key={cap.key}
-                                                className={`px-2 py-1.5 rounded-lg border flex items-center gap-1.5 font-semibold ${
+                                                className={`px-2 py-1.5 rounded-lg flex items-center gap-1.5 font-semibold ${
                                                     cap.ok
-                                                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                                                        : 'bg-[var(--md-sys-color-surface)] border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface-muted)]'
+                                                        ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
+                                                        : 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-muted)]'
                                                 }`}
                                             >
-                                                <CheckCircle2 className={`w-3 h-3 shrink-0 ${cap.ok ? 'text-emerald-600' : 'opacity-40'}`} />
+                                                <CheckCircle2 className={`w-3 h-3 shrink-0 ${cap.ok ? 'text-[var(--md-sys-color-secondary)]' : 'opacity-40'}`} aria-hidden="true" />
                                                 <span className="truncate">{cap.label}</span>
                                             </div>
                                         ))}
@@ -651,25 +676,27 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
 
                                     {/* Rate-Limit Quota Meter */}
                                     {settings.instagram.rateLimitUsage && (
-                                        <div className="pt-2 border-t border-[var(--md-sys-color-outline-variant)] space-y-1">
-                                            <div className="flex items-center justify-between text-[11px]">
+                                        <div className="pt-2.5 border-t border-[var(--md-sys-color-outline-variant)]/60 space-y-1.5">
+                                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                                                 <span className="text-[var(--md-sys-color-on-surface-muted)]">
                                                     Kuota Meta Graph API ({settings.instagram.rateLimitUsage.source || 'x-app-usage'}):
                                                 </span>
-                                                <span className="sparc-code-id font-bold text-[var(--md-sys-color-on-surface)]">
-                                                    Call {settings.instagram.rateLimitUsage.call_pct}% • CPU {settings.instagram.rateLimitUsage.cpu_pct}% • Time {settings.instagram.rateLimitUsage.time_pct}%
-                                                </span>
+                                                <div className="flex flex-wrap items-center gap-x-3 sparc-code-id tabular-nums font-bold text-[var(--md-sys-color-on-surface)]">
+                                                    <span>Call {settings.instagram.rateLimitUsage.call_pct}%</span>
+                                                    <span>CPU {settings.instagram.rateLimitUsage.cpu_pct}%</span>
+                                                    <span>Time {settings.instagram.rateLimitUsage.time_pct}%</span>
+                                                </div>
                                             </div>
                                             <div className="w-full h-1.5 rounded-full bg-[var(--md-sys-color-surface-container-highest)] overflow-hidden">
                                                 <div
-                                                    className={`h-full rounded-full transition-all ${
+                                                    className={`h-full rounded-full ${
                                                         Math.max(
                                                             settings.instagram.rateLimitUsage.call_pct,
                                                             settings.instagram.rateLimitUsage.cpu_pct,
                                                             settings.instagram.rateLimitUsage.time_pct
                                                         ) >= 80
-                                                            ? 'bg-amber-500'
-                                                            : 'bg-emerald-500'
+                                                            ? 'bg-[var(--md-sys-color-tertiary)]'
+                                                            : 'bg-[var(--md-sys-color-secondary)]'
                                                     }`}
                                                     style={{
                                                         width: `${Math.min(
@@ -692,31 +719,27 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
 
                         {/* Multi-Account Candidate Selection (if > 1 accounts found on Facebook Page) */}
                         {(settings.instagram?.candidateAccounts?.length ?? 0) > 1 && (
-                            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2">
+                            <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-tertiary-container)]/60 space-y-2">
                                 <div className="flex items-center justify-between">
-                                    <span className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                                    <span className="text-xs font-bold text-[var(--md-sys-color-on-tertiary-container)]">
                                         Pilih Akun Instagram yang Digunakan:
                                     </span>
-                                    <span className="text-[10px] text-amber-700 dark:text-amber-300">
+                                    <span className="text-[11px] font-medium tabular-nums text-[var(--md-sys-color-on-tertiary-container)]">
                                         {settings.instagram?.candidateAccounts?.length} akun ditemukan
                                     </span>
                                 </div>
-                                <div className="space-y-1.5">
+                                <div className="divide-y divide-[var(--md-sys-color-outline-variant)]/60 rounded-lg bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] px-3">
                                     {settings.instagram?.candidateAccounts?.map((acc) => (
                                         <div
                                             key={acc.accountId}
-                                            className={`p-2.5 rounded-lg border flex items-center justify-between gap-2 text-xs transition-colors ${
-                                                acc.accountId === settings.instagram?.accountId
-                                                    ? 'bg-amber-500/20 border-amber-500/50 font-bold'
-                                                    : 'bg-[var(--md-sys-color-surface)] border-[var(--md-sys-color-outline-variant)]'
-                                            }`}
+                                            className="py-2.5 flex items-center justify-between gap-2 text-xs"
                                         >
                                             <div>
-                                                <span className="text-[var(--md-sys-color-on-surface)]">
+                                                <span className={`text-[var(--md-sys-color-on-surface)] ${acc.accountId === settings.instagram?.accountId ? 'font-bold' : 'font-medium'}`}>
                                                     @{acc.username}
                                                 </span>
                                                 {acc.pageName && (
-                                                    <span className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] block">
+                                                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] block">
                                                         Page: {acc.pageName}
                                                     </span>
                                                 )}
@@ -740,21 +763,21 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                         <div className="space-y-3.5">
                             {/* Pre-requisite Guide if not connected */}
                             {!settings.instagram?.connected && (
-                                <div className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs space-y-2">
-                                    <div className="flex items-center gap-2 font-bold text-blue-900 dark:text-blue-300">
-                                        <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                                <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-primary-container)]/50 text-xs space-y-2">
+                                    <div className="flex items-center gap-2 font-bold text-[var(--md-sys-color-on-primary-container)]">
+                                        <Sparkles className="w-4 h-4 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
                                         <span>3 Syarat Menghubungkan Instagram:</span>
                                     </div>
-                                    <ol className="list-decimal list-inside space-y-1 text-slate-700 dark:text-slate-300 text-[11px] leading-relaxed">
+                                    <ol className="list-decimal list-inside space-y-1 text-[var(--md-sys-color-on-surface-variant)] text-[11px] leading-relaxed">
                                         <li>Akun Instagram wajib bertipe <strong>Profesional / Bisnis</strong> (Gratis via HP).</li>
-                                        <li>Instagram ditautkan ke <strong>Halaman Facebook (Page)</strong> via <em>Edit Profil &rarr; Halaman</em>.</li>
+                                        <li>Instagram ditautkan ke <strong>Halaman Facebook (Page)</strong> via <em>Edit Profil ke Halaman</em>.</li>
                                         <li>Login menggunakan akun Facebook yang menjadi <strong>Admin</strong> Halaman tersebut.</li>
                                     </ol>
                                 </div>
                             )}
 
                             {/* Meta Developer Setup Helper Box */}
-                            <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] space-y-2">
+                            <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] space-y-2">
                                 <div className="flex items-center justify-between gap-2">
                                     <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                                         Valid OAuth Redirect URI:
@@ -762,39 +785,40 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                     <button
                                         type="button"
                                         onClick={handleCopyRedirectUri}
-                                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--md-sys-color-primary)] hover:underline cursor-pointer"
+                                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--md-sys-color-primary)] hover:underline cursor-pointer rounded px-1.5 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:transition-none active:opacity-80"
                                     >
-                                        {copiedUri ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                                        {copiedUri ? <Check className="w-3 h-3 text-[var(--md-sys-color-secondary)]" aria-hidden="true" /> : <Copy className="w-3 h-3" aria-hidden="true" />}
                                         {copiedUri ? 'Disalin!' : 'Salin URI'}
                                     </button>
                                 </div>
-                                <div className="p-2 rounded-lg bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-[11px] font-mono break-all text-[var(--md-sys-color-on-surface-variant)] select-all">
+                                <div className="px-2.5 py-2 rounded-lg bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] text-[11px] font-mono break-all text-[var(--md-sys-color-on-surface-variant)] select-all">
                                     {settings.instagram?.redirectUri || (typeof window !== 'undefined' ? `${window.location.origin}/settings/instagram/oauth/callback` : '/settings/instagram/oauth/callback')}
                                 </div>
-                                <div className="flex items-start gap-1.5 pt-1 text-[10.5px] text-[var(--md-sys-color-on-surface-muted)] leading-normal">
-                                    <AlertCircle className="w-3 h-3 text-amber-600 shrink-0 mt-0.5" />
+                                <div className="flex items-start gap-1.5 pt-0.5 text-[11px] text-[var(--md-sys-color-on-surface-muted)] leading-normal">
+                                    <AlertCircle className="w-3.5 h-3.5 text-[var(--md-sys-color-tertiary)] shrink-0 mt-0.5" aria-hidden="true" />
                                     <span>
-                                        Pastikan di Meta Developers (<em>Pengaturan &rarr; Dasar</em>) terisi <strong>Domain:</strong> <code>localhost</code> dan platform <strong>Situs Web:</strong> <code>http://localhost:8000/</code>.
+                                        Pastikan di Meta Developers (<em>Pengaturan ke Dasar</em>) terisi <strong>Domain:</strong> <code>localhost</code> dan platform <strong>Situs Web:</strong> <code>http://localhost:8000/</code>.
                                     </span>
                                 </div>
                             </div>
 
                             {/* Credentials summary or edit form */}
                             {settings.instagram?.hasAppSecret && !showEditCreds ? (
-                                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 flex items-center justify-between gap-3 text-xs">
+                                <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-between gap-3 text-xs">
                                     <div className="space-y-0.5">
-                                        <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200">
-                                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                        <div className="flex items-center gap-1.5 font-bold text-[var(--md-sys-color-on-surface)]">
+                                            <CheckCircle2 className="w-3.5 h-3.5 text-[var(--md-sys-color-secondary)]" aria-hidden="true" />
                                             <span>Kredensial Meta App Terkonfigurasi</span>
                                         </div>
-                                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-                                            App ID: {settings.instagram.appId} • Secret: Tersimpan (Terenkripsi)
+                                        <div className="flex flex-wrap items-center gap-x-3 text-[11px] text-[var(--md-sys-color-on-surface-variant)] font-mono tabular-nums">
+                                            <span>App ID: {settings.instagram.appId}</span>
+                                            <span>Secret: Tersimpan (Terenkripsi)</span>
                                         </div>
                                     </div>
                                     <button
                                         type="button"
                                         onClick={() => setShowEditCreds(true)}
-                                        className="text-[11px] font-bold text-[var(--md-sys-color-primary)] hover:underline cursor-pointer"
+                                        className="text-[11px] font-bold text-[var(--md-sys-color-primary)] hover:underline cursor-pointer rounded px-1.5 py-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:transition-none active:opacity-80"
                                     >
                                         Ubah Kredensial
                                     </button>
@@ -809,7 +833,7 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                             <button
                                                 type="button"
                                                 onClick={() => setShowEditCreds(false)}
-                                                className="text-[11px] font-bold text-slate-500 hover:underline cursor-pointer"
+                                                className="text-[11px] font-bold text-[var(--md-sys-color-on-surface-muted)] hover:underline cursor-pointer rounded px-1.5 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:transition-none active:opacity-80"
                                             >
                                                 Batal Ubah
                                             </button>
@@ -825,7 +849,7 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                         <Input
                                             type="password"
                                             label="Meta App Secret"
-                                            placeholder={settings.instagram?.hasAppSecret ? 'Tersimpan (terenkripsi) — isi untuk mengganti' : 'Contoh: a1b2c3d4e5f6...'}
+                                            placeholder={settings.instagram?.hasAppSecret ? 'Tersimpan (terenkripsi), isi untuk mengganti' : 'Contoh: a1b2c3d4e5f6…'}
                                             value={igForm.data.app_secret}
                                             onChange={(e) => igForm.setData('app_secret', e.target.value)}
                                         />
@@ -834,7 +858,7 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                             )}
 
                             {/* Smart OAuth Scope Selection */}
-                            <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] space-y-2">
+                            <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] space-y-2">
                                 <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] block">
                                     Cakupan Izin OAuth Meta (Smart Scopes):
                                 </span>
@@ -867,7 +891,7 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                         >
                                             <input
                                                 type="checkbox"
-                                                className="mt-0.5 rounded border-[var(--md-sys-color-outline)]"
+                                                className="mt-0.5 rounded border-[var(--md-sys-color-outline)] accent-[var(--md-sys-color-primary)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1"
                                                 checked={igForm.data.requested_scopes.includes(sc.key)}
                                                 onChange={() => toggleOptionalScope(sc.key)}
                                             />
@@ -880,28 +904,28 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                             {/* Prominent Action Button */}
                             <button
                                 type="button"
-                                 onClick={handleFacebookLogin}
-                                 disabled={isConnectingFb}
-                                className="w-full h-11 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 bg-[#1877F2] hover:bg-[#166FE5] text-white shadow-xs hover:shadow-md active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60"
-                             >
-                                <svg className="w-4 h-4 sm:w-5 sm:h-5 fill-current" viewBox="0 0 24 24">
-                                     <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
-                                 </svg>
+                                onClick={handleFacebookLogin}
+                                disabled={isConnectingFb}
+                                className="w-full h-10 px-4 rounded-lg font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 bg-[var(--md-sys-color-primary-filled)] hover:bg-[var(--md-sys-color-primary-hover)] text-[var(--md-sys-color-on-primary)] shadow-[var(--md-elevation-1)] hover:shadow-[var(--md-elevation-2)] active:scale-[0.99] transition-[background-color,box-shadow,transform] duration-150 motion-reduce:transition-none motion-reduce:transform-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2 focus-visible:transition-none"
+                            >
+                                <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+                                </svg>
                                 <span>
                                     {isConnectingFb
-                                        ? 'Menghubungkan ke Meta...'
+                                        ? 'Menghubungkan ke Meta…'
                                         : settings.instagram?.connected
                                         ? 'Perbarui Otorisasi Meta (Ganti Akun)'
                                         : 'Hubungkan via Facebook Login'}
                                 </span>
-                             </button>
-                         </div>
+                            </button>
+                        </div>
 
                         {/* Collapsible Advanced: Manual Token Fallback */}
-                        <details className="group pt-2 border-t border-[var(--md-sys-color-outline-variant)]">
-                            <summary className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] cursor-pointer flex items-center justify-between select-none py-1 hover:text-[var(--md-sys-color-on-surface)]">
+                        <details className="group pt-3 border-t border-[var(--md-sys-color-outline-variant)]">
+                            <summary className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] cursor-pointer flex items-center justify-between select-none py-1 hover:text-[var(--md-sys-color-on-surface)] rounded outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1">
                                 <span>Mode Lanjutan: Input Token Manual (Cadangan)</span>
-                                <ChevronDown className="w-3.5 h-3.5 group-open:rotate-180 transition-transform" />
+                                <ChevronDown className="w-3.5 h-3.5 group-open:rotate-180 transition-transform motion-reduce:transition-none" aria-hidden="true" />
                             </summary>
                             <form onSubmit={handleSaveInstagram} className="space-y-3 pt-3" noValidate>
                                 <Input
@@ -914,7 +938,7 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                 <Input
                                     type="password"
                                     label="Meta User / Page Access Token"
-                                    placeholder={settings.instagram?.hasAccessToken ? 'Tersimpan (terenkripsi) — isi untuk mengganti' : 'EAA...'}
+                                    placeholder={settings.instagram?.hasAccessToken ? 'Tersimpan (terenkripsi), isi untuk mengganti' : 'EAA…'}
                                     value={igForm.data.access_token}
                                     onChange={(e) => igForm.setData('access_token', e.target.value)}
                                 />
@@ -923,11 +947,11 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                     <Button
                                         type="button"
                                         variant="outline"
-                                        size="sm"
+                                        size="md"
                                         className="flex-1 justify-center"
                                         disabled={(!igForm.data.account_id && !settings.instagram?.accountId) || isTestingIg}
                                         isLoading={isTestingIg}
-                                        icon={<RefreshCw className="w-3.5 h-3.5" />}
+                                        icon={<RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
                                         onClick={handleTestInstagram}
                                     >
                                         Uji Koneksi Meta
@@ -935,11 +959,11 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                     <Button
                                         type="submit"
                                         variant="primary"
-                                        size="sm"
+                                        size="md"
                                         className="flex-1 justify-center"
                                         disabled={igForm.processing}
                                         isLoading={igForm.processing}
-                                        icon={<Save className="w-3.5 h-3.5" />}
+                                        icon={<Save className="w-3.5 h-3.5" aria-hidden="true" />}
                                     >
                                         Simpan Manual
                                     </Button>
@@ -949,30 +973,29 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
 
                         {/* Graph API Sync Telemetry Logs */}
                         {(settings.instagram?.syncLogs?.length ?? 0) > 0 && (
-                            <details className="group pt-2 border-t border-[var(--md-sys-color-outline-variant)]">
-                                <summary className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] cursor-pointer flex items-center justify-between select-none py-1 hover:text-[var(--md-sys-color-on-surface)]">
-                                    <span>Riwayat Log Meta Graph API ({settings.instagram?.syncLogs?.length})</span>
-                                    <ChevronDown className="w-3.5 h-3.5 group-open:rotate-180 transition-transform" />
+                            <details className="group pt-3 border-t border-[var(--md-sys-color-outline-variant)]">
+                                <summary className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] cursor-pointer flex items-center justify-between select-none py-1 hover:text-[var(--md-sys-color-on-surface)] rounded outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1">
+                                    <span className="tabular-nums">Riwayat Log Meta Graph API ({settings.instagram?.syncLogs?.length})</span>
+                                    <ChevronDown className="w-3.5 h-3.5 group-open:rotate-180 transition-transform motion-reduce:transition-none" aria-hidden="true" />
                                 </summary>
-                                <div className="space-y-1.5 pt-2 max-h-[220px] overflow-y-auto pr-1">
+                                <div className="mt-2 rounded-xl bg-[var(--md-sys-color-surface-container-low)] divide-y divide-[var(--md-sys-color-outline-variant)]/60 max-h-[220px] overflow-y-auto px-3">
                                     {settings.instagram?.syncLogs?.map((log) => (
                                         <div
                                             key={log.id}
-                                            className="p-2.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-[11px] space-y-0.5"
+                                            className="py-2.5 text-[11px] space-y-0.5"
                                         >
-                                            <div className="flex items-center justify-between gap-2">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
                                                 <span className="sparc-code-id font-bold text-[var(--md-sys-color-on-surface)]">
                                                     {log.operation}
                                                 </span>
-                                                <span
-                                                    className={`sparc-code-id text-[10px] font-bold ${
-                                                        log.status === 'success'
-                                                            ? 'text-emerald-600 dark:text-emerald-400'
-                                                            : 'text-red-600 dark:text-red-400'
-                                                    }`}
-                                                >
-                                                    {log.latencyMs} ms • {log.timestamp}
-                                                </span>
+                                                <div className="flex items-center gap-2 sparc-code-id tabular-nums text-[11px] font-semibold">
+                                                    <span className={log.status === 'success' ? 'text-[var(--md-sys-color-secondary)]' : 'text-[var(--md-sys-color-error)]'}>
+                                                        {log.latencyMs} ms
+                                                    </span>
+                                                    <span className="text-[var(--md-sys-color-on-surface-muted)]">
+                                                        {log.timestamp}
+                                                    </span>
+                                                </div>
                                             </div>
                                             <p className="text-[var(--md-sys-color-on-surface-muted)]">{log.note}</p>
                                         </div>

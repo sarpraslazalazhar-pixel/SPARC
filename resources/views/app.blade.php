@@ -41,7 +41,7 @@
         @vite(['resources/js/app.tsx'])
         @inertiaHead
     </head>
-    <body class="font-sans antialiased bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] min-h-screen selection:bg-[#1546D8]/20 dark:selection:bg-blue-400/30">
+    <body class="font-sans antialiased bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] min-h-screen selection:bg-[var(--md-sys-color-primary-container)] selection:text-[var(--md-sys-color-on-primary-container)]">
         @inertia
     </body>
 </html>

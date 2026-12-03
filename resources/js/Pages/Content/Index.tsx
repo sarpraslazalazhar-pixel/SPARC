@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import {
     DndContext,
     DragOverlay,
@@ -27,7 +27,6 @@ import {
     RefreshCw,
     RotateCcw,
     Search,
-    SlidersHorizontal,
     TableProperties,
     Video,
 } from 'lucide-react';
@@ -35,9 +34,11 @@ import { AppLayout, type SharedWorkspaceProps } from '@/Layouts/AppLayout';
 import { ContentDetailSheet } from '@/Components/ContentDetailSheet';
 import { MonthNavigator } from '@/Components/MonthNavigator';
 import { DroppableColumn, SortableCardItem, useKanbanSensors } from '@/Components/UI/KanbanDnd';
+import { Badge } from '@/Components/UI/Badge';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import { Modal } from '@/Components/UI/Modal';
+import { PageHeader } from '@/Components/UI/PageHeader';
 import { Select } from '@/Components/UI/Select';
 import { PillarSelect } from '@/Components/UI/PillarSelect';
 import {
@@ -87,18 +88,60 @@ const WORKFLOW_ORDER: CanonicalWorkflowStatus[] = [
     'published',
 ];
 
-function resolvePicAvatar(item: SparcContentItem, team: SparcTeamMember[] = []): string {
+function resolvePicAvatar(item: SparcContentItem, team: SparcTeamMember[] = []): string | null {
     if (item.picAvatar) {
         return item.picAvatar;
     }
     const matched = team.find(
         (m) => m.name.toLowerCase() === (item.picName || '').toLowerCase()
     );
-    if (matched?.avatar) {
-        return matched.avatar;
-    }
-    return `https://ui-avatars.com/api/?name=${encodeURIComponent(item.picName || 'PIC')}&background=0F172A&color=fff&size=96&bold=true`;
+    return matched?.avatar ?? null;
 }
+
+function getInitials(name?: string | null): string {
+    const parts = (name || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) {
+        return 'SP';
+    }
+    if (parts.length === 1) {
+        return parts[0].slice(0, 2).toUpperCase();
+    }
+    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+}
+
+const PersonAvatar: React.FC<{
+    name: string;
+    src?: string | null;
+    sizeClass?: string;
+}> = ({ name, src, sizeClass = 'w-5 h-5 text-[9px]' }) => {
+    const [imgFailed, setImgFailed] = useState(false);
+
+    if (src && !imgFailed) {
+        return (
+            <img
+                src={src}
+                alt={name}
+                onError={() => setImgFailed(true)}
+                className={cn(
+                    sizeClass,
+                    'rounded-full object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0'
+                )}
+            />
+        );
+    }
+
+    return (
+        <span
+            aria-hidden="true"
+            className={cn(
+                sizeClass,
+                'rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-outline-variant)] font-semibold flex items-center justify-center shrink-0 select-none'
+            )}
+        >
+            {getInitials(name)}
+        </span>
+    );
+};
 
 export default function ContentPlanIndex({
     today = '2026-10-27',
@@ -462,7 +505,7 @@ export default function ContentPlanIndex({
                     <div className="flex items-center gap-1.5 min-w-0">
                         <ContentIdBadge contentId={item.contentId} />
                         {item.isCarryOver && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] whitespace-nowrap">
                                 Bulan lalu
                             </span>
                         )}
@@ -505,20 +548,21 @@ export default function ContentPlanIndex({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     onClick={(e) => e.stopPropagation()}
-                                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/25 transition-colors"
+                                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-primary)]/25 hover:opacity-90 transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                     title={`Tonton & review materi: ${item.resultDesignUrl}`}
                                 >
-                                    <Video className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
-                                    Review Video / Desain ↗
+                                    <Video className="w-3 h-3 shrink-0" />
+                                    <span>Review Video / Desain</span>
+                                    <ExternalLink className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
                                 </a>
                             </div>
                         )}
                         {item.revisionNote && (
                             <div
                                 title={item.revisionNote}
-                                className="px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-[10px] text-amber-900 dark:text-amber-200 flex items-center gap-1 line-clamp-1"
+                                className="px-2 py-1 rounded-lg bg-[var(--md-sys-color-tertiary-container)]/60 border border-[var(--md-sys-color-tertiary)]/30 text-[10px] text-[var(--md-sys-color-on-tertiary-container)] flex items-center gap-1 line-clamp-1"
                             >
-                                <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
+                                <AlertCircle className="w-3 h-3 text-[var(--md-sys-color-tertiary)] shrink-0" />
                                 <span className="truncate">Revisi: {item.revisionNote}</span>
                             </div>
                         )}
@@ -527,17 +571,17 @@ export default function ContentPlanIndex({
 
                 {/* Row 3.75: Pemohon HaloAPU & Yang Dipertugaskan (PIC) */}
                 {(item.requesterName || item.haloapuTicketId || item.ticketId) && (
-                    <div className="rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/70 px-2.5 py-2 space-y-1.5 text-[10px]">
+                    <div className="pt-2 border-t border-[var(--md-sys-color-outline-variant)]/60 space-y-1.5 text-[10px]">
                         <div className="flex items-center justify-between gap-2 min-w-0">
                             <span className="text-[var(--md-sys-color-on-surface-muted)] font-medium shrink-0">
                                 Diajukan:
                             </span>
                             <div className="inline-flex items-center gap-1.5 min-w-0">
                                 {item.requesterAvatar && (
-                                    <img
+                                    <PersonAvatar
+                                        name={item.requesterName || 'Pemohon'}
                                         src={item.requesterAvatar}
-                                        alt={item.requesterName || 'Pemohon'}
-                                        className="w-4 h-4 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0"
+                                        sizeClass="w-4 h-4 text-[8px]"
                                     />
                                 )}
                                 <span
@@ -549,11 +593,11 @@ export default function ContentPlanIndex({
                                     className="font-semibold text-[var(--md-sys-color-on-surface)] truncate"
                                 >
                                     {item.requesterName || 'Pemohon HaloAPU'}
-                                    {item.requesterUnit ? ` • ${item.requesterUnit}` : ''}
+                                    {item.requesterUnit ? ` (${item.requesterUnit})` : ''}
                                 </span>
                             </div>
                         </div>
-                        <div className="flex items-center justify-between gap-2 min-w-0 pt-1 border-t border-[var(--md-sys-color-outline-variant)]/50">
+                        <div className="flex items-center justify-between gap-2 min-w-0">
                             <span className="text-[var(--md-sys-color-on-surface-muted)] font-medium shrink-0">
                                 Dipertugaskan:
                             </span>
@@ -562,17 +606,17 @@ export default function ContentPlanIndex({
                                     title={`Dipertugaskan ke: ${item.picName}`}
                                     className="inline-flex items-center gap-1.5 min-w-0"
                                 >
-                                    <span className="font-bold text-[var(--md-sys-color-primary)] truncate">
+                                    <span className="font-semibold text-[var(--md-sys-color-primary)] truncate">
                                         {item.picName}
                                     </span>
-                                    <img
+                                    <PersonAvatar
+                                        name={item.picName}
                                         src={resolvePicAvatar(item, team)}
-                                        alt={item.picName}
-                                        className="w-4 h-4 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0"
+                                        sizeClass="w-4 h-4 text-[8px]"
                                     />
                                 </div>
                             ) : (
-                                <span className="font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/15 px-1.5 py-0.5 rounded text-[9px]">
+                                <span className="font-semibold text-[var(--md-sys-color-on-tertiary-container)] bg-[var(--md-sys-color-tertiary-container)] px-1.5 py-0.5 rounded text-[10px]">
                                     Belum ditugaskan
                                 </span>
                             )}
@@ -600,7 +644,7 @@ export default function ContentPlanIndex({
                         {totalTasks > 0 && (
                             <span
                                 title="Progres sub-tugas produksi"
-                                className="sparc-code-id inline-flex items-center gap-0.5 text-[10px] font-medium text-[var(--md-sys-color-on-surface-muted)]"
+                                className="tabular-nums inline-flex items-center gap-0.5 text-[10px] font-medium text-[var(--md-sys-color-on-surface-muted)]"
                             >
                                 <ListTodo className="w-3 h-3" />
                                 {doneTasks}/{totalTasks}
@@ -609,7 +653,7 @@ export default function ContentPlanIndex({
                         {revisionCount > 0 && (
                             <span
                                 title={`${revisionCount} catatan revisi`}
-                                className="sparc-code-id inline-flex items-center gap-0.5 text-[10px] font-semibold text-[var(--md-sys-color-tertiary)]"
+                                className="tabular-nums inline-flex items-center gap-0.5 text-[10px] font-semibold text-[var(--md-sys-color-tertiary)]"
                             >
                                 <MessageSquare className="w-3 h-3" />
                                 {revisionCount}
@@ -627,14 +671,14 @@ export default function ContentPlanIndex({
                                     <span className="text-[10px] font-medium text-[var(--md-sys-color-on-surface-variant)] max-w-[68px] truncate">
                                         {item.picName.split(' ')[0]}
                                     </span>
-                                    <img
+                                    <PersonAvatar
+                                        name={item.picName}
                                         src={resolvePicAvatar(item, team)}
-                                        alt={item.picName}
-                                        className="w-5 h-5 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)]"
+                                        sizeClass="w-5 h-5 text-[9px]"
                                     />
                                 </>
                             ) : (
-                                <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                                <span className="text-[10px] font-semibold text-[var(--md-sys-color-tertiary)]">
                                     Belum ada PIC
                                 </span>
                             )}
@@ -658,7 +702,7 @@ export default function ContentPlanIndex({
                                 }
                                 onPointerDown={(e) => e.stopPropagation()}
                                 onClick={(e) => e.stopPropagation()}
-                                className="h-8 text-xs font-semibold bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2 text-[var(--md-sys-color-on-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 cursor-pointer"
+                                className="h-9 text-xs font-semibold bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2 text-[var(--md-sys-color-on-surface)] focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] cursor-pointer disabled:opacity-50"
                             >
                                 {WORKFLOW_ORDER.map((statusKey) => (
                                     <option
@@ -683,59 +727,39 @@ export default function ContentPlanIndex({
     };
 
     return (
-        <AppLayout
-            title="Content Planner"
-            subtitle="Satu meja kerja terpadu perencanaan naskah, alur produksi visual, persetujuan, dan evaluasi performa konten HUMAS"
-            actions={
-                <div className="flex flex-wrap items-center gap-2">
-                    <div
-                        role="navigation"
-                        aria-label="Alih tampilan alur konten"
-                        className="bg-[var(--md-sys-color-surface-container)] p-1 rounded-xl inline-flex items-center border border-[var(--md-sys-color-outline-variant)]"
-                    >
-                        <button
-                            type="button"
-                            onClick={() => handleSwitchView('kanban')}
-                            className={`px-2.5 py-1 rounded-lg text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                                viewMode === 'kanban'
-                                    ? 'font-bold bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-2xs'
-                                    : 'font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
-                            }`}
-                        >
-                            <KanbanIcon className="w-3.5 h-3.5" />
-                            Papan Kanban
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => handleSwitchView('table')}
-                            className={`px-2.5 py-1 rounded-lg text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                                viewMode === 'table'
-                                    ? 'font-bold bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-2xs'
-                                    : 'font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
-                            }`}
-                        >
-                            <TableProperties className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
-                            Tabel Spreadsheet
-                        </button>
-                    </div>
-
-                    {can?.editContent && (
+        <AppLayout title="Content Planner">
+            <PageHeader
+                title="Content Planner"
+                subtitle="Satu meja kerja terpadu perencanaan naskah, alur produksi visual, persetujuan, dan evaluasi performa konten HUMAS"
+                meta={
+                    <Badge variant="primary" className="tabular-nums">
+                        {items.length} rencana
+                    </Badge>
+                }
+                actions={
+                    can?.editContent ? (
                         <>
                             <Button
                                 type="button"
                                 variant="outline"
-                                size="sm"
+                                size="md"
                                 isLoading={isSyncingAll}
-                                icon={<RefreshCw className={`w-3.5 h-3.5 text-purple-600 dark:text-purple-400 ${isSyncingAll ? 'animate-spin' : ''}`} />}
+                                icon={
+                                    <RefreshCw
+                                        className={`w-3.5 h-3.5 text-[var(--md-sys-color-primary)] ${isSyncingAll ? 'motion-safe:animate-spin' : ''}`}
+                                    />
+                                }
                                 onClick={handleSyncAllInstagram}
                                 title="Tarik pembaruan metrik dari Instagram untuk semua konten yang sudah tayang"
                             >
-                                {isSyncingAll && syncProgressCount > 0 ? `Menarik IG (${syncProgressCount})...` : 'Sync Metrik IG'}
+                                {isSyncingAll && syncProgressCount > 0
+                                    ? `Menarik IG (${syncProgressCount})…`
+                                    : 'Sync Metrik IG'}
                             </Button>
                             <Button
                                 variant="primary"
-                                size="sm"
-                                icon={<Plus className="w-3.5 h-3.5" />}
+                                size="md"
+                                icon={<Plus className="w-4 h-4" />}
                                 onClick={() => {
                                     createForm.clearErrors();
                                     setCreateModalOpen(true);
@@ -744,11 +768,51 @@ export default function ContentPlanIndex({
                                 Buat Rencana
                             </Button>
                         </>
-                    )}
-                </div>
-            }
-        >
-            <Head title="Content Planner — SPARC" />
+                    ) : undefined
+                }
+                toolbar={
+                    <>
+                        <div
+                            role="navigation"
+                            aria-label="Alih tampilan alur konten"
+                            className="inline-flex h-9 items-center gap-1 p-1 rounded-lg bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]"
+                        >
+                            <button
+                                type="button"
+                                onClick={() => handleSwitchView('kanban')}
+                                className={`h-7 px-3 rounded-md text-xs inline-flex items-center gap-1.5 transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 ${
+                                    viewMode === 'kanban'
+                                        ? 'font-semibold bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]/70'
+                                        : 'font-medium text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                                }`}
+                            >
+                                <KanbanIcon className="w-3.5 h-3.5" />
+                                <span>Papan Kanban</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleSwitchView('table')}
+                                className={`h-7 px-3 rounded-md text-xs inline-flex items-center gap-1.5 transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 ${
+                                    viewMode === 'table'
+                                        ? 'font-semibold bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]/70'
+                                        : 'font-medium text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                                }`}
+                            >
+                                <TableProperties className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
+                                <span>Tabel Spreadsheet</span>
+                            </button>
+                        </div>
+
+                        <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                            Menampilkan{' '}
+                            <strong className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                                {filteredItems.length}
+                            </strong>{' '}
+                            dari {items.length} konten
+                        </span>
+                    </>
+                }
+            />
 
             <div className="space-y-5 min-w-0">
                 <MonthNavigator
@@ -764,14 +828,16 @@ export default function ContentPlanIndex({
                     <button
                         type="button"
                         onClick={() => setStatusFilter('all')}
-                        className={`text-left p-3.5 rounded-2xl border transition-colors cursor-pointer ${
+                        className={`text-left p-3.5 rounded-2xl border transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-95 ${
                             statusFilter === 'all'
                                 ? 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border-[var(--md-sys-color-primary)]/50 shadow-[var(--md-elevation-1)]'
                                 : 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)]'
                         }`}
                     >
-                        <span className="sparc-eyebrow block">Total Rencana Aktif</span>
-                        <span className="sparc-code-id text-xl font-black text-[var(--md-sys-color-on-surface)] mt-1 block">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                            Total rencana aktif
+                        </span>
+                        <span className="tabular-nums text-xl font-bold text-[var(--md-sys-color-on-surface)] mt-1 block">
                             {items.length}
                         </span>
                     </button>
@@ -781,14 +847,16 @@ export default function ContentPlanIndex({
                         onClick={() =>
                             setStatusFilter(statusFilter === 'review_approval' ? 'all' : 'review_approval')
                         }
-                        className={`text-left p-3.5 rounded-2xl border transition-colors cursor-pointer ${
+                        className={`text-left p-3.5 rounded-2xl border transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-95 ${
                             statusFilter === 'review_approval'
                                 ? 'bg-[var(--md-sys-color-tertiary-container)]/45 border-[var(--md-sys-color-tertiary)]'
                                 : 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)]'
                         }`}
                     >
-                        <span className="sparc-eyebrow block">Menunggu Approval</span>
-                        <span className="sparc-code-id text-xl font-black text-[var(--md-sys-color-tertiary)] mt-1 block">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                            Menunggu approval
+                        </span>
+                        <span className="tabular-nums text-xl font-bold text-[var(--md-sys-color-tertiary)] mt-1 block">
                             {summaryCounts.waitingApproval}
                         </span>
                     </button>
@@ -798,22 +866,26 @@ export default function ContentPlanIndex({
                         onClick={() =>
                             setStatusFilter(statusFilter === 'ready_to_publish' ? 'all' : 'ready_to_publish')
                         }
-                        className={`text-left p-3.5 rounded-2xl border transition-colors cursor-pointer ${
+                        className={`text-left p-3.5 rounded-2xl border transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-95 ${
                             statusFilter === 'ready_to_publish'
                                 ? 'bg-[var(--md-sys-color-primary-container)]/40 border-[var(--md-sys-color-primary)]'
                                 : 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)]'
                         }`}
                     >
-                        <span className="sparc-eyebrow block">Siap Tayang</span>
-                        <span className="sparc-code-id text-xl font-black text-[var(--md-sys-color-primary)] mt-1 block">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                            Siap tayang
+                        </span>
+                        <span className="tabular-nums text-xl font-bold text-[var(--md-sys-color-primary)] mt-1 block">
                             {summaryCounts.readyToPublish}
                         </span>
                     </button>
 
                     <div className="p-3.5 rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)]">
-                        <span className="sparc-eyebrow block">Melewati Tenggat Produksi</span>
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                            Melewati tenggat produksi
+                        </span>
                         <span
-                            className={`sparc-code-id text-xl font-black mt-1 block ${
+                            className={`tabular-nums text-xl font-bold mt-1 block ${
                                 summaryCounts.overdue > 0
                                     ? 'text-[var(--md-sys-color-error)]'
                                     : 'text-[var(--md-sys-color-secondary)]'
@@ -824,41 +896,28 @@ export default function ContentPlanIndex({
                     </div>
                 </div>
 
-                {/* Search & Multi-Facet Filter Bar */}
-                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3.5 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="relative flex-1 min-w-[220px] max-w-md">
+                {/* Unified Responsive Single-Row Filter Toolbar */}
+                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative min-w-[220px] flex-1">
                             <Search className="w-4 h-4 absolute left-3 top-2.5 text-[var(--md-sys-color-on-surface-muted)] pointer-events-none" />
                             <input
                                 type="search"
                                 aria-label="Cari ID SPARC, judul konten, kampanye, atau PIC"
-                                placeholder="Cari SPARC-2026-XXXX, judul, agenda, atau PIC..."
+                                placeholder="Cari SPARC-2026-XXXX, judul, agenda, atau PIC…"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                className="w-full h-9 pl-9 pr-3 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 focus:border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-muted)]"
+                                className="w-full h-9 pl-9 pr-3 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-muted)] transition-colors focus-visible:transition-none focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:border-[var(--md-sys-color-primary)] disabled:opacity-50"
                             />
                         </div>
 
-                        <div className="flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                            <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)]" />
-                            <span>
-                                Menampilkan{' '}
-                                <strong className="text-[var(--md-sys-color-on-surface)] sparc-code-id">
-                                    {filteredItems.length}
-                                </strong>{' '}
-                                dari {items.length} konten
-                            </span>
-                        </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
                         <select
                             aria-label="Filter status alur kerja"
                             value={statusFilter}
                             onChange={(e) => setStatusFilter(e.target.value)}
-                            className="h-8 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 cursor-pointer"
+                            className="h-9 shrink-0 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:transition-none focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:border-[var(--md-sys-color-primary)] disabled:opacity-50"
                         >
-                            <option value="all">Status: Semua Tahap</option>
+                            <option value="all">Status: Semua</option>
                             {WORKFLOW_ORDER.map((st) => (
                                 <option key={st} value={st}>
                                     {WORKFLOW_STATUS_META[st].label}
@@ -870,7 +929,7 @@ export default function ContentPlanIndex({
                             aria-label="Filter tingkat prioritas"
                             value={priorityFilter}
                             onChange={(e) => setPriorityFilter(e.target.value)}
-                            className="h-8 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 cursor-pointer"
+                            className="h-9 shrink-0 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:transition-none focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:border-[var(--md-sys-color-primary)] disabled:opacity-50"
                         >
                             <option value="all">Prioritas: Semua</option>
                             <option value="critical">Kritis</option>
@@ -883,7 +942,7 @@ export default function ContentPlanIndex({
                             aria-label="Filter kanal distribusi"
                             value={platformFilter}
                             onChange={(e) => setPlatformFilter(e.target.value)}
-                            className="h-8 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 cursor-pointer"
+                            className="h-9 shrink-0 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:transition-none focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:border-[var(--md-sys-color-primary)] disabled:opacity-50"
                         >
                             <option value="all">Kanal: Semua</option>
                             <option value="instagram">Instagram</option>
@@ -894,20 +953,22 @@ export default function ContentPlanIndex({
                             <option value="facebook">Facebook</option>
                         </select>
 
-                        <PillarSelect
-                            aria-label="Filter pilar komunikasi"
-                            value={pillarFilter}
-                            onChange={(e) => setPillarFilter(e.target.value)}
-                            className="w-auto h-8 rounded-lg"
-                        />
+                        <div className="w-fit shrink-0">
+                            <PillarSelect
+                                aria-label="Filter pilar komunikasi"
+                                value={pillarFilter}
+                                onChange={(e) => setPillarFilter(e.target.value)}
+                                className="w-auto h-9 rounded-lg"
+                            />
+                        </div>
 
                         <select
                             aria-label="Filter penanggung jawab"
                             value={picFilter}
                             onChange={(e) => setPicFilter(e.target.value)}
-                            className="h-8 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 cursor-pointer"
+                            className="h-9 shrink-0 max-w-[168px] text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:transition-none focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:border-[var(--md-sys-color-primary)] disabled:opacity-50"
                         >
-                            <option value="all">PIC: Semua Anggota</option>
+                            <option value="all">PIC: Semua</option>
                             {picOptions.map((pic) => (
                                 <option key={pic} value={pic}>
                                     {pic}
@@ -915,24 +976,32 @@ export default function ContentPlanIndex({
                             ))}
                         </select>
 
-                        {hasActiveFilters && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                icon={<RotateCcw className="w-3.5 h-3.5" />}
-                                onClick={resetFilters}
-                            >
-                                Reset Filter
-                            </Button>
-                        )}
+                        <div className="ml-auto flex items-center gap-2 shrink-0">
+                            <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                                <strong className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                                    {filteredItems.length}
+                                </strong>
+                                /{items.length} hasil
+                            </span>
+                            {hasActiveFilters && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="md"
+                                    icon={<RotateCcw className="w-3.5 h-3.5" />}
+                                    onClick={resetFilters}
+                                >
+                                    Reset
+                                </Button>
+                            )}
+                        </div>
                     </div>
                 </div>
 
                 {/* Contextual Bulk Action Bar (Manager & Admin) */}
                 {can?.bulkEditContent && selectedIds.length > 0 && (
                     <div className="p-3.5 rounded-2xl bg-[var(--md-sys-color-primary-container)]/55 border border-[var(--md-sys-color-primary)]/40 flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2 text-xs font-bold text-[var(--md-sys-color-on-primary-container)]">
+                        <div className="flex items-center gap-2 text-xs font-bold text-[var(--md-sys-color-on-primary-container)] tabular-nums">
                             <CheckSquare className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
                             <span>{selectedIds.length} rencana konten dipilih</span>
                         </div>
@@ -942,11 +1011,11 @@ export default function ContentPlanIndex({
                                 aria-label="Ubah status massal"
                                 value={bulkStatus}
                                 onChange={(e) => setBulkStatus(e.target.value)}
-                                className="h-8 text-xs bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)]"
+                                className="h-9 text-xs bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] cursor-pointer disabled:opacity-50"
                             >
-                                <option value="">Ubah Status...</option>
+                                <option value="">Ubah Status…</option>
                                 <option value="inbox">Inbox Request</option>
-                                <option value="briefing">Briefing & Ide</option>
+                                <option value="briefing">Briefing &amp; Ide</option>
                                 <option value="in_progress">Produksi</option>
                                 <option value="review_approval">Review</option>
                                 <option value="ready_to_publish">Siap Tayang</option>
@@ -956,9 +1025,9 @@ export default function ContentPlanIndex({
                                 aria-label="Ubah prioritas massal"
                                 value={bulkPriority}
                                 onChange={(e) => setBulkPriority(e.target.value)}
-                                className="h-8 text-xs bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)]"
+                                className="h-9 text-xs bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] cursor-pointer disabled:opacity-50"
                             >
-                                <option value="">Ubah Prioritas...</option>
+                                <option value="">Ubah Prioritas…</option>
                                 <option value="critical">Kritis</option>
                                 <option value="tinggi">Tinggi</option>
                                 <option value="normal">Normal</option>
@@ -969,9 +1038,9 @@ export default function ContentPlanIndex({
                                 aria-label="Ubah PIC massal"
                                 value={bulkPic}
                                 onChange={(e) => setBulkPic(e.target.value)}
-                                className="h-8 text-xs bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)]"
+                                className="h-9 text-xs bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] cursor-pointer disabled:opacity-50"
                             >
-                                <option value="">Tetapkan PIC...</option>
+                                <option value="">Tetapkan PIC…</option>
                                 {picOptions.map((pic) => (
                                     <option key={pic} value={pic}>
                                         {pic}
@@ -982,7 +1051,7 @@ export default function ContentPlanIndex({
                             <Button
                                 type="button"
                                 variant="primary"
-                                size="sm"
+                                size="md"
                                 isLoading={isBulkSubmitting}
                                 onClick={handleApplyBulk}
                             >
@@ -991,7 +1060,7 @@ export default function ContentPlanIndex({
                             <Button
                                 type="button"
                                 variant="ghost"
-                                size="sm"
+                                size="md"
                                 onClick={() => setSelectedIds([])}
                             >
                                 Batal
@@ -1034,7 +1103,7 @@ export default function ContentPlanIndex({
                         <div className="overflow-x-auto">
                             <table className="w-full text-left border-collapse text-xs">
                                 <thead>
-                                    <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-[11px] font-bold text-[var(--md-sys-color-on-surface-variant)] uppercase tracking-wider">
+                                    <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                                         {can?.bulkEditContent && (
                                             <th className="py-3 pl-4 pr-2 w-9">
                                                 <input
@@ -1042,14 +1111,14 @@ export default function ContentPlanIndex({
                                                     aria-label="Pilih semua konten pada tabel"
                                                     checked={allFilteredSelected}
                                                     onChange={toggleSelectAll}
-                                                    className="rounded border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-primary)] cursor-pointer"
+                                                    className="rounded border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-primary)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1"
                                                 />
                                             </th>
                                         )}
-                                        <th className="py-3 px-3.5">Kode & Judul Konten</th>
+                                        <th className="py-3 px-3.5">Kode &amp; Judul Konten</th>
                                         <th className="py-3 px-3">Status Alur</th>
                                         <th className="py-3 px-3">Prioritas</th>
-                                        <th className="py-3 px-3">Kanal & Format</th>
+                                        <th className="py-3 px-3">Kanal &amp; Format</th>
                                         <th className="py-3 px-3">Pilar</th>
                                         <th className="py-3 px-3">Dipertugaskan / Pemohon</th>
                                         <th className="py-3 px-3">Tenggat Produksi</th>
@@ -1087,7 +1156,7 @@ export default function ContentPlanIndex({
                                                             aria-label={`Pilih ${item.contentId}`}
                                                             checked={isSelected}
                                                             onChange={() => toggleSelectRow(item.id)}
-                                                            className="rounded border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-primary)] cursor-pointer"
+                                                            className="rounded border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-primary)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1"
                                                         />
                                                     </td>
                                                 )}
@@ -1096,7 +1165,7 @@ export default function ContentPlanIndex({
                                                     <div className="flex items-center gap-1.5 mb-1">
                                                         <ContentIdBadge contentId={item.contentId} />
                                                         {item.isCarryOver && (
-                                                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                                                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] whitespace-nowrap">
                                                                 Bulan lalu
                                                             </span>
                                                         )}
@@ -1106,7 +1175,7 @@ export default function ContentPlanIndex({
                                                             </span>
                                                         )}
                                                         {totalTasks > 0 && (
-                                                            <span className="sparc-code-id inline-flex items-center gap-1 text-[10px] text-[var(--md-sys-color-on-surface-muted)]">
+                                                            <span className="tabular-nums inline-flex items-center gap-1 text-[10px] text-[var(--md-sys-color-on-surface-muted)]">
                                                                 <ListTodo className="w-3 h-3" />
                                                                 {doneTasks}/{totalTasks}
                                                             </span>
@@ -1133,7 +1202,7 @@ export default function ContentPlanIndex({
                                                                     type="button"
                                                                     aria-label={`Ubah status ${item.contentId}`}
                                                                     title="Klik untuk ubah status alur kerja"
-                                                                    className="group/status inline-flex items-center gap-1.5 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] rounded-full transition-transform hover:scale-[1.03]"
+                                                                    className="group/status inline-flex items-center gap-1.5 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 rounded-full transition-opacity hover:opacity-85 active:opacity-75"
                                                                 >
                                                                     <StatusChip status={item.status} compact />
                                                                     <ChevronDown className="w-3 h-3 text-[var(--md-sys-color-on-surface-muted)] opacity-60 group-hover/status:opacity-100 transition-opacity shrink-0" />
@@ -1145,8 +1214,8 @@ export default function ContentPlanIndex({
                                                                     sideOffset={6}
                                                                     className="z-50 min-w-44 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] p-1.5 shadow-[var(--md-elevation-3)]"
                                                                 >
-                                                                    <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--md-sys-color-on-surface-muted)]">
-                                                                        Ubah Status
+                                                                    <div className="px-2.5 py-1 text-xs font-semibold text-[var(--md-sys-color-on-surface-muted)]">
+                                                                        Ubah status
                                                                     </div>
                                                                     {WORKFLOW_ORDER.map((st) => {
                                                                         const meta = WORKFLOW_STATUS_META[st];
@@ -1201,17 +1270,17 @@ export default function ContentPlanIndex({
                                                         <div className="inline-flex items-center gap-2">
                                                             {item.picName && item.picName !== 'Belum Ditugaskan' ? (
                                                                 <>
-                                                                    <img
+                                                                    <PersonAvatar
+                                                                        name={item.picName}
                                                                         src={resolvePicAvatar(item, team)}
-                                                                        alt={item.picName}
-                                                                        className="w-5 h-5 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)]"
+                                                                        sizeClass="w-5 h-5 text-[9px]"
                                                                     />
                                                                     <span className="font-medium text-[var(--md-sys-color-on-surface)]">
                                                                         {item.picName}
                                                                     </span>
                                                                 </>
                                                             ) : (
-                                                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                                                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
                                                                     Belum ditugaskan
                                                                 </span>
                                                             )}
@@ -1219,10 +1288,10 @@ export default function ContentPlanIndex({
                                                         {(item.requesterName || item.haloapuTicketId || item.ticketId) && (
                                                             <div className="flex items-center gap-1.5 text-[10px] text-[var(--md-sys-color-on-surface-muted)]">
                                                                 {item.requesterAvatar && (
-                                                                    <img
+                                                                    <PersonAvatar
+                                                                        name={item.requesterName || 'Pemohon'}
                                                                         src={item.requesterAvatar}
-                                                                        alt={item.requesterName || 'Pemohon'}
-                                                                        className="w-3.5 h-3.5 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)]"
+                                                                        sizeClass="w-3.5 h-3.5 text-[7px]"
                                                                     />
                                                                 )}
                                                                 <span className="truncate max-w-[160px]">
@@ -1257,14 +1326,15 @@ export default function ContentPlanIndex({
                                                             href={item.resultDesignUrl}
                                                             target="_blank"
                                                             rel="noopener noreferrer"
-                                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/25 transition-colors"
+                                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-primary)]/25 hover:opacity-90 transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                                             title={`Review materi: ${item.resultDesignUrl}`}
                                                         >
-                                                            <Video className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
-                                                            Lihat Video ↗
+                                                            <Video className="w-3 h-3 shrink-0" />
+                                                            <span>Lihat Video</span>
+                                                            <ExternalLink className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
                                                         </a>
                                                     ) : (
-                                                        <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">—</span>
+                                                        <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] tabular-nums">-</span>
                                                     )}
                                                 </td>
 
@@ -1272,13 +1342,13 @@ export default function ContentPlanIndex({
                                                     {item.revisionNote ? (
                                                         <span
                                                             title={item.revisionNote}
-                                                            className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-md border border-amber-500/30 max-w-full"
+                                                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--md-sys-color-on-tertiary-container)] bg-[var(--md-sys-color-tertiary-container)]/60 px-2 py-0.5 rounded-md border border-[var(--md-sys-color-tertiary)]/30 max-w-full"
                                                         >
-                                                            <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
+                                                            <AlertCircle className="w-3 h-3 text-[var(--md-sys-color-tertiary)] shrink-0" />
                                                             <span className="truncate">{item.revisionNote}</span>
                                                         </span>
                                                     ) : (
-                                                        <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">—</span>
+                                                        <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] tabular-nums">-</span>
                                                     )}
                                                 </td>
 
@@ -1288,14 +1358,14 @@ export default function ContentPlanIndex({
                                                             href={item.publishedUrl}
                                                             target="_blank"
                                                             rel="noopener noreferrer"
-                                                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                                                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--md-sys-color-secondary)] hover:underline rounded px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                                             title={item.publishedUrl}
                                                         >
-                                                            <ExternalLink className="w-3 h-3" />
-                                                            Postingan ↗
+                                                            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                                                            <span>Postingan</span>
                                                         </a>
                                                     ) : (
-                                                        <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">—</span>
+                                                        <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] tabular-nums">-</span>
                                                     )}
                                                 </td>
 
@@ -1318,7 +1388,7 @@ export default function ContentPlanIndex({
                                                                 title="Duplikasi rencana konten"
                                                                 aria-label={`Duplikasi ${item.contentId}`}
                                                                 onClick={(e) => handleQuickDuplicate(e, item.id)}
-                                                                className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] transition-colors cursor-pointer"
+                                                                className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-80"
                                                             >
                                                                 <Copy className="w-3.5 h-3.5" />
                                                             </button>
@@ -1349,12 +1419,12 @@ export default function ContentPlanIndex({
                                                 key={statusKey}
                                                 type="button"
                                                 onClick={() => scrollToColumn(statusKey)}
-                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)]/80 text-[var(--md-sys-color-on-surface)] shrink-0 cursor-pointer transition-colors"
+                                                className="inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-semibold bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)]/80 text-[var(--md-sys-color-on-surface)] shrink-0 cursor-pointer transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-90"
                                             >
                                                 <span className="truncate max-w-[120px]">{meta.label}</span>
                                                 <span
                                                     style={meta.styleVars}
-                                                    className="sparc-code-id px-1.5 py-0.5 leading-none rounded-full border text-[10px] font-bold"
+                                                    className="tabular-nums px-1.5 py-0.5 leading-none rounded-full border text-[10px] font-bold"
                                                 >
                                                     {count}
                                                 </span>
@@ -1368,7 +1438,7 @@ export default function ContentPlanIndex({
                                         onClick={() => scrollBoardBy(-300)}
                                         aria-label="Geser papan ke kiri"
                                         title="Geser ke kiri"
-                                        className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-colors"
+                                        className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-80"
                                     >
                                         <ChevronLeft className="w-4 h-4" />
                                     </button>
@@ -1377,7 +1447,7 @@ export default function ContentPlanIndex({
                                         onClick={() => scrollBoardBy(300)}
                                         aria-label="Geser papan ke kanan"
                                         title="Geser ke kanan"
-                                        className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-colors"
+                                        className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-80"
                                     >
                                         <ChevronRight className="w-4 h-4" />
                                     </button>
@@ -1589,7 +1659,7 @@ export default function ContentPlanIndex({
                                     key={bh}
                                     type="button"
                                     onClick={() => createForm.setData('publish_time', bh.slice(0, 5))}
-                                    className="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-700 dark:text-purple-300 font-bold hover:bg-purple-500/25 cursor-pointer"
+                                    className="tabular-nums px-2 py-0.5 rounded-md bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] font-medium hover:bg-[var(--md-sys-color-primary-container)] hover:text-[var(--md-sys-color-on-primary-container)] cursor-pointer transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                 >
                                     {bh}
                                 </button>
@@ -1603,10 +1673,10 @@ export default function ContentPlanIndex({
                             value={createForm.data.activity_title}
                             onChange={(e) => createForm.setData('activity_title', e.target.value)}
                         >
-                            <option value="">— Tidak ditautkan ke agenda spesifik —</option>
+                            <option value="">Tidak ditautkan ke agenda spesifik</option>
                             {activities.map((act) => (
                                 <option key={act.id} value={act.title}>
-                                    {act.activityDate} • {act.title}
+                                    {act.activityDate}: {act.title}
                                 </option>
                             ))}
                         </Select>

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
     AtSign,
@@ -25,7 +25,6 @@ import {
     RefreshCw,
     RotateCcw,
     Sparkles,
-    Tag,
     TrendingUp,
     Upload,
     Users,
@@ -36,6 +35,7 @@ import { ContentDetailSheet } from '@/Components/ContentDetailSheet';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import { Modal } from '@/Components/UI/Modal';
+import { PageHeader } from '@/Components/UI/PageHeader';
 import { Select } from '@/Components/UI/Select';
 import {
     ContentIdBadge,
@@ -677,69 +677,64 @@ export default function ReportIndex({
     };
 
     return (
-        <AppLayout
-            title={pageTitle}
-            subtitle="Pelaporan 3-lapis HUMAS — performa distribusi lintas kanal, ketepatan produksi konten, dan beban kerja tim"
-            actions={
-                <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        icon={<FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
-                        onClick={handleDownloadExcelReport}
-                        title="Unduh laporan lengkap dalam format Microsoft Excel (.xlsx) multi-sheet yang rapi"
-                    >
-                        Ekspor Excel
-                    </Button>
-                    {can?.managePublishing && (
-                        <>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                icon={
-                                    <RefreshCw
-                                        className={`w-3.5 h-3.5 text-purple-600 dark:text-purple-400 ${
-                                            isSyncingIg ? 'animate-spin' : ''
-                                        }`}
-                                    />
-                                }
-                                disabled={isSyncingIg || isSyncingArchive || isBackfillingInsights}
-                                isLoading={isSyncingIg}
-                                onClick={() => handleSyncInstagram('smart')}
-                                title="Sinkronisasi postingan terbaru & metrik Instagram dari Meta Graph API"
-                            >
-                                {isSyncingIg && syncProgressCount > 0 ? `Menarik IG (${syncProgressCount})...` : 'Sync Metrik IG'}
-                            </Button>
-                            <Button
-                                variant="secondary"
-                                size="sm"
-                                icon={<Upload className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
-                                onClick={() => {
-                                    excelForm.clearErrors();
-                                    setCsvModalOpen(true);
-                                }}
-                            >
-                                Impor Excel
-                            </Button>
-                            <Button
-                                variant="primary"
-                                size="sm"
-                                icon={<Plus className="w-3.5 h-3.5" />}
-                                onClick={() => openManualForPub()}
-                            >
-                                Input Metrik
-                            </Button>
-                        </>
-                    )}
-                </div>
-            }
-        >
-            <Head title={`${pageTitle} - SPARC`} />
-
-            <div className="space-y-5">
-                {/* 3-Layer Report Navigation */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <AppLayout title={pageTitle}>
+            <PageHeader
+                title={pageTitle}
+                subtitle="Pelaporan 3-lapis HUMAS untuk performa distribusi lintas kanal, ketepatan produksi konten, dan beban kerja tim."
+                actions={
+                    <>
+                        <Button
+                            variant="outline"
+                            size="md"
+                            icon={<FileSpreadsheet className="w-4 h-4 text-[var(--md-sys-color-secondary)]" />}
+                            onClick={handleDownloadExcelReport}
+                            title="Unduh laporan lengkap dalam format Microsoft Excel (.xlsx) multi-sheet yang rapi"
+                        >
+                            Ekspor Excel
+                        </Button>
+                        {can?.managePublishing && (
+                            <>
+                                <Button
+                                    variant="outline"
+                                    size="md"
+                                    icon={<RefreshCw className="w-4 h-4" />}
+                                    disabled={isSyncingIg || isSyncingArchive || isBackfillingInsights}
+                                    isLoading={isSyncingIg}
+                                    onClick={() => handleSyncInstagram('smart')}
+                                    title="Sinkronisasi postingan terbaru & metrik Instagram dari Meta Graph API"
+                                >
+                                    {isSyncingIg && syncProgressCount > 0
+                                        ? `Menarik IG (${syncProgressCount})...`
+                                        : 'Sync Metrik IG'}
+                                </Button>
+                                <Button
+                                    variant="secondary"
+                                    size="md"
+                                    icon={<Upload className="w-4 h-4 text-[var(--md-sys-color-secondary)]" />}
+                                    onClick={() => {
+                                        excelForm.clearErrors();
+                                        setCsvModalOpen(true);
+                                    }}
+                                >
+                                    Impor Excel
+                                </Button>
+                                <Button
+                                    variant="primary"
+                                    size="md"
+                                    icon={<Plus className="w-4 h-4" />}
+                                    onClick={() => openManualForPub()}
+                                >
+                                    Input Metrik
+                                </Button>
+                            </>
+                        )}
+                    </>
+                }
+                className="pb-0"
+                toolbar={
                     <Tabs
+                        variant="underline"
+                        ariaLabel="Lapisan laporan performa"
                         tabs={[
                             { id: 'content', label: 'Performa Konten' },
                             { id: 'ads', label: 'Monitoring Iklan (Meta Ads)' },
@@ -749,97 +744,100 @@ export default function ReportIndex({
                         ]}
                         activeTab={activeLayer}
                         onChange={(id) => setActiveLayer(id as typeof activeLayer)}
+                        className="w-full border-b-0 -mb-px"
                     />
+                }
+            />
 
-                    {activeLayer === 'content' && (
-                        <div className="flex flex-wrap items-center gap-2">
-                            <select
-                                aria-label="Filter kanal pada laporan"
-                                value={platformFilter}
+            <div className="space-y-5">
+                {/* Filter Strip for Content Performance Layer */}
+                {activeLayer === 'content' && (
+                    <div className="flex flex-wrap items-center gap-2">
+                        <select
+                            aria-label="Filter kanal pada laporan"
+                            value={platformFilter}
+                            onChange={(e) => {
+                                const v = e.target.value;
+                                setPlatformFilter(v);
+                                visitWithFilters({ platform: v });
+                            }}
+                            className="h-9 text-xs bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-3 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none"
+                        >
+                            <option value="all">Kanal: Semua Platform</option>
+                            <option value="instagram">Instagram</option>
+                            <option value="tiktok">TikTok</option>
+                            <option value="youtube">YouTube</option>
+                            <option value="website">Website Resmi</option>
+                            <option value="whatsapp">WhatsApp</option>
+                        </select>
+
+                        <select
+                            aria-label="Filter format konten"
+                            value={formatFilter}
+                            onChange={(e) => {
+                                const v = e.target.value as typeof formatFilter;
+                                setFormatFilter(v);
+                                visitWithFilters({ format: v });
+                            }}
+                            className="h-9 text-xs bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-3 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none"
+                        >
+                            <option value="all">Format: Semua</option>
+                            <option value="reels">Reels / Video</option>
+                            <option value="feed">Feed (Single)</option>
+                            <option value="carousel">Carousel</option>
+                        </select>
+
+                        <div className="flex items-center gap-1.5 bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2.5 h-9">
+                            <input
+                                type="date"
+                                aria-label="Tanggal dari"
+                                value={dateFrom}
+                                max={dateTo || undefined}
                                 onChange={(e) => {
                                     const v = e.target.value;
-                                    setPlatformFilter(v);
-                                    visitWithFilters({ platform: v });
+                                    setDateFrom(v);
+                                    visitWithFilters({ dateFrom: v });
                                 }}
-                                className="h-9 text-xs bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-3 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer"
-                            >
-                                <option value="all">Kanal: Semua Platform</option>
-                                <option value="instagram">Instagram</option>
-                                <option value="tiktok">TikTok</option>
-                                <option value="youtube">YouTube</option>
-                                <option value="website">Website Resmi</option>
-                                <option value="whatsapp">WhatsApp</option>
-                            </select>
-
-                            <select
-                                aria-label="Filter format konten"
-                                value={formatFilter}
+                                className={`bg-transparent text-xs text-[var(--md-sys-color-on-surface)] rounded px-1 py-0.5 cursor-pointer tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
+                                title="Tanggal Mulai"
+                            />
+                            <span className="text-xs text-[var(--md-sys-color-on-surface-muted)] font-medium select-none">
+                                s/d
+                            </span>
+                            <input
+                                type="date"
+                                aria-label="Tanggal sampai"
+                                value={dateTo}
+                                min={dateFrom || undefined}
                                 onChange={(e) => {
-                                    const v = e.target.value as typeof formatFilter;
-                                    setFormatFilter(v);
-                                    visitWithFilters({ format: v });
+                                    const v = e.target.value;
+                                    setDateTo(v);
+                                    visitWithFilters({ dateTo: v });
                                 }}
-                                className="h-9 text-xs bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-3 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer"
-                            >
-                                <option value="all">Format: Semua</option>
-                                <option value="reels">Reels / Video</option>
-                                <option value="feed">Feed (Single)</option>
-                                <option value="carousel">Carousel</option>
-                            </select>
-
-                            <div className="flex items-center gap-1.5 bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-2.5 h-9">
-                                <input
-                                    type="date"
-                                    aria-label="Tanggal dari"
-                                    value={dateFrom}
-                                    max={dateTo || undefined}
-                                    onChange={(e) => {
-                                        const v = e.target.value;
-                                        setDateFrom(v);
-                                        visitWithFilters({ dateFrom: v });
-                                    }}
-                                    className="bg-transparent text-xs text-[var(--md-sys-color-on-surface)] outline-none cursor-pointer"
-                                    title="Tanggal Mulai"
-                                />
-                                <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] font-medium select-none">
-                                    s/d
-                                </span>
-                                <input
-                                    type="date"
-                                    aria-label="Tanggal sampai"
-                                    value={dateTo}
-                                    min={dateFrom || undefined}
-                                    onChange={(e) => {
-                                        const v = e.target.value;
-                                        setDateTo(v);
-                                        visitWithFilters({ dateTo: v });
-                                    }}
-                                    className="bg-transparent text-xs text-[var(--md-sys-color-on-surface)] outline-none cursor-pointer"
-                                    title="Tanggal Selesai"
-                                />
-                            </div>
-
-                            {(platformFilter !== 'all' || formatFilter !== 'all' || dateFrom || dateTo) && (
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    icon={<RotateCcw className="w-3.5 h-3.5" />}
-                                    onClick={() => {
-                                        setPlatformFilter('all');
-                                        setFormatFilter('all');
-                                        setDateFrom('');
-                                        setDateTo('');
-                                        visitWithFilters({ platform: 'all', format: 'all', dateFrom: '', dateTo: '' });
-                                    }}
-                                    className="text-xs"
-                                >
-                                    Reset
-                                </Button>
-                            )}
+                                className={`bg-transparent text-xs text-[var(--md-sys-color-on-surface)] rounded px-1 py-0.5 cursor-pointer tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
+                                title="Tanggal Selesai"
+                            />
                         </div>
-                    )}
-                </div>
+
+                        {(platformFilter !== 'all' || formatFilter !== 'all' || dateFrom || dateTo) && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="md"
+                                icon={<RotateCcw className="w-3.5 h-3.5" />}
+                                onClick={() => {
+                                    setPlatformFilter('all');
+                                    setFormatFilter('all');
+                                    setDateFrom('');
+                                    setDateTo('');
+                                    visitWithFilters({ platform: 'all', format: 'all', dateFrom: '', dateTo: '' });
+                                }}
+                            >
+                                Reset
+                            </Button>
+                        )}
+                    </div>
+                )}
 
                 {/* =========================================================
                     LAYER 1: CONTENT PERFORMANCE REPORT (NULL !== 0)
@@ -848,14 +846,14 @@ export default function ReportIndex({
                     <div className="space-y-5">
                         {/* Instagram Business 28-Day Insights & Best Posting Hours Banner */}
                         {!igAccount?.connected ? (
-                            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                            <div className="p-4 rounded-xl bg-[var(--md-sys-color-tertiary-container)]/55 border border-[var(--md-sys-color-tertiary)]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                                 <div className="flex items-start gap-2.5">
-                                    <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                                    <AlertCircle className="w-4 h-4 text-[var(--md-sys-color-tertiary)] shrink-0 mt-0.5" />
                                     <div>
-                                        <p className="font-bold text-[var(--md-sys-color-on-surface)]">
+                                        <p className="font-semibold text-[var(--md-sys-color-on-surface)]">
                                             Akun Instagram Bisnis Belum Terhubung ke Laporan
                                         </p>
-                                        <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
+                                        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
                                             Hubungkan akun Instagram Bisnis via Meta Graph API untuk menarik reach, views, saves, demografi, iklan, dan jam tayang terbaik secara otomatis.
                                         </p>
                                     </div>
@@ -863,59 +861,59 @@ export default function ReportIndex({
                                 {can?.manageSettings && (
                                     <Link
                                         href="/settings"
-                                        className="px-3.5 py-1.5 rounded-xl bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-bold whitespace-nowrap self-start sm:self-center"
+                                        className={`inline-flex items-center justify-center h-9 px-3.5 rounded-lg bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)] font-semibold whitespace-nowrap self-start sm:self-center active:scale-[0.98] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                     >
                                         Hubungkan di Pengaturan
                                     </Link>
                                 )}
                             </div>
                         ) : (
-                            <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-amber-500/10 border border-purple-500/25 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                                <div className="space-y-1.5 min-w-0">
+                            <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                                <div className="space-y-2.5 min-w-0">
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <Sparkles className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                                        <span className="text-xs font-extrabold text-[var(--md-sys-color-on-surface)]">
+                                        <Sparkles className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0" />
+                                        <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                                             Wawasan Akun Instagram @{igAccount.username || 'instansi'} (28 Hari Terakhir)
                                         </span>
                                         {igAccount.followersCount !== null && igAccount.followersCount !== undefined && (
-                                            <span className="sparc-code-id px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]">
+                                            <span className="sparc-code-id tabular-nums px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]">
                                                 {igAccount.followersCount.toLocaleString('id-ID')} Pengikut
                                             </span>
                                         )}
                                     </div>
 
-                                    <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                                         <span>
                                             Reach Akun:{' '}
-                                            <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">
+                                            <strong className="sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)]">
                                                 {igAccount.accountInsights?.reach_28d !== undefined &&
                                                 igAccount.accountInsights.reach_28d !== null
                                                     ? igAccount.accountInsights.reach_28d.toLocaleString('id-ID')
-                                                    : '—'}
+                                                    : '-'}
                                             </strong>
                                         </span>
                                         <span>
                                             Views Akun:{' '}
-                                            <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">
+                                            <strong className="sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)]">
                                                 {igAccount.accountInsights?.views_28d !== undefined &&
                                                 igAccount.accountInsights.views_28d !== null
                                                     ? igAccount.accountInsights.views_28d.toLocaleString('id-ID')
-                                                    : '—'}
+                                                    : '-'}
                                             </strong>
                                         </span>
                                         <span>
                                             Akun Berinteraksi:{' '}
-                                            <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">
+                                            <strong className="sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)]">
                                                 {igAccount.accountInsights?.accounts_engaged_28d !== undefined &&
                                                 igAccount.accountInsights.accounts_engaged_28d !== null
                                                     ? igAccount.accountInsights.accounts_engaged_28d.toLocaleString('id-ID')
-                                                    : '—'}
+                                                    : '-'}
                                             </strong>
                                         </span>
                                         {igAccount.accountInsights?.reach_non_followers !== undefined &&
                                             igAccount.accountInsights.reach_non_followers !== null && (
-                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-700 dark:text-blue-300 font-bold text-[11px]">
-                                                    <Users className="w-3 h-3 text-blue-600" />
+                                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold text-xs tabular-nums">
+                                                    <Users className="w-3.5 h-3.5" />
                                                     Penonton Baru: {igAccount.accountInsights.reach_non_followers.toLocaleString('id-ID')} akun
                                                     {igAccount.accountInsights.views_non_followers !== null &&
                                                         igAccount.accountInsights.views_non_followers !== undefined &&
@@ -926,7 +924,7 @@ export default function ReportIndex({
                                             igAccount.accountInsights.profile_views_28d !== null && (
                                                 <span>
                                                     Kunjungan Profil:{' '}
-                                                    <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">
+                                                    <strong className="sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)]">
                                                         {igAccount.accountInsights.profile_views_28d.toLocaleString('id-ID')}
                                                     </strong>
                                                 </span>
@@ -934,14 +932,14 @@ export default function ReportIndex({
                                     </div>
 
                                     {(igAccount.bestPostingHours?.length ?? 0) > 0 && (
-                                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
-                                            <span className="inline-flex items-center gap-1 font-semibold text-[var(--md-sys-color-on-surface-muted)]">
-                                                <Clock className="w-3 h-3 text-purple-600" /> Rekomendasi Jam Tayang Terbaik (WIB):
+                                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-xs">
+                                            <span className="inline-flex items-center gap-1 font-medium text-[var(--md-sys-color-on-surface-muted)]">
+                                                <Clock className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" /> Rekomendasi Jam Tayang Terbaik (WIB):
                                             </span>
                                             {igAccount.bestPostingHours?.map((bh) => (
                                                 <span
                                                     key={bh}
-                                                    className="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-700 dark:text-purple-300 font-bold"
+                                                    className="px-2 py-0.5 rounded-lg bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)] font-semibold tabular-nums"
                                                 >
                                                     {bh}
                                                 </span>
@@ -953,13 +951,14 @@ export default function ReportIndex({
                                 {(can?.managePublishing || can?.editContent || can?.manageSettings) && (
                                     <Button
                                         type="button"
-                                        variant="secondary"
-                                        size="sm"
+                                        variant="outline"
+                                        size="md"
                                         isLoading={isSyncingIgProfile}
-                                        icon={<RefreshCw className={`w-3.5 h-3.5 ${isSyncingIgProfile ? 'animate-spin' : ''}`} />}
+                                        icon={<RefreshCw className="w-4 h-4" />}
                                         onClick={handleSyncIgAccountInsights}
+                                        className="shrink-0 self-start lg:self-center"
                                     >
-                                        Sync Profil & Insights
+                                        Sync Profil &amp; Insights
                                     </Button>
                                 )}
                             </div>
@@ -971,11 +970,11 @@ export default function ReportIndex({
                                 (archiveSyncState.igMediaCount !== null &&
                                     archiveSyncState.dbIgCount < archiveSyncState.igMediaCount) ||
                                 archiveSyncState.missingInsightsCount > 0) && (
-                                <div className="p-3.5 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] flex flex-wrap items-center justify-between gap-3 text-xs">
+                                <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] flex flex-wrap items-center justify-between gap-3 text-xs">
                                     <div className="space-y-0.5">
-                                        <div className="font-bold text-[var(--md-sys-color-on-surface)]">
+                                        <div className="font-semibold text-[var(--md-sys-color-on-surface)]">
                                             Sinkronisasi Arsip &amp; Insights IG:{' '}
-                                            <span className="sparc-code-id text-[var(--md-sys-color-primary)]">
+                                            <span className="sparc-code-id tabular-nums text-[var(--md-sys-color-primary)]">
                                                 {archiveSyncState.dbIgCount.toLocaleString('id-ID')}
                                                 {archiveSyncState.igMediaCount
                                                     ? ` / ${archiveSyncState.igMediaCount.toLocaleString('id-ID')}`
@@ -983,7 +982,7 @@ export default function ReportIndex({
                                             </span>{' '}
                                             postingan IG tersimpan
                                         </div>
-                                        <div className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                        <div className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
                                             {archiveSyncState.missingInsightsCount > 0
                                                 ? `${archiveSyncState.missingInsightsCount.toLocaleString('id-ID')} postingan arsip belum dilengkapi data Reach/Views/Retensi.`
                                                 : 'Ada arsip postingan lama yang dapat ditarik ke Laporan.'}
@@ -1027,66 +1026,75 @@ export default function ReportIndex({
                                     )}
                                 </div>
                             )}
+
                         {/* KPI Cards */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                            <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                            <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
                                 <div className="flex items-center justify-between">
-                                    <span className="sparc-eyebrow">Total Jangkauan (Reach)</span>
+                                    <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                        Total jangkauan (Reach)
+                                    </span>
                                     <TrendingUp className="w-4 h-4 text-[var(--md-sys-color-secondary)]" />
                                 </div>
-                                <p className="sparc-code-id text-2xl font-black text-[var(--md-sys-color-on-surface)] mt-1.5">
+                                <p className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-on-surface)] mt-1.5">
                                     {kpiSummary.totalReach}
                                 </p>
-                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] mt-1">
+                                <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] mt-1 tabular-nums">
                                     Dari {kpiSummary.measuredCount} slot terukur ({kpiSummary.unmeasuredCount} belum diukur)
                                 </p>
                             </div>
 
-                            <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                            <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
                                 <div className="flex items-center justify-between">
-                                    <span className="sparc-eyebrow">Total Tayangan (Views)</span>
+                                    <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                        Total tayangan (Views)
+                                    </span>
                                     <Eye className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
                                 </div>
-                                <p className="sparc-code-id text-2xl font-black text-[var(--md-sys-color-on-surface)] mt-1.5">
+                                <p className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-on-surface)] mt-1.5">
                                     {kpiSummary.totalViews}
                                 </p>
-                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] mt-1">
-                                    Akumulasi video & halaman rilis
+                                <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] mt-1">
+                                    Akumulasi video &amp; halaman rilis
                                 </p>
                             </div>
 
-                            <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                            <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
                                 <div className="flex items-center justify-between">
-                                    <span className="sparc-eyebrow">Rata-Rata Engagement</span>
+                                    <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                        Rata-rata engagement
+                                    </span>
                                     <BarChart3 className="w-4 h-4 text-[var(--md-sys-color-tertiary)]" />
                                 </div>
-                                <p className="sparc-code-id text-2xl font-black text-[var(--md-sys-color-on-surface)] mt-1.5">
+                                <p className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-on-surface)] mt-1.5">
                                     {kpiSummary.avgEr}
                                 </p>
-                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] mt-1">
+                                <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] mt-1">
                                     (Likes + Komentar + Share + Save) / Reach
                                 </p>
                             </div>
 
-                            <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                            <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
                                 <div className="flex items-center justify-between">
-                                    <span className="sparc-eyebrow">Total Interaksi Publik</span>
+                                    <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                        Total interaksi publik
+                                    </span>
                                     <CheckCircle2 className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
                                 </div>
-                                <p className="sparc-code-id text-2xl font-black text-[var(--md-sys-color-on-surface)] mt-1.5">
+                                <p className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-on-surface)] mt-1.5">
                                     {kpiSummary.totalInteractions}
                                 </p>
-                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] mt-1">
-                                    Nilai belum diukur ditampilkan sebagai &ldquo;—&rdquo;
+                                <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] mt-1">
+                                    Nilai belum diukur ditampilkan sebagai tanda kosong
                                 </p>
                             </div>
                         </div>
 
                         {/* Readable Channel Reach Comparison Chart */}
-                        <div className="p-5 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-3.5">
+                        <div className="p-5 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-3.5">
                             <div className="flex items-center justify-between">
                                 <div>
-                                    <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                                    <h3 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                                         Distribusi Jangkauan (Reach) per Kanal
                                     </h3>
                                     <p className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
@@ -1101,19 +1109,19 @@ export default function ReportIndex({
                                         <div className="flex items-center justify-between text-xs">
                                             <div className="flex items-center gap-2">
                                                 <PlatformChip platform={ch.platform} compact />
-                                                <span className="text-[var(--md-sys-color-on-surface-muted)]">
+                                                <span className="text-[var(--md-sys-color-on-surface-muted)] tabular-nums">
                                                     {ch.posts} slot publikasi
                                                 </span>
                                             </div>
-                                            <span className="sparc-code-id font-bold text-[var(--md-sys-color-on-surface)]">
+                                            <span className="sparc-code-id tabular-nums font-semibold text-[var(--md-sys-color-on-surface)]">
                                                 {ch.reach > 0
                                                     ? `${ch.reach.toLocaleString('id-ID')} akun`
-                                                    : 'Belum diukur (—)'}
+                                                    : 'Belum diukur'}
                                             </span>
                                         </div>
                                         <div className="h-2 rounded-full bg-[var(--md-sys-color-surface-container-high)] overflow-hidden">
                                             <div
-                                                className="h-full rounded-full bg-[var(--md-sys-color-primary)] transition-all duration-300"
+                                                className="h-full rounded-full bg-[var(--md-sys-color-primary)]"
                                                 style={{ width: `${ch.reach > 0 ? Math.max(4, ch.pct) : 0}%` }}
                                             />
                                         </div>
@@ -1123,22 +1131,22 @@ export default function ReportIndex({
                         </div>
 
                         {/* Publication Metrics Table (`NULL !== 0` enforced) */}
-                        <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
+                        <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
                             <div className="p-4 border-b border-[var(--md-sys-color-outline-variant)] flex flex-wrap items-center justify-between gap-2">
                                 <div>
-                                    <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                                    <h3 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                                         Rincian Capaian per Publikasi
                                     </h3>
                                     <p className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
-                                        Tanda &ldquo;—&rdquo; menandakan metrik H+3 belum dicatat (bukan angka nol)
+                                        Tanda kosong menandakan metrik H+3 belum dicatat (bukan angka nol)
                                     </p>
                                 </div>
                                 {filteredPubs.length > 0 && (
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <span className="text-xs sparc-code-id font-bold text-[var(--md-sys-color-on-surface-variant)] px-2.5 py-1 rounded-xl bg-[var(--md-sys-color-surface-container-high)]">
+                                        <span className="text-xs sparc-code-id tabular-nums font-semibold text-[var(--md-sys-color-on-surface-variant)] px-2.5 py-1.5 rounded-lg bg-[var(--md-sys-color-surface-container-high)]">
                                             {pubPageSize === 0 || filteredPubs.length <= pubPageSize
                                                 ? `${filteredPubs.length.toLocaleString('id-ID')} publikasi`
-                                                : `${((safePubPage - 1) * pubPageSize + 1).toLocaleString('id-ID')}–${Math.min(safePubPage * pubPageSize, filteredPubs.length).toLocaleString('id-ID')} dari ${filteredPubs.length.toLocaleString('id-ID')}`}
+                                                : `${((safePubPage - 1) * pubPageSize + 1).toLocaleString('id-ID')} - ${Math.min(safePubPage * pubPageSize, filteredPubs.length).toLocaleString('id-ID')} dari ${filteredPubs.length.toLocaleString('id-ID')}`}
                                         </span>
                                         <select
                                             aria-label="Jumlah baris tabel capaian publikasi"
@@ -1147,7 +1155,7 @@ export default function ReportIndex({
                                                 setPubPageSize(Number(e.target.value));
                                                 setPubPage(1);
                                             }}
-                                            className="h-8 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-2.5 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer"
+                                            className={`h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                         >
                                             <option value={25}>25 / halaman</option>
                                             <option value={50}>50 / halaman</option>
@@ -1161,9 +1169,9 @@ export default function ReportIndex({
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left text-xs border-collapse">
                                     <thead>
-                                        <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-[11px] font-bold text-[var(--md-sys-color-on-surface-variant)] uppercase tracking-wider">
-                                            <th className="py-3 px-4">Kode & Konten</th>
-                                            <th className="py-3 px-3">Kanal & Format</th>
+                                        <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                                            <th className="py-3 px-4">Kode &amp; Konten</th>
+                                            <th className="py-3 px-3">Kanal &amp; Format</th>
                                             <th className="py-3 px-3">Tanggal</th>
                                             <th className="py-3 px-3 text-right">Reach</th>
                                             <th className="py-3 px-3 text-right">Views</th>
@@ -1186,7 +1194,7 @@ export default function ReportIndex({
                                                 </td>
                                             </tr>
                                         ) : (
-                                            visiblePubs.map((pub) => {
+                                            visiblePubs.map((pub, idx) => {
                                                 const m = pub.metrics;
                                                 const er = computeEngagementRate(pub);
                                                 const hasDetail = Boolean(
@@ -1209,7 +1217,7 @@ export default function ReportIndex({
                                                                     <img
                                                                         src={pub.mediaPreviewUrl}
                                                                         alt={pub.title}
-                                                                        loading="lazy"
+                                                                        loading={idx < 3 ? 'eager' : 'lazy'}
                                                                         className="w-9 h-9 rounded-lg object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0"
                                                                     />
                                                                 )}
@@ -1217,12 +1225,12 @@ export default function ReportIndex({
                                                                     <div className="flex items-center gap-1.5 mb-0.5">
                                                                         <ContentIdBadge contentId={pub.contentId} />
                                                                         {m?.source && (
-                                                                            <span className="text-[10px] uppercase font-semibold text-[var(--md-sys-color-on-surface-muted)]">
-                                                                                • {m.source}
+                                                                            <span className="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container)] text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                                                                {m.source}
                                                                             </span>
                                                                         )}
                                                                     </div>
-                                                                    <div className="font-bold text-[var(--md-sys-color-on-surface)] line-clamp-1">
+                                                                    <div className="font-semibold text-[var(--md-sys-color-on-surface)] line-clamp-1">
                                                                         {pub.title}
                                                                     </div>
                                                                 </div>
@@ -1231,29 +1239,29 @@ export default function ReportIndex({
                                                         <td className="py-3 px-3 whitespace-nowrap">
                                                             <PlatformChip platform={pub.platform} format={pub.format} />
                                                         </td>
-                                                        <td className="py-3 px-3 whitespace-nowrap sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
-                                                            {publicationDate(pub) || '—'}
+                                                        <td className="py-3 px-3 whitespace-nowrap sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
+                                                            {publicationDate(pub) || '-'}
                                                         </td>
-                                                        <td className="py-3 px-3 text-right sparc-code-id font-semibold text-[var(--md-sys-color-on-surface)]">
+                                                        <td className="py-3 px-3 text-right sparc-code-id tabular-nums font-semibold text-[var(--md-sys-color-on-surface)]">
                                                             {formatNullableMetric(m?.reach)}
                                                         </td>
-                                                        <td className="py-3 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
+                                                        <td className="py-3 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                                                             {formatNullableMetric(m?.views)}
                                                         </td>
-                                                        <td className="py-3 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
+                                                        <td className="py-3 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                                                             {formatNullableMetric(m?.likes)}
                                                         </td>
-                                                        <td className="py-3 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
+                                                        <td className="py-3 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                                                             {formatNullableMetric(m?.comments)}
                                                         </td>
-                                                        <td className="py-3 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
+                                                        <td className="py-3 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                                                             {formatNullableMetric(m?.shares)}
                                                         </td>
-                                                        <td className="py-3 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
+                                                        <td className="py-3 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                                                             {formatNullableMetric(m?.saves)}
                                                         </td>
                                                         <td
-                                                            className={`py-3 px-3 text-right sparc-code-id font-bold ${
+                                                            className={`py-3 px-3 text-right sparc-code-id tabular-nums font-semibold ${
                                                                 er === '—'
                                                                     ? 'text-[var(--md-sys-color-on-surface-muted)]'
                                                                     : 'text-[var(--md-sys-color-secondary)]'
@@ -1272,7 +1280,7 @@ export default function ReportIndex({
                                                                         target="_blank"
                                                                         rel="noopener noreferrer"
                                                                         aria-label={`Buka postingan ${pub.title}`}
-                                                                        className="inline-flex items-center justify-center p-1.5 rounded-lg text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 transition-colors"
+                                                                        className={`inline-flex items-center justify-center p-1.5 rounded-lg text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                                                     >
                                                                         <ExternalLink className="w-3.5 h-3.5" />
                                                                     </a>
@@ -1420,7 +1428,7 @@ export default function ReportIndex({
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-xs border-collapse">
                                 <thead>
-                                    <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-[11px] font-bold text-[var(--md-sys-color-on-surface-variant)] uppercase tracking-wider">
+                                    <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                                         <th className="py-3 px-4">Anggota Tim</th>
                                         <th className="py-3 px-3">Peran Utama</th>
                                         <th className="py-3 px-3 text-right">Tugas Aktif</th>
@@ -1565,22 +1573,22 @@ export default function ReportIndex({
                     <div className="space-y-5">
                         {/* Permission Notice if connected without ads_read */}
                         {igAccount?.connected && igAccount?.capabilities && !igAccount.capabilities.ads && (
-                            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                            <div className="p-4 rounded-xl bg-[var(--md-sys-color-tertiary-container)]/55 border border-[var(--md-sys-color-tertiary)]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                                 <div className="flex items-start gap-2.5">
-                                    <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                                    <AlertCircle className="w-4 h-4 text-[var(--md-sys-color-tertiary)] shrink-0 mt-0.5" />
                                     <div>
-                                        <p className="font-bold text-[var(--md-sys-color-on-surface)]">
+                                        <p className="font-semibold text-[var(--md-sys-color-on-surface)]">
                                             Izin Meta Marketing API (ads_read) Belum Aktif
                                         </p>
-                                        <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
-                                            Buka Pengaturan → centang <strong>Meta Marketing API (ads_read)</strong> pada Smart Scopes → klik <strong>Perbarui Otorisasi Meta</strong> agar data iklan dan postingan yang dipromosikan dari IG bisa ditarik.
+                                        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
+                                            Buka Pengaturan, centang <strong>Meta Marketing API (ads_read)</strong> pada Smart Scopes, lalu klik <strong>Perbarui Otorisasi Meta</strong> agar data iklan dan postingan yang dipromosikan dari IG bisa ditarik.
                                         </p>
                                     </div>
                                 </div>
                                 {can?.manageSettings && (
                                     <Link
                                         href="/settings"
-                                        className="px-3.5 py-1.5 rounded-xl bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-bold whitespace-nowrap self-start sm:self-center"
+                                        className={`inline-flex items-center justify-center h-9 px-3.5 rounded-lg bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)] font-semibold whitespace-nowrap self-start sm:self-center active:scale-[0.98] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                     >
                                         Atur di Pengaturan
                                     </Link>
@@ -1589,51 +1597,53 @@ export default function ReportIndex({
                         )}
 
                         {/* Ads Header Card */}
-                        <div className="p-5 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="p-5 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div className="space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <Megaphone className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                                    <h3 className="font-bold text-sm sm:text-base text-[var(--md-sys-color-on-surface)]">
-                                        Meta Marketing API — Monitoring Iklan &amp; Promosi Instagram
+                                    <Megaphone className="w-5 h-5 text-[var(--md-sys-color-primary)]" />
+                                    <h3 className="font-semibold text-sm sm:text-base text-[var(--md-sys-color-on-surface)]">
+                                        Meta Marketing API: Monitoring Iklan &amp; Promosi Instagram
                                     </h3>
                                     {adsData?.active_account?.is_ig_linked && (
-                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
                                             <CheckCircle2 className="w-3 h-3" /> Terhubung ke @{igAccount?.username || 'IG'}
                                         </span>
                                     )}
                                 </div>
-                                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                                    Akun Iklan Terhubung:{' '}
-                                    {adsData?.active_account ? (
-                                        <strong className="text-[var(--md-sys-color-on-surface)]">
-                                            {adsData.active_account.name} (ID: act_{adsData.active_account.account_id})
-                                        </strong>
-                                    ) : adsData?.synced_at ? (
-                                        <strong className="text-amber-700 dark:text-amber-300">
-                                            Belum ada Ad Account ditemukan di Meta Ads Manager
-                                        </strong>
-                                    ) : (
-                                        <strong className="text-[var(--md-sys-color-on-surface)]">
-                                            Belum disinkronkan
-                                        </strong>
-                                    )}
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                                    <span>
+                                        Akun Iklan Terhubung:{' '}
+                                        {adsData?.active_account ? (
+                                            <strong className="text-[var(--md-sys-color-on-surface)] tabular-nums">
+                                                {adsData.active_account.name} (ID: act_{adsData.active_account.account_id})
+                                            </strong>
+                                        ) : adsData?.synced_at ? (
+                                            <strong className="text-[var(--md-sys-color-tertiary)]">
+                                                Belum ada Ad Account ditemukan di Meta Ads Manager
+                                            </strong>
+                                        ) : (
+                                            <strong className="text-[var(--md-sys-color-on-surface)]">
+                                                Belum disinkronkan
+                                            </strong>
+                                        )}
+                                    </span>
                                     {adsData?.synced_at && (
-                                        <span className="ml-2 text-[var(--md-sys-color-on-surface-muted)]">
-                                            • Terakhir disinkronkan: {adsData.synced_at}
+                                        <span className="text-[var(--md-sys-color-on-surface-muted)] tabular-nums">
+                                            Terakhir disinkronkan: {adsData.synced_at}
                                         </span>
                                     )}
-                                </p>
+                                </div>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
                                 {hasIgBreakdown && (
-                                    <div className="inline-flex rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-0.5 text-[11px] font-semibold">
+                                    <div className="inline-flex rounded-lg border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-1 text-xs font-semibold">
                                         <button
                                             type="button"
                                             onClick={() => setAdsPlacementScope('instagram')}
-                                            className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                                            className={`h-7 px-2.5 rounded-md transition-colors cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none ${
                                                 adsPlacementScope === 'instagram'
-                                                    ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
-                                                    : 'text-[var(--md-sys-color-on-surface-variant)]'
+                                                    ? 'bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)]'
+                                                    : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                                             }`}
                                         >
                                             Instagram Saja
@@ -1641,10 +1651,10 @@ export default function ReportIndex({
                                         <button
                                             type="button"
                                             onClick={() => setAdsPlacementScope('all')}
-                                            className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                                            className={`h-7 px-2.5 rounded-md transition-colors cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none ${
                                                 adsPlacementScope === 'all'
-                                                    ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
-                                                    : 'text-[var(--md-sys-color-on-surface-variant)]'
+                                                    ? 'bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)]'
+                                                    : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                                             }`}
                                         >
                                             Semua Penempatan
@@ -1659,11 +1669,11 @@ export default function ReportIndex({
                                             setSelectedAdAccountId(e.target.value);
                                             handleSyncAds(e.target.value, adsDatePreset);
                                         }}
-                                        className="h-8 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-2.5 text-[var(--md-sys-color-on-surface)] font-medium focus:outline-none"
+                                        className={`h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                     >
                                         {adsData?.accounts?.map((acc) => (
                                             <option key={acc.id} value={acc.account_id}>
-                                                {acc.name} (act_{acc.account_id}){acc.is_ig_linked ? ' ★ IG' : ''}
+                                                {acc.name} (act_{acc.account_id}){acc.is_ig_linked ? ' (IG)' : ''}
                                             </option>
                                         ))}
                                     </select>
@@ -1675,7 +1685,7 @@ export default function ReportIndex({
                                         setAdsDatePreset(e.target.value);
                                         handleSyncAds(undefined, e.target.value);
                                     }}
-                                    className="h-8 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-2.5 text-[var(--md-sys-color-on-surface)] font-medium focus:outline-none"
+                                    className={`h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                 >
                                     <option value="last_7d">7 Hari Terakhir</option>
                                     <option value="last_28d">28 Hari Terakhir (Sesuai IG)</option>
@@ -1687,9 +1697,9 @@ export default function ReportIndex({
                                 <Button
                                     type="button"
                                     variant="primary"
-                                    size="sm"
+                                    size="md"
                                     isLoading={isSyncingAds}
-                                    icon={<RefreshCw className="w-3.5 h-3.5" />}
+                                    icon={<RefreshCw className="w-4 h-4" />}
                                     onClick={() => handleSyncAds()}
                                 >
                                     Tarik Data Iklan Meta
@@ -1700,55 +1710,60 @@ export default function ReportIndex({
                         {/* Ads KPI Summary Cards */}
                         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                             <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] space-y-1">
-                                <div className="flex items-center justify-between text-xs text-[var(--md-sys-color-on-surface-muted)]">
-                                    <span>Total Biaya {useIgScope ? '(IG)' : '(Spend)'}</span>
-                                    <DollarSign className="w-4 h-4 text-emerald-500" />
+                                <div className="flex items-center justify-between text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                    <span>Total biaya {useIgScope ? '(IG)' : '(Spend)'}</span>
+                                    <DollarSign className="w-4 h-4 text-[var(--md-sys-color-secondary)]" />
                                 </div>
-                                <div className="text-xl sm:text-2xl font-extrabold sparc-code-id text-[var(--md-sys-color-on-surface)]">
+                                <div className="text-xl sm:text-2xl font-bold sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)]">
                                     {formatMoney(activeSpend)}
                                 </div>
-                                <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                                <div className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
                                     Periode: {datePresetLabels[summary?.date_preset || adsDatePreset] || summary?.date_preset || '30 Hari Terakhir'}
                                 </div>
                             </div>
 
                             <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] space-y-1">
-                                <div className="flex items-center justify-between text-xs text-[var(--md-sys-color-on-surface-muted)]">
-                                    <span>Impresi &amp; Jangkauan {useIgScope ? '(IG)' : ''}</span>
-                                    <Eye className="w-4 h-4 text-purple-500" />
+                                <div className="flex items-center justify-between text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                    <span>Impresi &amp; jangkauan {useIgScope ? '(IG)' : ''}</span>
+                                    <Eye className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
                                 </div>
-                                <div className="text-xl sm:text-2xl font-extrabold sparc-code-id text-[var(--md-sys-color-on-surface)]">
+                                <div className="text-xl sm:text-2xl font-bold sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)]">
                                     {activeImpressions.toLocaleString('id-ID')}
                                 </div>
-                                <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                                <div className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                                     Jangkauan: {activeReach.toLocaleString('id-ID')} akun
                                 </div>
                             </div>
 
                             <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] space-y-1">
-                                <div className="flex items-center justify-between text-xs text-[var(--md-sys-color-on-surface-muted)]">
-                                    <span>Total Klik &amp; CTR</span>
-                                    <MousePointerClick className="w-4 h-4 text-blue-500" />
+                                <div className="flex items-center justify-between text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                    <span>Total klik &amp; CTR</span>
+                                    <MousePointerClick className="w-4 h-4 text-[var(--md-sys-color-info)]" />
                                 </div>
-                                <div className="text-xl sm:text-2xl font-extrabold sparc-code-id text-[var(--md-sys-color-on-surface)]">
+                                <div className="text-xl sm:text-2xl font-bold sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)]">
                                     {activeClicks.toLocaleString('id-ID')}
                                 </div>
-                                <div className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
-                                    CTR: {activeCtr}% {activeLinkClicks > 0 ? `• Link Clicks: ${activeLinkClicks.toLocaleString('id-ID')}` : ''}
+                                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--md-sys-color-primary)] tabular-nums">
+                                    <span>CTR: {activeCtr}%</span>
+                                    {activeLinkClicks > 0 && (
+                                        <span>Link Clicks: {activeLinkClicks.toLocaleString('id-ID')}</span>
+                                    )}
                                 </div>
                             </div>
 
                             <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] space-y-1">
-                                <div className="flex items-center justify-between text-xs text-[var(--md-sys-color-on-surface-muted)]">
+                                <div className="flex items-center justify-between text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
                                     <span>Efisiensi CPC &amp; CPM</span>
-                                    <TrendingUp className="w-4 h-4 text-amber-500" />
+                                    <TrendingUp className="w-4 h-4 text-[var(--md-sys-color-tertiary)]" />
                                 </div>
-                                <div className="text-xl sm:text-2xl font-extrabold sparc-code-id text-[var(--md-sys-color-on-surface)]">
+                                <div className="text-xl sm:text-2xl font-bold sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)]">
                                     CPC {activeCpc.toLocaleString('id-ID')}
                                 </div>
-                                <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                                    CPM: {activeCpm.toLocaleString('id-ID')}
-                                    {(summary?.ig_profile_visits ?? 0) > 0 && ` • Kunj. Profil: ${summary?.ig_profile_visits?.toLocaleString('id-ID')}`}
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                                    <span>CPM: {activeCpm.toLocaleString('id-ID')}</span>
+                                    {(summary?.ig_profile_visits ?? 0) > 0 && (
+                                        <span>Kunj. Profil: {summary?.ig_profile_visits?.toLocaleString('id-ID')}</span>
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -1757,21 +1772,20 @@ export default function ReportIndex({
                         {(hasIgBreakdown || (summary?.ig_engagements ?? 0) > 0) && (
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                                 {platformBreakdown.length > 0 && (
-                                    <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] space-y-2.5">
-                                        <h4 className="font-bold text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+                                    <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] space-y-2.5">
+                                        <h4 className="font-semibold text-xs text-[var(--md-sys-color-on-surface-variant)]">
                                             Distribusi Penempatan Iklan (Publisher Platform)
                                         </h4>
-                                        <div className="space-y-2">
+                                        <div className="divide-y divide-[var(--md-sys-color-outline-variant)]/60">
                                             {platformBreakdown.map((pb) => (
-                                                <div key={pb.platform} className="flex items-center justify-between text-xs p-2 rounded-xl bg-[var(--md-sys-color-surface-container-low)]">
-                                                    <div className="flex items-center gap-2">
-                                                        <span className={`w-2 h-2 rounded-full ${pb.platform === 'instagram' ? 'bg-pink-500' : pb.platform === 'facebook' ? 'bg-blue-500' : 'bg-zinc-400'}`} />
-                                                        <span className="font-bold capitalize text-[var(--md-sys-color-on-surface)]">{pb.platform.replace('_', ' ')}</span>
-                                                    </div>
-                                                    <div className="flex items-center gap-3 sparc-code-id text-[11px]">
+                                                <div key={pb.platform} className="flex items-center justify-between text-xs py-2 first:pt-0 last:pb-0">
+                                                    <span className="font-semibold capitalize text-[var(--md-sys-color-on-surface)]">
+                                                        {pb.platform.replace('_', ' ')}
+                                                    </span>
+                                                    <div className="flex items-center gap-3 sparc-code-id tabular-nums text-xs">
                                                         <span className="text-[var(--md-sys-color-on-surface-variant)]">{pb.reach.toLocaleString('id-ID')} reach</span>
                                                         <span className="text-[var(--md-sys-color-on-surface-variant)]">{pb.clicks.toLocaleString('id-ID')} klik</span>
-                                                        <span className="font-bold text-[var(--md-sys-color-on-surface)]">{formatMoney(pb.spend)}</span>
+                                                        <span className="font-semibold text-[var(--md-sys-color-on-surface)]">{formatMoney(pb.spend)}</span>
                                                     </div>
                                                 </div>
                                             ))}
@@ -1779,8 +1793,8 @@ export default function ReportIndex({
                                     </div>
                                 )}
 
-                                <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] space-y-2.5">
-                                    <h4 className="font-bold text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+                                <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] space-y-2.5">
+                                    <h4 className="font-semibold text-xs text-[var(--md-sys-color-on-surface-variant)]">
                                         Aksi &amp; Interaksi Iklan di Instagram
                                     </h4>
                                     <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
@@ -1792,11 +1806,11 @@ export default function ReportIndex({
                                             { label: 'Bagikan', val: summary?.ig_shares ?? 0 },
                                             { label: 'Kunj. Profil', val: summary?.ig_profile_visits ?? 0 },
                                         ].map((metric) => (
-                                            <div key={metric.label} className="p-2 rounded-xl bg-[var(--md-sys-color-surface-container-low)]">
-                                                <div className="text-sm font-extrabold sparc-code-id text-[var(--md-sys-color-on-surface)]">
+                                            <div key={metric.label} className="p-2 rounded-lg bg-[var(--md-sys-color-surface-container-low)]">
+                                                <div className="text-sm font-bold sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)]">
                                                     {metric.val.toLocaleString('id-ID')}
                                                 </div>
-                                                <div className="text-[10px] text-[var(--md-sys-color-on-surface-muted)]">{metric.label}</div>
+                                                <div className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">{metric.label}</div>
                                             </div>
                                         ))}
                                     </div>
@@ -1805,40 +1819,40 @@ export default function ReportIndex({
                         )}
 
                         {/* Organic vs Paid Comparison (Accurate per Meta IG Graph API definition: reach_28d includes ads) */}
-                        <div className="p-5 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] space-y-3">
+                        <div className="p-5 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <h4 className="font-bold text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-2">
+                                <h4 className="font-semibold text-xs text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-2">
                                     <PieChart className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
                                     Perbandingan Jangkauan Instagram (Estimasi Organik vs Iklan Berbayar)
                                 </h4>
-                                <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
-                                    Total Akun IG 28h (Organik + Iklan): <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">{totalIgAccountReach.toLocaleString('id-ID')}</strong>
+                                <span className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
+                                    Total Akun IG 28h (Organik + Iklan): <strong className="sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)]">{totalIgAccountReach.toLocaleString('id-ID')}</strong>
                                     {(summary?.date_preset && summary.date_preset !== 'last_28d') && (
-                                        <span className="ml-1.5 text-amber-700 dark:text-amber-300">
+                                        <span className="ml-1.5 text-[var(--md-sys-color-tertiary)]">
                                             (Ads: {datePresetLabels[summary.date_preset] || summary.date_preset})
                                         </span>
                                     )}
                                 </span>
                             </div>
                             <div className="space-y-2">
-                                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
-                                    <span className="flex items-center gap-2 text-purple-600 dark:text-purple-400">
-                                        <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold tabular-nums">
+                                    <span className="flex items-center gap-2 text-[var(--md-sys-color-secondary)]">
+                                        <span className="w-2.5 h-2.5 rounded-xs bg-[var(--md-sys-color-secondary)] shrink-0" />
                                         Estimasi Organik IG: {estimatedOrganicReach.toLocaleString('id-ID')} Reach ({organicReachPct}%)
                                     </span>
-                                    <span className="flex items-center gap-2 text-blue-600 dark:text-blue-400">
-                                        <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
+                                    <span className="flex items-center gap-2 text-[var(--md-sys-color-primary)]">
+                                        <span className="w-2.5 h-2.5 rounded-xs bg-[var(--md-sys-color-primary)] shrink-0" />
                                         Iklan Berbayar IG (Meta Ads): {paidIgReach.toLocaleString('id-ID')} Reach ({paidReachPct}%)
                                     </span>
                                 </div>
                                 <div className="w-full h-3 rounded-full bg-[var(--md-sys-color-surface-container-highest)] overflow-hidden flex">
                                     <div
-                                        className="h-full bg-purple-500 transition-all"
+                                        className="h-full bg-[var(--md-sys-color-secondary)]"
                                         style={{ width: `${organicReachPct}%` }}
                                         title="Porsi Organik IG"
                                     />
                                     <div
-                                        className="h-full bg-blue-500 transition-all"
+                                        className="h-full bg-[var(--md-sys-color-primary)]"
                                         style={{ width: `${paidReachPct}%` }}
                                         title="Porsi Iklan Berbayar IG"
                                     />
@@ -1848,17 +1862,17 @@ export default function ReportIndex({
 
                         {/* Boosted IG Posts & Instagram Ad Creatives */}
                         {(igAdsList.length > 0 || igBoostMediaList.length > 0) && (
-                            <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
+                            <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
                                 <div className="p-4 border-b border-[var(--md-sys-color-outline-variant)] flex items-center justify-between">
                                     <div>
-                                        <h4 className="font-bold text-sm text-[var(--md-sys-color-on-surface)]">
+                                        <h4 className="font-semibold text-sm text-[var(--md-sys-color-on-surface)]">
                                             Postingan IG yang Dipromosikan &amp; Iklan Instagram
                                         </h4>
                                         <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                                            Materi iklan &amp; boosted post dari Instagram (`source_instagram_media_id` / `effective_instagram_media_id`)
+                                            Materi iklan &amp; boosted post dari Instagram (source_instagram_media_id / effective_instagram_media_id)
                                         </p>
                                     </div>
-                                    <span className="text-xs sparc-code-id font-bold text-[var(--md-sys-color-on-surface)]">
+                                    <span className="text-xs sparc-code-id tabular-nums font-semibold text-[var(--md-sys-color-on-surface)]">
                                         {igAdsList.length > 0 ? igAdsList.length : igBoostMediaList.length} Iklan IG
                                     </span>
                                 </div>
@@ -1867,7 +1881,7 @@ export default function ReportIndex({
                                     <div className="overflow-x-auto">
                                         <table className="w-full text-left text-xs border-collapse">
                                             <thead>
-                                                <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-[11px] font-bold text-[var(--md-sys-color-on-surface-variant)] uppercase tracking-wider">
+                                                <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                                                     <th className="py-3 px-4">Materi Iklan / Postingan IG</th>
                                                     <th className="py-3 px-3">Status Efektif</th>
                                                     <th className="py-3 px-3 text-right">Biaya (Spend)</th>
@@ -1878,105 +1892,119 @@ export default function ReportIndex({
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-[var(--md-sys-color-outline-variant)]/60">
-                                                {igAdsList.map((ad) => (
-                                                    <tr key={ad.id} className="notion-row">
-                                                        <td className="py-3 px-4">
-                                                            <div className="flex items-center gap-3">
-                                                                {ad.thumbnail_url ? (
-                                                                    <img
-                                                                        src={ad.thumbnail_url}
-                                                                        alt={ad.name}
-                                                                        className="w-10 h-10 rounded-lg object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0"
-                                                                    />
-                                                                ) : (
-                                                                    <div className="w-10 h-10 rounded-lg bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-center shrink-0">
-                                                                        <Megaphone className="w-4 h-4 text-[var(--md-sys-color-on-surface-muted)]" />
-                                                                    </div>
-                                                                )}
-                                                                <div className="min-w-0 space-y-0.5">
-                                                                    <div className="font-bold text-[var(--md-sys-color-on-surface)] line-clamp-1">
-                                                                        {ad.content_title || ad.name}
-                                                                    </div>
-                                                                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--md-sys-color-on-surface-muted)]">
-                                                                        {ad.is_boosted_post && (
-                                                                            <span className="px-1.5 py-0.5 rounded bg-pink-500/10 text-pink-700 dark:text-pink-300 font-semibold">
-                                                                                Boosted IG Post
-                                                                            </span>
-                                                                        )}
-                                                                        {ad.content_code && (
-                                                                            <span className="sparc-code-id px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-700 dark:text-purple-300 font-bold">
-                                                                                {ad.content_code}
-                                                                            </span>
-                                                                        )}
-                                                                        {ad.campaign_name && <span className="truncate max-w-[200px]">{ad.campaign_name}</span>}
-                                                                        {ad.instagram_permalink_url && (
-                                                                            <a
-                                                                                href={ad.instagram_permalink_url}
-                                                                                target="_blank"
-                                                                                rel="noreferrer"
-                                                                                className="inline-flex items-center gap-0.5 text-blue-600 dark:text-blue-400 hover:underline font-semibold"
-                                                                            >
-                                                                                Lihat di IG <ExternalLink className="w-2.5 h-2.5" />
-                                                                            </a>
-                                                                        )}
+                                                {igAdsList.map((ad) => {
+                                                    const adStatusRaw = ad.effective_status || ad.status;
+                                                    return (
+                                                        <tr key={ad.id} className="notion-row">
+                                                            <td className="py-3 px-4">
+                                                                <div className="flex items-center gap-3">
+                                                                    {ad.thumbnail_url ? (
+                                                                        <img
+                                                                            src={ad.thumbnail_url}
+                                                                            alt={ad.name}
+                                                                            className="w-10 h-10 rounded-lg object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0"
+                                                                        />
+                                                                    ) : (
+                                                                        <div className="w-10 h-10 rounded-lg bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-center shrink-0">
+                                                                            <Megaphone className="w-4 h-4 text-[var(--md-sys-color-on-surface-muted)]" />
+                                                                        </div>
+                                                                    )}
+                                                                    <div className="min-w-0 space-y-0.5">
+                                                                        <div className="font-semibold text-[var(--md-sys-color-on-surface)] line-clamp-1">
+                                                                            {ad.content_title || ad.name}
+                                                                        </div>
+                                                                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                                                            {ad.is_boosted_post && (
+                                                                                <span className="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] font-semibold">
+                                                                                    Boosted IG Post
+                                                                                </span>
+                                                                            )}
+                                                                            {ad.content_code && (
+                                                                                <span className="sparc-code-id tabular-nums px-1.5 py-0.5 rounded bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold">
+                                                                                    {ad.content_code}
+                                                                                </span>
+                                                                            )}
+                                                                            {ad.campaign_name && <span className="truncate max-w-[200px]">{ad.campaign_name}</span>}
+                                                                            {ad.instagram_permalink_url && (
+                                                                                <a
+                                                                                    href={ad.instagram_permalink_url}
+                                                                                    target="_blank"
+                                                                                    rel="noreferrer"
+                                                                                    className={`inline-flex items-center gap-0.5 text-[var(--md-sys-color-primary)] hover:underline font-semibold rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
+                                                                                >
+                                                                                    Lihat di IG <ExternalLink className="w-2.5 h-2.5" />
+                                                                                </a>
+                                                                            )}
+                                                                        </div>
                                                                     </div>
                                                                 </div>
-                                                            </div>
-                                                        </td>
-                                                        <td className="py-3 px-3">
-                                                            <span
-                                                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                                                                    (ad.effective_status || ad.status) === 'ACTIVE'
-                                                                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
-                                                                        : 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border border-zinc-500/30'
-                                                                }`}
-                                                            >
-                                                                {ad.effective_status || ad.status}
-                                                            </span>
-                                                        </td>
-                                                        <td className="py-3 px-3 text-right sparc-code-id font-bold text-[var(--md-sys-color-on-surface)]">
-                                                            {formatMoney(ad.metrics.spend)}
-                                                        </td>
-                                                        <td className="py-3 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface)]">
-                                                            {ad.metrics.reach.toLocaleString('id-ID')}
-                                                        </td>
-                                                        <td className="py-3 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
-                                                            {ad.metrics.impressions.toLocaleString('id-ID')}
-                                                        </td>
-                                                        <td className="py-3 px-3 text-right sparc-code-id">
-                                                            <div className="font-bold text-[var(--md-sys-color-on-surface)]">
-                                                                {ad.metrics.clicks.toLocaleString('id-ID')}
-                                                            </div>
-                                                            <div className="text-[10px] text-blue-600 dark:text-blue-400">{ad.metrics.ctr}%</div>
-                                                        </td>
-                                                        <td className="py-3 px-3 text-right text-[11px] text-[var(--md-sys-color-on-surface-variant)] sparc-code-id">
-                                                            {(ad.metrics.post_engagement ?? 0) > 0
-                                                                ? `${ad.metrics.post_engagement?.toLocaleString('id-ID')} inter.`
-                                                                : '—'}
-                                                            {(ad.metrics.saves ?? 0) > 0 && ` • ${ad.metrics.saves} save`}
-                                                        </td>
-                                                    </tr>
-                                                ))}
+                                                            </td>
+                                                            <td className="py-3 px-3">
+                                                                <span
+                                                                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
+                                                                        adStatusRaw === 'ACTIVE'
+                                                                            ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
+                                                                            : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
+                                                                    }`}
+                                                                >
+                                                                    {adStatusRaw.toLowerCase().replace(/_/g, ' ')}
+                                                                </span>
+                                                            </td>
+                                                            <td className="py-3 px-3 text-right sparc-code-id tabular-nums font-semibold text-[var(--md-sys-color-on-surface)]">
+                                                                {formatMoney(ad.metrics.spend)}
+                                                            </td>
+                                                            <td className="py-3 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)]">
+                                                                {ad.metrics.reach.toLocaleString('id-ID')}
+                                                            </td>
+                                                            <td className="py-3 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
+                                                                {ad.metrics.impressions.toLocaleString('id-ID')}
+                                                            </td>
+                                                            <td className="py-3 px-3 text-right sparc-code-id tabular-nums">
+                                                                <div className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                                                                    {ad.metrics.clicks.toLocaleString('id-ID')}
+                                                                </div>
+                                                                <div className="text-[11px] text-[var(--md-sys-color-primary)]">{ad.metrics.ctr}%</div>
+                                                            </td>
+                                                            <td className="py-3 px-3 text-right text-xs text-[var(--md-sys-color-on-surface-variant)] sparc-code-id tabular-nums">
+                                                                <div className="inline-flex items-center justify-end gap-2">
+                                                                    <span>
+                                                                        {(ad.metrics.post_engagement ?? 0) > 0
+                                                                            ? `${ad.metrics.post_engagement?.toLocaleString('id-ID')} inter.`
+                                                                            : '-'}
+                                                                    </span>
+                                                                    {(ad.metrics.saves ?? 0) > 0 && (
+                                                                        <span>{ad.metrics.saves} save</span>
+                                                                    )}
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
                                             </tbody>
                                         </table>
                                     </div>
                                 ) : (
                                     <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
                                         {igBoostMediaList.map((bm) => (
-                                            <div key={bm.media_id} className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] flex items-center gap-3 text-xs">
+                                            <div key={bm.media_id} className="p-3 rounded-lg bg-[var(--md-sys-color-surface-container-low)] flex items-center gap-3 text-xs">
                                                 {bm.thumbnail_url && (
                                                     <img src={bm.thumbnail_url} alt={bm.media_id} className="w-12 h-12 rounded-lg object-cover shrink-0" />
                                                 )}
                                                 <div className="min-w-0 flex-1 space-y-1">
-                                                    <div className="font-bold text-[var(--md-sys-color-on-surface)] line-clamp-1">
+                                                    <div className="font-semibold text-[var(--md-sys-color-on-surface)] line-clamp-1">
                                                         {bm.caption || `Media IG #${bm.media_id}`}
                                                     </div>
-                                                    <div className="flex items-center gap-2 text-[10px] text-[var(--md-sys-color-on-surface-muted)]">
-                                                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-bold">
+                                                    <div className="flex items-center gap-2 text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                                        <span className="px-2 py-0.5 rounded bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold tabular-nums">
                                                             Aktif Dipromosikan di IG ({bm.boost_ads_list.length})
                                                         </span>
                                                         {bm.permalink && (
-                                                            <a href={bm.permalink} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline inline-flex items-center gap-0.5">
+                                                            <a
+                                                                href={bm.permalink}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                className={`text-[var(--md-sys-color-primary)] hover:underline inline-flex items-center gap-0.5 rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
+                                                            >
                                                                 Buka IG <ExternalLink className="w-2.5 h-2.5" />
                                                             </a>
                                                         )}
@@ -1990,17 +2018,17 @@ export default function ReportIndex({
                         )}
 
                         {/* Campaigns Table */}
-                        <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
+                        <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
                             <div className="p-4 border-b border-[var(--md-sys-color-outline-variant)] flex items-center justify-between">
                                 <div>
-                                    <h4 className="font-bold text-sm text-[var(--md-sys-color-on-surface)]">
+                                    <h4 className="font-semibold text-sm text-[var(--md-sys-color-on-surface)]">
                                         Daftar Kampanye Iklan Meta
                                     </h4>
                                     <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
                                         Data kampanye &amp; performa dari Meta Ads Manager ({useIgScope ? 'Penempatan Instagram' : 'Semua Penempatan'})
                                     </p>
                                 </div>
-                                <span className="text-xs sparc-code-id font-bold text-[var(--md-sys-color-on-surface)]">
+                                <span className="text-xs sparc-code-id tabular-nums font-semibold text-[var(--md-sys-color-on-surface)]">
                                     {displayedCampaigns.length} Kampanye{useIgScope && allCampaigns.length > displayedCampaigns.length ? ` (dari ${allCampaigns.length} total)` : ' Terdata'}
                                 </span>
                             </div>
@@ -2008,7 +2036,7 @@ export default function ReportIndex({
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left text-xs border-collapse">
                                     <thead>
-                                        <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-[11px] font-bold text-[var(--md-sys-color-on-surface-variant)] uppercase tracking-wider">
+                                        <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                                             <th className="py-3 px-4">Nama Kampanye</th>
                                             <th className="py-3 px-3">Status</th>
                                             <th className="py-3 px-3">Tujuan</th>
@@ -2036,64 +2064,64 @@ export default function ReportIndex({
                                                 const remAmt = c.budget_remaining_amount ?? (c.budget_remaining ? Number(c.budget_remaining) / currencyOffset : null);
                                                 return (
                                                 <tr key={c.id} className="notion-row">
-                                                    <td className="py-3 px-4 font-bold text-[var(--md-sys-color-on-surface)]">
+                                                    <td className="py-3 px-4 font-semibold text-[var(--md-sys-color-on-surface)]">
                                                         <div className="line-clamp-1">{c.name}</div>
-                                                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--md-sys-color-on-surface-muted)] sparc-code-id">
+                                                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--md-sys-color-on-surface-muted)] sparc-code-id tabular-nums font-normal mt-0.5">
                                                             <span>ID: {c.id}</span>
                                                             {c.targets_instagram && (
-                                                                <span className="px-1.5 py-0.2 rounded bg-pink-500/10 text-pink-700 dark:text-pink-300 font-sans font-semibold">
+                                                                <span className="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-sans font-semibold">
                                                                     IG
                                                                 </span>
                                                             )}
                                                             {(c.ads_count ?? 0) > 0 && (
-                                                                <span className="font-sans">• {c.ads_count} iklan</span>
+                                                                <span className="font-sans">{c.ads_count} iklan</span>
                                                             )}
                                                         </div>
                                                     </td>
                                                     <td className="py-3 px-3">
                                                         <span
-                                                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
                                                                 effStatus === 'ACTIVE'
-                                                                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
-                                                                    : 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border border-zinc-500/30'
+                                                                    ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
+                                                                    : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
                                                             }`}
                                                         >
-                                                            {effStatus}
+                                                            {effStatus.toLowerCase().replace(/_/g, ' ')}
                                                         </span>
                                                     </td>
                                                     <td className="py-3 px-3 text-[var(--md-sys-color-on-surface-variant)] font-medium">
                                                         {c.objective || 'OUTCOME_ENGAGEMENT'}
                                                     </td>
-                                                    <td className="py-3 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface)]">
-                                                        <div className="font-bold">
+                                                    <td className="py-3 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)]">
+                                                        <div className="font-semibold">
                                                             {dailyAmt !== null
                                                                 ? `Harian: ${formatMoney(dailyAmt)}`
                                                                 : lifeAmt !== null
                                                                   ? `Total: ${formatMoney(lifeAmt)}`
-                                                                  : '—'}
+                                                                  : '-'}
                                                         </div>
                                                         {remAmt !== null && (
-                                                            <div className="text-[10px] text-[var(--md-sys-color-on-surface-muted)]">
+                                                            <div className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
                                                                 Sisa: {formatMoney(remAmt)}
                                                             </div>
                                                         )}
                                                     </td>
-                                                    <td className="py-3 px-3 text-right sparc-code-id font-bold text-[var(--md-sys-color-on-surface)]">
-                                                        {cMetrics ? formatMoney(cMetrics.spend) : '—'}
+                                                    <td className="py-3 px-3 text-right sparc-code-id tabular-nums font-semibold text-[var(--md-sys-color-on-surface)]">
+                                                        {cMetrics ? formatMoney(cMetrics.spend) : '-'}
                                                     </td>
-                                                    <td className="py-3 px-3 text-right sparc-code-id">
-                                                        <div className="font-bold text-[var(--md-sys-color-on-surface)]">
-                                                            {cMetrics ? cMetrics.reach.toLocaleString('id-ID') : '—'}
+                                                    <td className="py-3 px-3 text-right sparc-code-id tabular-nums">
+                                                        <div className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                                                            {cMetrics ? cMetrics.reach.toLocaleString('id-ID') : '-'}
                                                         </div>
-                                                        <div className="text-[10px] text-[var(--md-sys-color-on-surface-muted)]">
+                                                        <div className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
                                                             {cMetrics ? `${cMetrics.impressions.toLocaleString('id-ID')} imp.` : ''}
                                                         </div>
                                                     </td>
-                                                    <td className="py-3 px-3 text-right sparc-code-id">
-                                                        <div className="font-bold text-[var(--md-sys-color-on-surface)]">
-                                                            {cMetrics ? cMetrics.clicks.toLocaleString('id-ID') : '—'}
+                                                    <td className="py-3 px-3 text-right sparc-code-id tabular-nums">
+                                                        <div className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                                                            {cMetrics ? cMetrics.clicks.toLocaleString('id-ID') : '-'}
                                                         </div>
-                                                        <div className="text-[10px] text-blue-600 dark:text-blue-400">
+                                                        <div className="text-[11px] text-[var(--md-sys-color-primary)]">
                                                             {cMetrics ? `${cMetrics.ctr}%` : ''}
                                                         </div>
                                                     </td>
@@ -2115,25 +2143,31 @@ export default function ReportIndex({
                 {activeLayer === 'creator' && (
                     <div className="space-y-5">
                         {/* Creator Header Card */}
-                        <div className="p-5 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="p-5 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div className="space-y-1">
                                 <div className="flex items-center gap-2">
-                                    <Users className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                                    <h3 className="font-bold text-sm sm:text-base text-[var(--md-sys-color-on-surface)]">
-                                        Wawasan Kreator & Demografi Audiens
+                                    <Users className="w-5 h-5 text-[var(--md-sys-color-primary)]" />
+                                    <h3 className="font-semibold text-sm sm:text-base text-[var(--md-sys-color-on-surface)]">
+                                        Wawasan Kreator &amp; Demografi Audiens
                                     </h3>
                                 </div>
-                                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                                    Profil Resmi: @{igAccount?.username || 'humas_instansi'} • {igAccount?.followersCount?.toLocaleString('id-ID') ?? 0} Pengikut • {igAccount?.mediaCount?.toLocaleString('id-ID') ?? 0} Postingan
-                                </p>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                                    <span>
+                                        Profil Resmi: <strong className="text-[var(--md-sys-color-on-surface)]">@{igAccount?.username || 'humas_instansi'}</strong>
+                                    </span>
+                                    <span className="text-[var(--md-sys-color-outline)]" aria-hidden="true">|</span>
+                                    <span>{igAccount?.followersCount?.toLocaleString('id-ID') ?? 0} Pengikut</span>
+                                    <span className="text-[var(--md-sys-color-outline)]" aria-hidden="true">|</span>
+                                    <span>{igAccount?.mediaCount?.toLocaleString('id-ID') ?? 0} Postingan</span>
+                                </div>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
                                 <Button
                                     type="button"
-                                    variant="secondary"
-                                    size="sm"
+                                    variant="outline"
+                                    size="md"
                                     isLoading={isSyncingStories}
-                                    icon={<History className="w-3.5 h-3.5" />}
+                                    icon={<History className="w-4 h-4" />}
                                     onClick={handleSyncStories}
                                 >
                                     Tarik Story 24 Jam
@@ -2141,9 +2175,9 @@ export default function ReportIndex({
                                 <Button
                                     type="button"
                                     variant="primary"
-                                    size="sm"
+                                    size="md"
                                     isLoading={isSyncingDemographics}
-                                    icon={<RefreshCw className="w-3.5 h-3.5" />}
+                                    icon={<RefreshCw className="w-4 h-4" />}
                                     onClick={handleSyncDemographics}
                                 >
                                     Tarik Demografi
@@ -2153,9 +2187,9 @@ export default function ReportIndex({
 
                         {/* Demographics Overview Cards */}
                         {!igAccount?.demographicsData?.has_data ? (
-                            <div className="p-8 text-center rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] space-y-2">
+                            <div className="p-8 text-center rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] space-y-2">
                                 <Users className="w-8 h-8 text-[var(--md-sys-color-on-surface-muted)] mx-auto" />
-                                <h4 className="font-bold text-sm text-[var(--md-sys-color-on-surface)]">
+                                <h4 className="font-semibold text-sm text-[var(--md-sys-color-on-surface)]">
                                     {(igAccount?.followersCount ?? 0) >= 100
                                         ? igAccount?.demographicsData?.synced_at
                                             ? 'Data Demografi Belum Dikembalikan oleh Meta'
@@ -2166,16 +2200,16 @@ export default function ReportIndex({
                                     {(igAccount?.followersCount ?? 0) >= 100 ? (
                                         igAccount?.demographicsData?.synced_at ? (
                                             <>
-                                                Akun memiliki <strong>{(igAccount?.followersCount ?? 0).toLocaleString('id-ID')} pengikut</strong> (sinkron terakhir: {igAccount.demographicsData.synced_at}), namun Meta Graph API belum mengembalikan sebaran pengikut. Pastikan izin <code>instagram_manage_insights</code> aktif di menu Pengaturan lalu klik <strong>Tarik Demografi</strong>.
+                                                Akun memiliki <strong className="tabular-nums">{(igAccount?.followersCount ?? 0).toLocaleString('id-ID')} pengikut</strong> (sinkron terakhir: {igAccount.demographicsData.synced_at}), namun Meta Graph API belum mengembalikan sebaran pengikut. Pastikan izin <code>instagram_manage_insights</code> aktif di menu Pengaturan lalu klik <strong>Tarik Demografi</strong>.
                                             </>
                                         ) : (
                                             <>
-                                                Akun Anda memiliki <strong>{(igAccount?.followersCount ?? 0).toLocaleString('id-ID')} pengikut</strong> dan sudah memenuhi syarat Meta. Klik tombol <strong>Tarik Demografi</strong> di kanan atas untuk memuat sebaran gender, rentang usia, kota, dan negara audiens.
+                                                Akun Anda memiliki <strong className="tabular-nums">{(igAccount?.followersCount ?? 0).toLocaleString('id-ID')} pengikut</strong> dan sudah memenuhi syarat Meta. Klik tombol <strong>Tarik Demografi</strong> di kanan atas untuk memuat sebaran gender, rentang usia, kota, dan negara audiens.
                                             </>
                                         )
                                     ) : (
                                         <>
-                                            Sesuai kebijakan privasi Meta Graph API, rincian sebaran gender, usia, kota, dan negara baru dapat diakses setelah akun mencapai minimal <strong>100 pengikut</strong> (saat ini akun memiliki {igAccount?.followersCount ?? 0} pengikut).
+                                            Sesuai kebijakan privasi Meta Graph API, rincian sebaran gender, usia, kota, dan negara baru dapat diakses setelah akun mencapai minimal <strong>100 pengikut</strong> (saat ini akun memiliki <span className="tabular-nums">{igAccount?.followersCount ?? 0}</span> pengikut).
                                         </>
                                     )}
                                 </p>
@@ -2185,29 +2219,29 @@ export default function ReportIndex({
                                 {/* Gender & Age Distribution */}
                                 <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] space-y-3">
                                     <div className="flex items-center justify-between">
-                                        <h4 className="font-bold text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-                                            Komposisi Gender & Usia
+                                        <h4 className="font-semibold text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                                            Komposisi Gender &amp; Usia
                                         </h4>
-                                        <Users className="w-4 h-4 text-purple-500" />
+                                        <Users className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
                                     </div>
                                     <div className="space-y-2">
                                         <div className="flex items-center justify-between text-xs">
-                                            <span className="text-blue-600 dark:text-blue-400 font-semibold">Laki-laki</span>
-                                            <span className="font-extrabold sparc-code-id">{igAccount?.demographicsData?.gender_distribution?.male ?? 0}%</span>
+                                            <span className="text-[var(--md-sys-color-primary)] font-semibold">Laki-laki</span>
+                                            <span className="font-bold sparc-code-id tabular-nums">{igAccount?.demographicsData?.gender_distribution?.male ?? 0}%</span>
                                         </div>
                                         <div className="w-full h-2 rounded-full bg-[var(--md-sys-color-surface-container-highest)] overflow-hidden">
                                             <div
-                                                className="h-full bg-blue-500 rounded-full"
+                                                className="h-full bg-[var(--md-sys-color-primary)] rounded-full"
                                                 style={{ width: `${igAccount?.demographicsData?.gender_distribution?.male ?? 0}%` }}
                                             />
                                         </div>
                                         <div className="flex items-center justify-between text-xs">
-                                            <span className="text-pink-600 dark:text-pink-400 font-semibold">Perempuan</span>
-                                            <span className="font-extrabold sparc-code-id">{igAccount?.demographicsData?.gender_distribution?.female ?? 0}%</span>
+                                            <span className="text-[var(--md-sys-color-secondary)] font-semibold">Perempuan</span>
+                                            <span className="font-bold sparc-code-id tabular-nums">{igAccount?.demographicsData?.gender_distribution?.female ?? 0}%</span>
                                         </div>
                                         <div className="w-full h-2 rounded-full bg-[var(--md-sys-color-surface-container-highest)] overflow-hidden">
                                             <div
-                                                className="h-full bg-pink-500 rounded-full"
+                                                className="h-full bg-[var(--md-sys-color-secondary)] rounded-full"
                                                 style={{ width: `${igAccount?.demographicsData?.gender_distribution?.female ?? 0}%` }}
                                             />
                                         </div>
@@ -2223,21 +2257,21 @@ export default function ReportIndex({
                                             const maxAge = Math.max(1, ...ageEntries.map(([, cnt]) => cnt));
                                             return (
                                                 <div className="pt-2.5 mt-2.5 border-t border-[var(--md-sys-color-outline-variant)]/60 space-y-1.5">
-                                                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--md-sys-color-on-surface-muted)] block">
-                                                        Rentang Usia Dominan
+                                                    <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-muted)] block">
+                                                        Rentang usia dominan
                                                     </span>
                                                     {ageEntries.map(([bracket, cnt]) => (
-                                                        <div key={bracket} className="flex items-center gap-2 text-[11px]">
-                                                            <span className="sparc-code-id w-11 text-[var(--md-sys-color-on-surface)] font-semibold shrink-0">
+                                                        <div key={bracket} className="flex items-center gap-2 text-xs">
+                                                            <span className="sparc-code-id tabular-nums w-12 text-[var(--md-sys-color-on-surface)] font-semibold shrink-0">
                                                                 {bracket}
                                                             </span>
                                                             <div className="flex-1 h-1.5 rounded-full bg-[var(--md-sys-color-surface-container-highest)] overflow-hidden">
                                                                 <div
-                                                                    className="h-full bg-purple-500 rounded-full"
+                                                                    className="h-full bg-[var(--md-sys-color-primary)] rounded-full"
                                                                     style={{ width: `${Math.round((cnt / maxAge) * 100)}%` }}
                                                                 />
                                                             </div>
-                                                            <span className="sparc-code-id text-[10px] text-[var(--md-sys-color-on-surface-muted)] shrink-0">
+                                                            <span className="sparc-code-id tabular-nums text-[11px] text-[var(--md-sys-color-on-surface-muted)] shrink-0">
                                                                 {cnt.toLocaleString('id-ID')}
                                                             </span>
                                                         </div>
@@ -2251,10 +2285,10 @@ export default function ReportIndex({
                                 {/* Top Cities */}
                                 <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] space-y-3">
                                     <div className="flex items-center justify-between">
-                                        <h4 className="font-bold text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+                                        <h4 className="font-semibold text-xs text-[var(--md-sys-color-on-surface-variant)]">
                                             Top Kota Audiens
                                         </h4>
-                                        <MapPin className="w-4 h-4 text-emerald-500" />
+                                        <MapPin className="w-4 h-4 text-[var(--md-sys-color-secondary)]" />
                                     </div>
                                     <div className="space-y-1.5 text-xs">
                                         {Object.entries(igAccount?.demographicsData?.top_cities ?? {}).length === 0 ? (
@@ -2263,7 +2297,7 @@ export default function ReportIndex({
                                             Object.entries(igAccount?.demographicsData?.top_cities ?? {}).map(([city, count]) => (
                                                 <div key={city} className="flex items-center justify-between">
                                                     <span className="text-[var(--md-sys-color-on-surface)] font-medium">{city}</span>
-                                                    <span className="sparc-code-id text-[var(--md-sys-color-on-surface-muted)]">{count.toLocaleString('id-ID')}</span>
+                                                    <span className="sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-muted)]">{count.toLocaleString('id-ID')}</span>
                                                 </div>
                                             ))
                                         )}
@@ -2273,10 +2307,10 @@ export default function ReportIndex({
                                 {/* Top Countries */}
                                 <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] space-y-3">
                                     <div className="flex items-center justify-between">
-                                        <h4 className="font-bold text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+                                        <h4 className="font-semibold text-xs text-[var(--md-sys-color-on-surface-variant)]">
                                             Top Negara Audiens
                                         </h4>
-                                        <Globe className="w-4 h-4 text-amber-500" />
+                                        <Globe className="w-4 h-4 text-[var(--md-sys-color-tertiary)]" />
                                     </div>
                                     <div className="space-y-1.5 text-xs">
                                         {Object.entries(igAccount?.demographicsData?.top_countries ?? {}).length === 0 ? (
@@ -2285,7 +2319,7 @@ export default function ReportIndex({
                                             Object.entries(igAccount?.demographicsData?.top_countries ?? {}).map(([country, count]) => (
                                                 <div key={country} className="flex items-center justify-between">
                                                     <span className="text-[var(--md-sys-color-on-surface)] font-medium">{country}</span>
-                                                    <span className="sparc-code-id text-[var(--md-sys-color-on-surface-muted)]">{count.toLocaleString('id-ID')}</span>
+                                                    <span className="sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-muted)]">{count.toLocaleString('id-ID')}</span>
                                                 </div>
                                             ))
                                         )}
@@ -2294,23 +2328,23 @@ export default function ReportIndex({
                             </div>
                         )}
                         {/* Reels Performance & Retention */}
-                        <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
+                        <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
                             <div className="p-4 border-b border-[var(--md-sys-color-outline-variant)] flex flex-wrap items-center justify-between gap-2">
                                 <div>
-                                    <h4 className="font-bold text-sm text-[var(--md-sys-color-on-surface)] flex items-center gap-2">
-                                        <Video className="w-4 h-4 text-purple-500" />
-                                        Retensi Video Reels (Drop-Off & Total Waktu Tonton)
+                                    <h4 className="font-semibold text-sm text-[var(--md-sys-color-on-surface)] flex items-center gap-2">
+                                        <Video className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
+                                        Retensi Video Reels (Drop-Off &amp; Total Waktu Tonton)
                                     </h4>
                                     <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                                        Metrik video khusus: ig_reels_video_view_total_time & ig_reels_avg_watch_time
+                                        Metrik video khusus: ig_reels_video_view_total_time &amp; ig_reels_avg_watch_time
                                     </p>
                                 </div>
                                 {reelsItems.length > 0 && (
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <span className="text-xs sparc-code-id font-bold text-[var(--md-sys-color-on-surface-variant)] px-2.5 py-1 rounded-xl bg-[var(--md-sys-color-surface-container-high)]">
+                                        <span className="text-xs sparc-code-id tabular-nums font-semibold text-[var(--md-sys-color-on-surface-variant)] px-2.5 py-1.5 rounded-lg bg-[var(--md-sys-color-surface-container-high)]">
                                             {reelsPageSize === 0 || reelsItems.length <= reelsPageSize
                                                 ? `${reelsItems.length.toLocaleString('id-ID')} Reels`
-                                                : `${((safeReelsPage - 1) * reelsPageSize + 1).toLocaleString('id-ID')}–${Math.min(safeReelsPage * reelsPageSize, reelsItems.length).toLocaleString('id-ID')} dari ${reelsItems.length.toLocaleString('id-ID')} Reels`}
+                                                : `${((safeReelsPage - 1) * reelsPageSize + 1).toLocaleString('id-ID')} - ${Math.min(safeReelsPage * reelsPageSize, reelsItems.length).toLocaleString('id-ID')} dari ${reelsItems.length.toLocaleString('id-ID')} Reels`}
                                         </span>
                                         <select
                                             aria-label="Jumlah baris tabel Retensi Video Reels"
@@ -2319,7 +2353,7 @@ export default function ReportIndex({
                                                 setReelsPageSize(Number(e.target.value));
                                                 setReelsPage(1);
                                             }}
-                                            className="h-8 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-2.5 text-[var(--md-sys-color-on-surface)] font-medium focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 cursor-pointer"
+                                            className={`h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                         >
                                             <option value={15}>15 / halaman</option>
                                             <option value={30}>30 / halaman</option>
@@ -2332,7 +2366,7 @@ export default function ReportIndex({
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left text-xs border-collapse">
                                     <thead>
-                                        <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-[11px] font-bold text-[var(--md-sys-color-on-surface-variant)] uppercase tracking-wider">
+                                        <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                                             <th className="py-3 px-4">Konten Reels</th>
                                             <th className="py-3 px-3 text-right">Tayangan (Views)</th>
                                             <th className="py-3 px-3 text-right">Waktu Tonton Total</th>
@@ -2351,23 +2385,23 @@ export default function ReportIndex({
                                         ) : (
                                             visibleReelsItems.map((item) => (
                                                     <tr key={item.id} className="notion-row">
-                                                        <td className="py-3 px-4 font-bold text-[var(--md-sys-color-on-surface)]">
+                                                        <td className="py-3 px-4 font-semibold text-[var(--md-sys-color-on-surface)]">
                                                             <div className="line-clamp-1">{item.title}</div>
-                                                            <div className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] sparc-code-id">{item.contentId}</div>
+                                                            <div className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] sparc-code-id tabular-nums font-normal">{item.contentId}</div>
                                                         </td>
-                                                        <td className="py-3 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface)] font-bold">
+                                                        <td className="py-3 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)] font-semibold">
                                                             {(item.views ?? 0).toLocaleString('id-ID')}
                                                         </td>
-                                                        <td className="py-3 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
-                                                            {item.reelsWatchTime ? `${Math.round(item.reelsWatchTime / 60)} menit` : '—'}
+                                                        <td className="py-3 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
+                                                            {item.reelsWatchTime ? `${Math.round(item.reelsWatchTime / 60)} menit` : '-'}
                                                         </td>
-                                                        <td className="py-3 px-3 text-right sparc-code-id text-emerald-600 dark:text-emerald-400 font-semibold">
-                                                            {item.reelsAvgWatchTime ? `${item.reelsAvgWatchTime.toFixed(1)} detik` : '—'}
+                                                        <td className="py-3 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-secondary)] font-semibold">
+                                                            {item.reelsAvgWatchTime ? `${item.reelsAvgWatchTime.toFixed(1)} detik` : '-'}
                                                         </td>
-                                                        <td className="py-3 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
+                                                        <td className="py-3 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                                                             {(item.shares ?? 0).toLocaleString('id-ID')}
                                                         </td>
-                                                        <td className="py-3 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
+                                                        <td className="py-3 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                                                             {(item.saves ?? 0).toLocaleString('id-ID')}
                                                         </td>
                                                     </tr>
@@ -2378,7 +2412,7 @@ export default function ReportIndex({
                             </div>
                             {reelsItems.length > 0 && reelsPageSize > 0 && totalReelsPages > 1 && (
                                 <div className="px-4 py-3 border-t border-[var(--md-sys-color-outline-variant)] flex flex-wrap items-center justify-between gap-2 text-xs">
-                                    <span className="text-[var(--md-sys-color-on-surface-muted)]">
+                                    <span className="text-[var(--md-sys-color-on-surface-muted)] tabular-nums">
                                         Halaman <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">{safeReelsPage}</strong> dari{' '}
                                         <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">{totalReelsPages}</strong>
                                     </span>
@@ -2409,11 +2443,11 @@ export default function ReportIndex({
                         </div>
 
                         {/* Active 24-Hour Stories */}
-                        <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] p-4 space-y-3">
+                        <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] p-4 space-y-3">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                 <div>
-                                    <h4 className="font-bold text-sm text-[var(--md-sys-color-on-surface)] flex items-center gap-2">
-                                        <History className="w-4 h-4 text-pink-500" />
+                                    <h4 className="font-semibold text-sm text-[var(--md-sys-color-on-surface)] flex items-center gap-2">
+                                        <History className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
                                         Story Aktif (24 Jam Terakhir)
                                     </h4>
                                     <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
@@ -2426,12 +2460,12 @@ export default function ReportIndex({
                                         variant="outline"
                                         size="sm"
                                         isLoading={isSyncingStories}
-                                        icon={<RefreshCw className="w-3.5 h-3.5 text-pink-500" />}
+                                        icon={<RefreshCw className="w-3.5 h-3.5" />}
                                         onClick={handleSyncStories}
                                     >
                                         Tarik Metrik Story
                                     </Button>
-                                    <span className="text-xs sparc-code-id font-bold text-[var(--md-sys-color-on-surface)] px-2.5 py-1 rounded-xl bg-[var(--md-sys-color-surface-container-high)]">
+                                    <span className="text-xs sparc-code-id tabular-nums font-semibold text-[var(--md-sys-color-on-surface)] px-2.5 py-1 rounded-lg bg-[var(--md-sys-color-surface-container-high)]">
                                         {igAccount?.storiesData?.length ?? 0} Story Aktif
                                     </span>
                                 </div>
@@ -2449,16 +2483,16 @@ export default function ReportIndex({
                                         const replies = st.metrics?.replies ?? 0;
                                         const navigation = st.metrics?.navigation ?? ((st.metrics?.taps_forward ?? 0) + (st.metrics?.taps_back ?? 0) + (st.metrics?.exits ?? 0));
                                         return (
-                                            <div key={st.id} className="p-3 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] space-y-2.5 flex flex-col justify-between">
+                                            <div key={st.id} className="p-3 rounded-lg bg-[var(--md-sys-color-surface-container-low)] space-y-2.5 flex flex-col justify-between">
                                                 <div className="flex items-start gap-2.5">
                                                     {st.thumbnail_url ? (
                                                         <img
                                                             src={st.thumbnail_url}
                                                             alt={st.caption || 'Instagram Story'}
-                                                            className="w-11 h-14 object-cover rounded-lg border border-[var(--md-sys-color-outline-variant)] shrink-0 bg-black/10"
+                                                            className="w-11 h-14 object-cover rounded-lg border border-[var(--md-sys-color-outline-variant)] shrink-0 bg-[var(--md-sys-color-surface-container-high)]"
                                                         />
                                                     ) : (
-                                                        <div className="w-11 h-14 rounded-lg border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container)] flex items-center justify-center shrink-0 text-pink-500">
+                                                        <div className="w-11 h-14 rounded-lg border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container)] flex items-center justify-center shrink-0 text-[var(--md-sys-color-primary)]">
                                                             <History className="w-5 h-5" />
                                                         </div>
                                                     )}
@@ -2471,7 +2505,7 @@ export default function ReportIndex({
                                                                 href={st.permalink}
                                                                 target="_blank"
                                                                 rel="noreferrer"
-                                                                className="inline-flex items-center gap-1 text-[10px] text-pink-600 dark:text-pink-400 font-semibold hover:underline mt-0.5"
+                                                                className={`inline-flex items-center gap-1 text-[11px] text-[var(--md-sys-color-primary)] font-semibold hover:underline mt-0.5 rounded px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                                             >
                                                                 Buka Story <ExternalLink className="w-2.5 h-2.5" />
                                                             </a>
@@ -2479,7 +2513,7 @@ export default function ReportIndex({
                                                     </div>
                                                 </div>
 
-                                                <div className="grid grid-cols-2 gap-1.5 text-[11px] pt-2 border-t border-[var(--md-sys-color-outline-variant)]/60">
+                                                <div className="grid grid-cols-2 gap-1.5 text-[11px] pt-2 border-t border-[var(--md-sys-color-outline-variant)]/60 tabular-nums">
                                                     <div className="text-[var(--md-sys-color-on-surface-muted)]">
                                                         Penonton: <strong className="text-[var(--md-sys-color-on-surface)] sparc-code-id">{reach.toLocaleString('id-ID')}</strong>
                                                     </div>
@@ -2487,10 +2521,10 @@ export default function ReportIndex({
                                                         Tayangan: <strong className="text-[var(--md-sys-color-on-surface)] sparc-code-id">{views.toLocaleString('id-ID')}</strong>
                                                     </div>
                                                     <div className="text-[var(--md-sys-color-on-surface-muted)]">
-                                                        Balasan: <strong className="text-blue-600 dark:text-blue-400 sparc-code-id">{replies.toLocaleString('id-ID')}</strong>
+                                                        Balasan: <strong className="text-[var(--md-sys-color-primary)] sparc-code-id">{replies.toLocaleString('id-ID')}</strong>
                                                     </div>
                                                     <div className="text-[var(--md-sys-color-on-surface-muted)]">
-                                                        Navigasi: <strong className="text-purple-600 dark:text-purple-400 sparc-code-id">{navigation.toLocaleString('id-ID')}</strong>
+                                                        Navigasi: <strong className="text-[var(--md-sys-color-secondary)] sparc-code-id">{navigation.toLocaleString('id-ID')}</strong>
                                                     </div>
                                                 </div>
                                             </div>
@@ -2501,11 +2535,11 @@ export default function ReportIndex({
                         </div>
 
                         {/* Tags & Mentions Publik Instagram */}
-                        <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] p-4 space-y-3">
+                        <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] p-4 space-y-3">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                 <div>
-                                    <h4 className="font-bold text-sm text-[var(--md-sys-color-on-surface)] flex items-center gap-2">
-                                        <AtSign className="w-4 h-4 text-blue-500" />
+                                    <h4 className="font-semibold text-sm text-[var(--md-sys-color-on-surface)] flex items-center gap-2">
+                                        <AtSign className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
                                         Tags &amp; Mentions Publik Instagram
                                     </h4>
                                     <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
@@ -2518,12 +2552,12 @@ export default function ReportIndex({
                                         variant="outline"
                                         size="sm"
                                         isLoading={isSyncingMentions}
-                                        icon={<RefreshCw className="w-3.5 h-3.5 text-blue-500" />}
+                                        icon={<RefreshCw className="w-3.5 h-3.5" />}
                                         onClick={handleSyncMentions}
                                     >
                                         Tarik Tags &amp; Mentions
                                     </Button>
-                                    <span className="text-xs sparc-code-id font-bold text-[var(--md-sys-color-on-surface)] px-2.5 py-1 rounded-xl bg-[var(--md-sys-color-surface-container-high)]">
+                                    <span className="text-xs sparc-code-id tabular-nums font-semibold text-[var(--md-sys-color-on-surface)] px-2.5 py-1 rounded-lg bg-[var(--md-sys-color-surface-container-high)]">
                                         {(igAccount?.mentionsData?.total_tagged ?? 0) + (igAccount?.mentionsData?.total_mentioned ?? 0)} Terdata
                                     </span>
                                 </div>
@@ -2535,7 +2569,7 @@ export default function ReportIndex({
                                 </div>
                             ) : (igAccount.mentionsData.tagged_posts?.length ?? 0) === 0 && (igAccount.mentionsData.mentioned_posts?.length ?? 0) === 0 ? (
                                 <div className="py-6 text-center text-xs text-[var(--md-sys-color-on-surface-muted)]">
-                                    Tidak ada postingan tags atau mentions terbaru ditemukan pada sinkronisasi terakhir ({igAccount.mentionsData.synced_at || '—'}).
+                                    Tidak ada postingan tags atau mentions terbaru ditemukan pada sinkronisasi terakhir ({igAccount.mentionsData.synced_at || '-'}).
                                 </div>
                             ) : (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -2544,14 +2578,14 @@ export default function ReportIndex({
                                         .map((mp) => (
                                             <div
                                                 key={mp.id}
-                                                className="p-3 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] space-y-2 flex flex-col justify-between"
+                                                className="p-3 rounded-lg bg-[var(--md-sys-color-surface-container-low)] space-y-2 flex flex-col justify-between"
                                             >
                                                 <div className="space-y-1">
-                                                    <div className="flex items-center justify-between gap-2 text-[11px]">
-                                                        <span className="font-bold text-[var(--md-sys-color-on-surface)]">
+                                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                                        <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
                                                             {'username' in mp && mp.username ? `@${mp.username}` : 'Mention Instagram'}
                                                         </span>
-                                                        <span className="sparc-code-id text-[10px] text-[var(--md-sys-color-on-surface-muted)]">
+                                                        <span className="sparc-code-id tabular-nums text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
                                                             {mp.timestamp ? mp.timestamp.slice(0, 10) : ''}
                                                         </span>
                                                     </div>
@@ -2559,8 +2593,8 @@ export default function ReportIndex({
                                                         {mp.caption || '(Tanpa caption)'}
                                                     </p>
                                                 </div>
-                                                <div className="flex items-center justify-between pt-2 border-t border-[var(--md-sys-color-outline-variant)]/60 text-[11px]">
-                                                    <span className="sparc-code-id text-[var(--md-sys-color-on-surface-muted)]">
+                                                <div className="flex items-center justify-between pt-2 border-t border-[var(--md-sys-color-outline-variant)]/60 text-xs">
+                                                    <span className="sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-muted)]">
                                                         {'like_count' in mp && mp.like_count !== undefined
                                                             ? `${mp.like_count} suka`
                                                             : mp.media_type || 'IG'}
@@ -2570,7 +2604,7 @@ export default function ReportIndex({
                                                             href={mp.permalink}
                                                             target="_blank"
                                                             rel="noopener noreferrer"
-                                                            className="inline-flex items-center gap-1 font-semibold text-[var(--md-sys-color-primary)] hover:underline"
+                                                            className={`inline-flex items-center gap-1 font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                                         >
                                                             Lihat di IG <ExternalLink className="w-3 h-3" />
                                                         </a>
@@ -2590,7 +2624,7 @@ export default function ReportIndex({
                 isOpen={manualModalOpen}
                 onClose={() => setManualModalOpen(false)}
                 title="Input Metrik Performa Publikasi"
-                description="Biarkan kolom kosong apabila kanal tidak menyediakan metrik tersebut (tersimpan sebagai NULL / '—')"
+                description="Biarkan kolom kosong apabila kanal tidak menyediakan metrik tersebut (tersimpan sebagai NULL)"
                 maxWidth="md"
             >
                 <form onSubmit={handleManualSubmit} className="space-y-4" noValidate>
@@ -2602,7 +2636,7 @@ export default function ReportIndex({
                     >
                         {publications.map((p) => (
                             <option key={p.id} value={p.id}>
-                                {p.contentId} ({p.platform.toUpperCase()}) — {p.title}
+                                {p.contentId} ({p.platform}): {p.title}
                             </option>
                         ))}
                     </Select>
@@ -2612,7 +2646,7 @@ export default function ReportIndex({
                             type="number"
                             min={0}
                             label="Reach"
-                            placeholder="Kosong = —"
+                            placeholder="Kosong = NULL"
                             value={metricForm.data.reach}
                             onChange={(e) => metricForm.setData('reach', e.target.value)}
                             error={metricForm.errors.reach}
@@ -2621,7 +2655,7 @@ export default function ReportIndex({
                             type="number"
                             min={0}
                             label="Impressions"
-                            placeholder="Kosong = —"
+                            placeholder="Kosong = NULL"
                             value={metricForm.data.impressions}
                             onChange={(e) => metricForm.setData('impressions', e.target.value)}
                         />
@@ -2629,7 +2663,7 @@ export default function ReportIndex({
                             type="number"
                             min={0}
                             label="Views"
-                            placeholder="Kosong = —"
+                            placeholder="Kosong = NULL"
                             value={metricForm.data.views}
                             onChange={(e) => metricForm.setData('views', e.target.value)}
                         />
@@ -2637,7 +2671,7 @@ export default function ReportIndex({
                             type="number"
                             min={0}
                             label="Clicks"
-                            placeholder="Kosong = —"
+                            placeholder="Kosong = NULL"
                             value={metricForm.data.clicks}
                             onChange={(e) => metricForm.setData('clicks', e.target.value)}
                         />
@@ -2645,7 +2679,7 @@ export default function ReportIndex({
                             type="number"
                             min={0}
                             label="Likes"
-                            placeholder="Kosong = —"
+                            placeholder="Kosong = NULL"
                             value={metricForm.data.likes}
                             onChange={(e) => metricForm.setData('likes', e.target.value)}
                         />
@@ -2653,7 +2687,7 @@ export default function ReportIndex({
                             type="number"
                             min={0}
                             label="Comments"
-                            placeholder="Kosong = —"
+                            placeholder="Kosong = NULL"
                             value={metricForm.data.comments}
                             onChange={(e) => metricForm.setData('comments', e.target.value)}
                         />
@@ -2661,7 +2695,7 @@ export default function ReportIndex({
                             type="number"
                             min={0}
                             label="Shares"
-                            placeholder="Kosong = —"
+                            placeholder="Kosong = NULL"
                             value={metricForm.data.shares}
                             onChange={(e) => metricForm.setData('shares', e.target.value)}
                         />
@@ -2669,7 +2703,7 @@ export default function ReportIndex({
                             type="number"
                             min={0}
                             label="Saves"
-                            placeholder="Kosong = —"
+                            placeholder="Kosong = NULL"
                             value={metricForm.data.saves}
                             onChange={(e) => metricForm.setData('saves', e.target.value)}
                         />
@@ -2708,13 +2742,13 @@ export default function ReportIndex({
             >
                 <form onSubmit={handleExcelSubmit} className="space-y-4" noValidate>
                     {/* Step 1: Download Pre-filled Excel Template */}
-                    <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-secondary-container)]/50 border border-[var(--md-sys-color-secondary)]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="space-y-0.5">
-                            <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                                <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-on-secondary-container)]">
+                                <FileSpreadsheet className="w-4 h-4 text-[var(--md-sys-color-secondary)] shrink-0" />
                                 1. Unduh Template Excel (.xlsx) Siap Isi
                             </div>
-                            <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
                                 Template sudah terisi daftar <strong>Kode Konten</strong> &amp; <strong>Platform</strong> aktif Anda. Cukup isi angka capaian di Excel lalu simpan.
                             </p>
                         </div>
@@ -2722,7 +2756,7 @@ export default function ReportIndex({
                             type="button"
                             variant="outline"
                             size="sm"
-                            icon={<Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
+                            icon={<Download className="w-3.5 h-3.5 text-[var(--md-sys-color-secondary)]" />}
                             onClick={handleDownloadExcelTemplate}
                             className="shrink-0"
                         >
@@ -2732,14 +2766,14 @@ export default function ReportIndex({
 
                     {/* Step 2: Upload Filled Excel File */}
                     <div className="space-y-2">
-                        <label className="block text-xs font-bold text-[var(--md-sys-color-on-surface)]">
+                        <label className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                             2. Unggah Berkas Excel (.xlsx) yang Telah Diisi
                         </label>
                         <label
                             htmlFor="sparc-excel-upload"
-                            className={`flex flex-col items-center justify-center p-5 rounded-xl border-2 border-dashed cursor-pointer transition-all ${
+                            className={`flex flex-col items-center justify-center p-5 rounded-xl border-2 border-dashed cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[var(--md-sys-color-primary)] ${
                                 excelForm.data.excel_file
-                                    ? 'border-emerald-500/60 bg-emerald-500/5'
+                                    ? 'border-[var(--md-sys-color-secondary)] bg-[var(--md-sys-color-secondary-container)]/25'
                                     : 'border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-surface-container-low)]'
                             }`}
                         >
@@ -2756,21 +2790,21 @@ export default function ReportIndex({
                             />
                             {excelForm.data.excel_file ? (
                                 <div className="text-center space-y-1">
-                                    <CheckCircle2 className="w-7 h-7 text-emerald-600 dark:text-emerald-400 mx-auto" />
-                                    <p className="text-xs font-bold text-[var(--md-sys-color-on-surface)]">
+                                    <CheckCircle2 className="w-7 h-7 text-[var(--md-sys-color-secondary)] mx-auto" />
+                                    <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                                         {excelForm.data.excel_file.name}
                                     </p>
-                                    <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
-                                        {(excelForm.data.excel_file.size / 1024).toFixed(1)} KB • Klik untuk mengganti berkas
+                                    <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] tabular-nums">
+                                        {(excelForm.data.excel_file.size / 1024).toFixed(1)} KB, klik untuk mengganti berkas
                                     </p>
                                 </div>
                             ) : (
                                 <div className="text-center space-y-1">
                                     <Upload className="w-7 h-7 text-[var(--md-sys-color-primary)] mx-auto" />
-                                    <p className="text-xs font-bold text-[var(--md-sys-color-on-surface)]">
+                                    <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                                         Klik untuk memilih berkas Excel (.xlsx)
                                     </p>
-                                    <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                    <p className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
                                         Mendukung berkas Template Excel (.xlsx), Laporan Ekspor SPARC (.xlsx), maupun CSV
                                     </p>
                                 </div>
@@ -2788,7 +2822,7 @@ export default function ReportIndex({
                         <button
                             type="button"
                             onClick={() => setShowPasteFallback((prev) => !prev)}
-                            className="text-[11px] font-semibold text-[var(--md-sys-color-primary)] hover:underline cursor-pointer"
+                            className={`text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline cursor-pointer rounded px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                         >
                             {showPasteFallback
                                 ? 'Sembunyikan opsi tempel teks manual'

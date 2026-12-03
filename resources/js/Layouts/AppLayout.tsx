@@ -1,6 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { AnimatePresence, LayoutGroup, motion, PresenceContext } from 'framer-motion';
@@ -10,27 +9,24 @@ import {
     ArrowLeftRight,
     Bell,
     Calendar,
-    Check,
     CheckCheck,
     CheckCircle2,
     ChevronDown,
+    ChevronLeft,
+    ChevronRight,
     FileText,
     Grid3x3,
     Image as ImageIcon,
     Images,
     Info,
-    Kanban,
     LayoutDashboard,
     LogOut,
-    ChevronLeft,
-    ChevronRight,
     Menu,
     MessageCircle,
     RefreshCw,
     Send,
     Settings,
     Sparkles,
-    Shield,
     TableProperties,
     Trash2,
     TrendingUp,
@@ -41,12 +37,10 @@ import {
 import { SparcLogo } from '@/Components/SparcLogo';
 import { InertiaFlashListener } from '@/Components/InertiaFlashListener';
 import { Button } from '@/Components/UI/Button';
-import { Modal } from '@/Components/UI/Modal';
 import { Sheet } from '@/Components/UI/Sheet';
 import { RoleBadge } from '@/Components/UI/Semantics';
-import { ThemeSegmentedControl, ThemeSwitcher } from '@/Components/UI/ThemeSwitcher';
+import { ThemeSwitcher } from '@/Components/UI/ThemeSwitcher';
 import { useToast } from '@/Components/UI/Toast';
-import { ProfileModal } from '@/Components/ProfileModal';
 import {
     backdropVariants,
     MD3_EASING,
@@ -143,26 +137,20 @@ export interface SharedWorkspaceProps {
 interface LayoutSlotContextValue {
     insidePersistentShell: boolean;
     sidebarCollapsed: boolean;
-    titleSlot: HTMLDivElement | null;
-    centerSlot: HTMLDivElement | null;
-    actionsSlot: HTMLDivElement | null;
+    activePageTitle: string | null;
+    setActivePageTitle: (title: string | null) => void;
 }
 
 const LayoutSlotContext = createContext<LayoutSlotContextValue>({
     insidePersistentShell: false,
     sidebarCollapsed: false,
-    titleSlot: null,
-    centerSlot: null,
-    actionsSlot: null,
+    activePageTitle: null,
+    setActivePageTitle: () => {},
 });
 
 export interface AppLayoutProps {
     children: React.ReactNode;
     title?: string;
-    subtitle?: string;
-    headerCenter?: React.ReactNode;
-    hideTopbarTitle?: boolean;
-    actions?: React.ReactNode;
 }
 
 interface NavItemConfig {
@@ -221,10 +209,47 @@ function getCsrfToken(): string {
     return match ? decodeURIComponent(match[1]) : '';
 }
 
+function getUserInitials(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) {
+        return 'SP';
+    }
+    if (parts.length === 1) {
+        return parts[0].slice(0, 2).toUpperCase();
+    }
+    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+}
+
+const UserAvatar: React.FC<{ user: WorkspaceUser; size?: 'sm' | 'md' }> = ({
+    user,
+    size = 'md',
+}) => {
+    const dims = size === 'sm' ? 'w-7 h-7 text-[11px]' : 'w-8 h-8 text-xs';
+
+    return (
+        <div
+            className={cn(
+                dims,
+                'rounded-full overflow-hidden border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold flex items-center justify-center shrink-0 select-none'
+            )}
+        >
+            {user.avatar ? (
+                <img
+                    src={user.avatar}
+                    alt={user.name}
+                    className="w-full h-full object-cover"
+                />
+            ) : (
+                <span aria-hidden="true">{getUserInitials(user.name)}</span>
+            )}
+        </div>
+    );
+};
+
 /**
  * Persistent App Shell mounted once across Inertia page navigations.
- * Implements SPARC v3 6-group role-aware IA, persistent notification drawer + /poll/updates,
- * user/role switcher, and isolated MD3 page transitions.
+ * Implements SPARC v3 6-group role-aware IA, calm global breadcrumb + 3 shell controls,
+ * persistent notification drawer + /poll/updates, and isolated MD3 page transitions.
  */
 export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const page = usePage<SharedWorkspaceProps>();
@@ -237,7 +262,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
         email: '',
         role: 'viewer',
         roleLabel: 'Pemantau Eksekutif',
-        avatar: 'https://ui-avatars.com/api/?name=Tim+HUMAS&background=1546D8&color=fff&size=128&bold=true',
+        avatar: '',
     };
 
     const can: WorkspacePermissions = props.auth?.can ?? {
@@ -254,7 +279,6 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
         manageSettings: true,
     };
 
-
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
         if (typeof window === 'undefined') {
@@ -268,11 +292,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
         }
     });
     const [notifSheetOpen, setNotifSheetOpen] = useState(false);
-
-    const [profileModalOpen, setProfileModalOpen] = useState(false);
-    const [titleSlot, setTitleSlot] = useState<HTMLDivElement | null>(null);
-    const [centerSlot, setCenterSlot] = useState<HTMLDivElement | null>(null);
-    const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null);
+    const [activePageTitle, setActivePageTitle] = useState<string | null>(null);
 
     const toggleSidebarCollapsed = useCallback(() => {
         setSidebarCollapsed((prev) => {
@@ -462,7 +482,9 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
 
     // Track seen incoming tickets count so badge clears once /incoming is viewed
     const [seenIncomingCount, setSeenIncomingCount] = useState<number>(() => {
-        if (typeof window === 'undefined') return 0;
+        if (typeof window === 'undefined') {
+            return 0;
+        }
         const saved = window.sessionStorage.getItem('sparc_seen_incoming_count');
         return saved !== null ? parseInt(saved, 10) || 0 : 0;
     });
@@ -487,6 +509,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
         const unread = Math.max(0, total - seenIncomingCount);
         return unread > 0 ? unread : undefined;
     }, [pathname, props.workspaceBadges?.incoming, seenIncomingCount]);
+
     const navGroups: NavGroupConfig[] = useMemo(
         () => [
             {
@@ -607,7 +630,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
             },
             {
                 id: 'administration',
-                label: 'Administration',
+                label: 'System',
                 items: [
                     {
                         href: '/settings',
@@ -628,13 +651,37 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
         [can.manageSettings, props.workspaceBadges, incomingBadgeCount]
     );
 
-    const isCurrentActive = (matches: string[]) => {
-        if ((pathname === '/' || pathname === '/dashboard') && matches.includes('/')) {
-            return true;
-        }
-        return matches.some((path) => path !== '/' && pathname.startsWith(path));
-    };
+    const isCurrentActive = useCallback(
+        (matches: string[]) => {
+            if ((pathname === '/' || pathname === '/dashboard') && matches.includes('/')) {
+                return true;
+            }
+            return matches.some((path) => path !== '/' && pathname.startsWith(path));
+        },
+        [pathname]
+    );
 
+    const activeBreadcrumb = useMemo(() => {
+        if (pathname.startsWith('/profile')) {
+            return {
+                groupLabel: 'Akun',
+                moduleLabel: activePageTitle || 'Profil & Pengaturan Akun',
+            };
+        }
+        for (const group of navGroups) {
+            const matched = group.items.find((item) => isCurrentActive(item.matchHref));
+            if (matched) {
+                return {
+                    groupLabel: group.label,
+                    moduleLabel: activePageTitle || matched.label,
+                };
+            }
+        }
+        return {
+            groupLabel: 'Workspace',
+            moduleLabel: activePageTitle || 'SPARC',
+        };
+    }, [navGroups, isCurrentActive, pathname, activePageTitle]);
 
     const filteredNotifications = useMemo(() => {
         if (notifFilter === 'unread') {
@@ -643,12 +690,16 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
         return notifications;
     }, [notifications, notifFilter]);
 
+    const tooltipContentClass =
+        'z-[80] px-2.5 py-1.5 rounded-lg bg-[var(--md-sys-color-inverse-surface)] text-[var(--md-sys-color-inverse-on-surface)] text-xs font-medium shadow-[var(--md-elevation-2)] select-none';
+    const tooltipArrowClass = 'fill-[var(--md-sys-color-inverse-surface)]';
+
     const renderSidebarContent = (pillPrefix: string, isMobile = false, isCollapsed = false) => (
         <Tooltip.Provider delayDuration={120}>
             {/* Compact Operational Brand Header */}
             <div
                 className={cn(
-                    'h-16 border-b border-[var(--md-sys-color-outline-variant)] flex items-center shrink-0 transition-all duration-200',
+                    'h-14 border-b border-[var(--md-sys-color-outline-variant)]/70 flex items-center shrink-0 transition-colors duration-200',
                     isCollapsed ? 'px-2.5 justify-between gap-1' : 'px-4 justify-between gap-2'
                 )}
             >
@@ -656,13 +707,9 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                     href="/"
                     onClick={() => isMobile && setMobileMenuOpen(false)}
                     aria-label="SPARC Dashboard"
-                    className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] min-w-0 flex items-center shrink-0"
+                    className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] min-w-0 flex items-center shrink-0"
                 >
-                    {isCollapsed ? (
-                        <SparcLogo size="sm" iconOnly />
-                    ) : (
-                        <SparcLogo size="sm" />
-                    )}
+                    {isCollapsed ? <SparcLogo size="sm" iconOnly /> : <SparcLogo size="sm" />}
                 </Link>
                 <div className="flex items-center gap-1.5 shrink-0">
                     {!isMobile && (
@@ -673,7 +720,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                     onClick={toggleSidebarCollapsed}
                                     aria-label={isCollapsed ? 'Perluas menu sidebar' : 'Ciutkan sidebar ke mode ringkas'}
                                     title={isCollapsed ? 'Perluas Sidebar' : 'Ciutkan Sidebar'}
-                                    className="p-1.5 rounded-xl text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/60 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors shrink-0"
+                                    className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/60 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors focus-visible:transition-none shrink-0"
                                 >
                                     {isCollapsed ? (
                                         <ChevronRight className="w-4 h-4" />
@@ -683,13 +730,9 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                 </button>
                             </Tooltip.Trigger>
                             <Tooltip.Portal>
-                                <Tooltip.Content
-                                    side="right"
-                                    sideOffset={10}
-                                    className="z-[80] px-2.5 py-1.5 rounded-xl bg-[#0F172A] dark:bg-slate-100 text-white dark:text-slate-900 text-[11px] font-semibold shadow-md select-none"
-                                >
+                                <Tooltip.Content side="right" sideOffset={10} className={tooltipContentClass}>
                                     {isCollapsed ? 'Perluas Sidebar' : 'Ciutkan Sidebar'}
-                                    <Tooltip.Arrow className="fill-[#0F172A] dark:fill-slate-100" />
+                                    <Tooltip.Arrow className={tooltipArrowClass} />
                                 </Tooltip.Content>
                             </Tooltip.Portal>
                         </Tooltip.Root>
@@ -699,7 +742,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                             type="button"
                             onClick={() => setMobileMenuOpen(false)}
                             aria-label="Tutup menu navigasi"
-                            className="p-1.5 rounded-xl text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer"
+                            className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors focus-visible:transition-none"
                         >
                             <X className="w-4 h-4" />
                         </button>
@@ -712,7 +755,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                 aria-label="Menu Utama"
                 className={cn(
                     'flex-1 overflow-y-auto',
-                    isCollapsed ? 'py-3 px-2 space-y-1.5 flex flex-col items-center' : 'py-3 px-3 space-y-1'
+                    isCollapsed ? 'py-2 px-2 space-y-1 flex flex-col items-center' : 'py-2 px-3 space-y-1'
                 )}
             >
                 {navGroups.map((group, groupIdx) => {
@@ -722,18 +765,18 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                     }
 
                     return (
-                        <div key={group.id} className="w-full space-y-1">
+                        <div key={group.id} className="w-full space-y-0.5">
                             {groupIdx > 0 && (
                                 <div
                                     aria-hidden="true"
                                     className={cn(
-                                        'h-px bg-[var(--md-sys-color-outline-variant)]/60 my-2 shrink-0',
+                                        'h-px bg-[var(--md-sys-color-outline-variant)]/60 my-1.5 shrink-0',
                                         isCollapsed ? 'w-6 mx-auto' : 'w-full'
                                     )}
                                 />
                             )}
                             {!isCollapsed && (
-                                <div className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--md-sys-color-on-surface-muted)]/75 select-none">
+                                <div className="px-3 py-0.5 text-xs leading-4 font-medium text-[var(--md-sys-color-on-surface-variant)] select-none">
                                     {group.label}
                                 </div>
                             )}
@@ -751,9 +794,9 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                                     aria-label={item.label}
                                                     aria-current={active ? 'page' : undefined}
                                                     className={cn(
-                                                        'relative w-10 h-10 mx-auto rounded-xl flex items-center justify-center transition-colors select-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] shrink-0 group',
+                                                        'relative w-9 h-9 mx-auto rounded-lg flex items-center justify-center transition-colors focus-visible:transition-none select-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] shrink-0 group',
                                                         active
-                                                            ? 'text-[var(--md-sys-color-on-primary-container)] font-bold'
+                                                            ? 'text-[var(--md-sys-color-on-primary-container)] font-semibold'
                                                             : 'text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]'
                                                     )}
                                                 >
@@ -761,7 +804,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                                         <motion.span
                                                             layoutId={`${pillPrefix}-active-nav`}
                                                             transition={MD3_SPRING.indicator}
-                                                            className="absolute inset-0 rounded-xl bg-[var(--md-sys-color-primary-container)]"
+                                                            className="absolute inset-0 rounded-lg bg-[var(--md-sys-color-primary-container)]"
                                                         />
                                                     )}
                                                     <Icon
@@ -775,12 +818,12 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                                     {typeof item.badge === 'number' && item.badge > 0 && (
                                                         <span
                                                             className={cn(
-                                                                'sparc-code-id absolute -top-1 -right-1 z-20 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-bold flex items-center justify-center ring-2 ring-[var(--md-sys-color-surface)]',
+                                                                'sparc-code-id absolute -top-1 -right-1 z-20 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold flex items-center justify-center ring-2 ring-[var(--md-sys-color-surface)]',
                                                                 item.badgeTone === 'amber'
                                                                     ? 'bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]'
                                                                     : item.badgeTone === 'teal'
                                                                       ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
-                                                                      : 'bg-[var(--md-sys-color-primary-filled)] text-white'
+                                                                      : 'bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)]'
                                                             )}
                                                         >
                                                             {item.badge}
@@ -792,15 +835,15 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                                 <Tooltip.Content
                                                     side="right"
                                                     sideOffset={10}
-                                                    className="z-[80] px-2.5 py-1.5 rounded-xl bg-[#0F172A] dark:bg-slate-100 text-white dark:text-slate-900 text-[11px] font-semibold shadow-md select-none flex items-center gap-2"
+                                                    className={cn(tooltipContentClass, 'flex items-center gap-2')}
                                                 >
                                                     <span>{item.label}</span>
                                                     {typeof item.badge === 'number' && item.badge > 0 && (
-                                                        <span className="px-1.5 py-0.2 rounded-full bg-white/20 dark:bg-slate-900/15 text-[10px] font-bold">
+                                                        <span className="sparc-code-id px-1.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface)]/20 text-xs font-semibold">
                                                             {item.badge}
                                                         </span>
                                                     )}
-                                                    <Tooltip.Arrow className="fill-[#0F172A] dark:fill-slate-100" />
+                                                    <Tooltip.Arrow className={tooltipArrowClass} />
                                                 </Tooltip.Content>
                                             </Tooltip.Portal>
                                         </Tooltip.Root>
@@ -814,9 +857,9 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                         onClick={() => isMobile && setMobileMenuOpen(false)}
                                         aria-current={active ? 'page' : undefined}
                                         className={cn(
-                                            'relative h-10 w-full px-3 rounded-xl flex items-center justify-between transition-colors select-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] group',
+                                            'relative h-8 w-full px-3 py-1.5 rounded-lg flex items-center justify-between transition-colors focus-visible:transition-none select-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] group',
                                             active
-                                                ? 'text-[var(--md-sys-color-on-primary-container)] font-bold'
+                                                ? 'text-[var(--md-sys-color-on-primary-container)] font-semibold'
                                                 : 'text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]'
                                         )}
                                     >
@@ -824,11 +867,11 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                             <motion.span
                                                 layoutId={`${pillPrefix}-active-nav`}
                                                 transition={MD3_SPRING.indicator}
-                                                className="absolute inset-0 rounded-xl bg-[var(--md-sys-color-primary-container)]"
+                                                className="absolute inset-0 rounded-lg bg-[var(--md-sys-color-primary-container)]"
                                             />
                                         )}
-                                        <div className="relative z-10 flex items-center gap-3 min-w-0">
-                                            <div className="w-5 h-5 flex items-center justify-center shrink-0">
+                                        <div className="relative z-10 flex items-center gap-2.5 min-w-0">
+                                            <div className="w-4 h-4 flex items-center justify-center shrink-0">
                                                 <Icon
                                                     className={cn(
                                                         'w-4 h-4 shrink-0 transition-colors',
@@ -838,17 +881,17 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                                     )}
                                                 />
                                             </div>
-                                            <span className="truncate text-xs">{item.label}</span>
+                                            <span className="truncate text-[13px]">{item.label}</span>
                                         </div>
                                         {typeof item.badge === 'number' && item.badge > 0 && (
                                             <span
                                                 className={cn(
-                                                    'sparc-code-id relative z-10 px-1.5 py-0.5 rounded-full text-[10px] font-bold min-w-[18px] text-center',
+                                                    'sparc-code-id relative z-10 px-1.5 py-0.5 rounded-full text-[11px] font-semibold min-w-[20px] text-center',
                                                     item.badgeTone === 'amber'
                                                         ? 'bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]'
                                                         : item.badgeTone === 'teal'
                                                           ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
-                                                          : 'bg-[var(--md-sys-color-primary-filled)] text-white'
+                                                          : 'bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)]'
                                                 )}
                                             >
                                                 {item.badge}
@@ -862,122 +905,59 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                 })}
             </nav>
 
-            {/* Footer Active Persona & Workspace Preferences */}
+            {/* Footer Active Account Block */}
             <div
                 className={cn(
-                    'border-t border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)]/50 shrink-0',
+                    'border-t border-[var(--md-sys-color-outline-variant)]/70 bg-[var(--md-sys-color-surface-container-low)]/50 shrink-0',
                     isCollapsed
-                        ? 'p-2.5 flex flex-col items-center gap-2'
+                        ? 'p-2.5 flex flex-col items-center'
                         : 'p-3 flex items-center justify-between gap-2'
                 )}
             >
                 {isCollapsed ? (
-                    <>
-                        <Tooltip.Root>
-                            <Tooltip.Trigger asChild>
-                                <div className="relative shrink-0 cursor-pointer">
-                                    <div className="w-8 h-8 rounded-full overflow-hidden border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container)]">
-                                        <img
-                                            src={currentUser.avatar}
-                                            alt={currentUser.name}
-                                            className="w-full h-full object-cover"
-                                        />
-                                    </div>
-                                    <span className="absolute bottom-0 right-0 w-2 h-2 bg-[#057A55] border border-[var(--md-sys-color-surface)] rounded-full" />
-                                </div>
-                            </Tooltip.Trigger>
-                            <Tooltip.Portal>
-                                <Tooltip.Content
-                                    side="right"
-                                    sideOffset={10}
-                                    className="z-[80] px-2.5 py-1.5 rounded-xl bg-[#0F172A] dark:bg-slate-100 text-white dark:text-slate-900 text-[11px] font-semibold shadow-md select-none"
-                                >
-                                    <p className="font-bold">{currentUser.name}</p>
-                                    <p className="text-[10px] opacity-80">{currentUser.roleLabel}</p>
-                                    <Tooltip.Arrow className="fill-[#0F172A] dark:fill-slate-100" />
-                                </Tooltip.Content>
-                            </Tooltip.Portal>
-                        </Tooltip.Root>
-                        <Tooltip.Root>
-                            <Tooltip.Trigger asChild>
-                                <button
-                                    type="button"
-                                    onClick={() => router.visit('/content')}
-                                    aria-label="Content Planner"
-                                    className="p-1.5 text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] rounded-xl cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors"
-                                >
-                                    <TableProperties className="w-4 h-4" />
-                                </button>
-                            </Tooltip.Trigger>
-                            <Tooltip.Portal>
-                                <Tooltip.Content
-                                    side="right"
-                                    sideOffset={10}
-                                    className="z-[80] px-2.5 py-1.5 rounded-xl bg-[#0F172A] dark:bg-slate-100 text-white dark:text-slate-900 text-[11px] font-semibold shadow-md select-none"
-                                >
-                                    Content Planner
-                                    <Tooltip.Arrow className="fill-[#0F172A] dark:fill-slate-100" />
-                                </Tooltip.Content>
-                            </Tooltip.Portal>
-                        </Tooltip.Root>
-                    </>
-                ) : (
-                    <>
-                        {isMobile ? (
+                    <Tooltip.Root>
+                        <Tooltip.Trigger asChild>
                             <Link
                                 href="/profile"
-                                onClick={() => setMobileMenuOpen(false)}
-                                className="flex items-center gap-2.5 min-w-0 hover:opacity-85 transition-opacity"
+                                aria-label={`Profil ${currentUser.name}`}
+                                className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-opacity hover:opacity-85"
                             >
-                                <div className="relative shrink-0">
-                                    <div className="w-8 h-8 rounded-full overflow-hidden border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container)]">
-                                        <img
-                                            src={currentUser.avatar}
-                                            alt={currentUser.name}
-                                            className="w-full h-full object-cover"
-                                        />
-                                    </div>
-                                    <span className="absolute bottom-0 right-0 w-2 h-2 bg-[#057A55] border border-[var(--md-sys-color-surface)] rounded-full" />
-                                </div>
-                                <div className="truncate">
-                                    <p className="text-xs font-bold text-[var(--md-sys-color-on-surface)] truncate leading-tight">
-                                        {currentUser.name}
-                                    </p>
-                                    <p className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] font-medium truncate">
-                                        {currentUser.roleLabel}
-                                    </p>
-                                </div>
+                                <UserAvatar user={currentUser} size="md" />
                             </Link>
-                        ) : (
-                            <div className="flex items-center gap-2.5 min-w-0">
-                                <div className="relative shrink-0">
-                                    <div className="w-8 h-8 rounded-full overflow-hidden border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container)]">
-                                        <img
-                                            src={currentUser.avatar}
-                                            alt={currentUser.name}
-                                            className="w-full h-full object-cover"
-                                        />
-                                    </div>
-                                    <span className="absolute bottom-0 right-0 w-2 h-2 bg-[#057A55] border border-[var(--md-sys-color-surface)] rounded-full" />
-                                </div>
-                                <div className="truncate">
-                                    <p className="text-xs font-bold text-[var(--md-sys-color-on-surface)] truncate leading-tight">
-                                        {currentUser.name}
-                                    </p>
-                                    <p className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] font-medium truncate">
-                                        {currentUser.roleLabel}
-                                    </p>
-                                </div>
+                        </Tooltip.Trigger>
+                        <Tooltip.Portal>
+                            <Tooltip.Content side="right" sideOffset={10} className={tooltipContentClass}>
+                                <p className="font-semibold">{currentUser.name}</p>
+                                <p className="text-[11px] opacity-80">{currentUser.roleLabel}</p>
+                                <Tooltip.Arrow className={tooltipArrowClass} />
+                            </Tooltip.Content>
+                        </Tooltip.Portal>
+                    </Tooltip.Root>
+                ) : (
+                    <>
+                        <Link
+                            href="/profile"
+                            onClick={() => isMobile && setMobileMenuOpen(false)}
+                            className="flex items-center gap-2.5 min-w-0 flex-1 p-1 -m-1 rounded-lg hover:bg-[var(--md-sys-color-surface-container)] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:transition-none"
+                        >
+                            <UserAvatar user={currentUser} size="md" />
+                            <div className="min-w-0 truncate">
+                                <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate leading-tight">
+                                    {currentUser.name}
+                                </p>
+                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] font-medium truncate">
+                                    {currentUser.roleLabel}
+                                </p>
                             </div>
-                        )}
-                        {isMobile ? (
+                        </Link>
+                        {isMobile && (
                             <DropdownMenu.Root>
                                 <DropdownMenu.Trigger asChild>
                                     <button
                                         type="button"
                                         aria-label={`Menu Akun & Profil ${currentUser.name}`}
                                         title="Menu Profil & Keluar"
-                                        className="md-btn-tactile p-2 text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] rounded-xl cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors"
+                                        className="md-btn-tactile p-2 text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] rounded-lg cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] shrink-0"
                                     >
                                         <ChevronDown className="w-4 h-4" />
                                     </button>
@@ -988,18 +968,20 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                         side="top"
                                         align="end"
                                         sideOffset={8}
-                                        className="z-[90] w-64 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] p-2 shadow-[var(--md-elevation-3)] outline-none"
+                                        className="z-[90] w-64 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] p-2 shadow-[var(--md-elevation-3)] outline-none"
                                     >
                                         <div className="px-2.5 py-2 border-b border-[var(--md-sys-color-outline-variant)] mb-1">
                                             <div className="flex items-center justify-between gap-2">
-                                                <span className="text-xs font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                                                <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
                                                     {currentUser.name}
                                                 </span>
                                                 <RoleBadge role={currentUser.role} />
                                             </div>
-                                            <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate mt-0.5">
-                                                {currentUser.email}
-                                            </p>
+                                            {currentUser.email && (
+                                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate mt-0.5">
+                                                    {currentUser.email}
+                                                </p>
+                                            )}
                                         </div>
 
                                         <div className="space-y-0.5">
@@ -1007,35 +989,12 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                                 <Link
                                                     href="/profile"
                                                     onClick={() => setMobileMenuOpen(false)}
-                                                    className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] focus:bg-[var(--md-sys-color-surface-container)] cursor-pointer select-none outline-none font-medium transition-colors"
+                                                    className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] focus:bg-[var(--md-sys-color-surface-container)] cursor-pointer select-none outline-none font-medium transition-colors"
                                                 >
                                                     <User className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)]" />
-                                                    <span>Profil & Pengaturan Akun</span>
+                                                    <span>Profil &amp; Pengaturan Akun</span>
                                                 </Link>
                                             </DropdownMenu.Item>
-                                            <DropdownMenu.Item asChild>
-                                                <Link
-                                                    href="/team"
-                                                    onClick={() => setMobileMenuOpen(false)}
-                                                    className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] focus:bg-[var(--md-sys-color-surface-container)] cursor-pointer select-none outline-none font-medium transition-colors"
-                                                >
-                                                    <Users className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)]" />
-                                                    <span>Direktori Tim HUMAS</span>
-                                                </Link>
-                                            </DropdownMenu.Item>
-
-                                            {can?.manageSettings && (
-                                                <DropdownMenu.Item asChild>
-                                                    <Link
-                                                        href="/settings"
-                                                        onClick={() => setMobileMenuOpen(false)}
-                                                        className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] focus:bg-[var(--md-sys-color-surface-container)] cursor-pointer select-none outline-none font-medium transition-colors"
-                                                    >
-                                                        <Settings className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)]" />
-                                                        <span>Pengaturan Sistem</span>
-                                                    </Link>
-                                                </DropdownMenu.Item>
-                                            )}
                                         </div>
 
                                         <div className="pt-1 mt-1 border-t border-[var(--md-sys-color-outline-variant)]">
@@ -1045,7 +1004,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                                     href="/logout"
                                                     as="button"
                                                     onClick={() => setMobileMenuOpen(false)}
-                                                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/40 focus:bg-[var(--md-sys-color-error-container)]/40 cursor-pointer select-none outline-none font-semibold transition-colors"
+                                                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/40 focus:bg-[var(--md-sys-color-error-container)]/40 cursor-pointer select-none outline-none font-semibold transition-colors"
                                                 >
                                                     <LogOut className="w-3.5 h-3.5 shrink-0" />
                                                     <span>Keluar dari Akun</span>
@@ -1055,16 +1014,6 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                     </DropdownMenu.Content>
                                 </DropdownMenu.Portal>
                             </DropdownMenu.Root>
-                        ) : (
-                            <button
-                                type="button"
-                                onClick={() => router.visit('/content')}
-                                aria-label="Content Planner"
-                                title="Buka Content Planner"
-                                className="md-btn-tactile p-2 text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] rounded-xl cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors"
-                            >
-                                <TableProperties className="w-4 h-4" />
-                            </button>
                         )}
                     </>
                 )}
@@ -1077,17 +1026,20 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
             value={{
                 insidePersistentShell: true,
                 sidebarCollapsed,
-                titleSlot,
-                centerSlot,
-                actionsSlot,
+                activePageTitle,
+                setActivePageTitle,
             }}
         >
             <InertiaFlashListener />
 
             <div className="min-h-screen bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] font-sans antialiased flex flex-col md:flex-row">
-                {/* Mobile Sticky Top Header Bar */}
-                <div className="md:hidden flex items-center justify-between px-4 h-14 bg-[var(--md-sys-color-surface)]/95 dark:bg-[var(--md-sys-color-surface-container-low)]/95 backdrop-blur-md border-b border-[var(--md-sys-color-outline-variant)] sticky top-0 z-30">
-                    <Link href="/" className="outline-none">
+                {/* Mobile Sticky Global Topbar */}
+                <div className="md:hidden flex items-center justify-between px-4 h-14 bg-[var(--md-sys-color-surface)]/95 dark:bg-[var(--md-sys-color-surface-container-low)]/95 backdrop-blur-sm border-b border-[var(--md-sys-color-outline-variant)]/70 sticky top-0 z-30 shrink-0">
+                    <Link
+                        href="/"
+                        aria-label="SPARC Dashboard"
+                        className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+                    >
                         <SparcLogo size="sm" />
                     </Link>
                     <div className="flex items-center gap-1.5">
@@ -1096,7 +1048,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                             type="button"
                             onClick={() => setNotifSheetOpen(true)}
                             aria-label={`Pusat Notifikasi (${unreadCount} belum dibaca)`}
-                            className="md-btn-tactile p-2 rounded-xl text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] relative cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+                            className="md-btn-tactile w-9 h-9 rounded-lg flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] relative cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                         >
                             <Bell className="w-4 h-4" />
                             {unreadCount > 0 && (
@@ -1110,7 +1062,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                             onClick={() => setMobileMenuOpen((prev) => !prev)}
                             aria-label={mobileMenuOpen ? 'Tutup menu' : 'Buka menu'}
                             aria-expanded={mobileMenuOpen}
-                            className="md-btn-tactile p-2 rounded-xl text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+                            className="md-btn-tactile w-9 h-9 rounded-lg flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                         >
                             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
                         </button>
@@ -1120,7 +1072,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                 {/* Desktop Sticky Sidebar (Collapsible Icon-Rail <-> Full 6-Group Sidebar) */}
                 <aside
                     className={cn(
-                        'hidden md:flex md:flex-col md:shrink-0 md:sticky md:top-0 md:h-dvh bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-low)] border-r border-[var(--md-sys-color-outline-variant)]/80 z-30 transition-[width] duration-200 ease-out',
+                        'hidden md:flex md:flex-col md:shrink-0 md:sticky md:top-0 md:h-dvh bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-low)] border-r border-[var(--md-sys-color-outline-variant)]/70 z-30',
                         sidebarCollapsed ? 'md:w-[72px]' : 'md:w-60 lg:w-64'
                     )}
                 >
@@ -1156,28 +1108,51 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
 
                 {/* Main Operational Column */}
                 <div className="flex-1 flex flex-col min-w-0">
-                    {/* Desktop Sticky Editorial & Bento Topbar */}
-                    <header className="hidden md:flex flex-wrap items-center justify-between gap-x-4 gap-y-2 min-h-16 py-2 px-6 lg:px-8 bg-[var(--md-sys-color-surface)]/92 dark:bg-[var(--md-sys-color-surface-container-low)]/92 backdrop-blur-md border-b border-[var(--md-sys-color-outline-variant)]/80 sticky top-0 z-20">
-                        <div className="min-w-0 flex items-center gap-3 flex-1">
-                            <div ref={setTitleSlot} className="min-w-0 empty:hidden" />
+                    {/* Calm Global Desktop Topbar (Breadcrumb + 3 Global Shell Controls) */}
+                    <header className="hidden md:flex items-center justify-between gap-4 h-14 px-6 lg:px-8 bg-[var(--md-sys-color-surface)]/95 dark:bg-[var(--md-sys-color-surface-container-low)]/95 backdrop-blur-sm border-b border-[var(--md-sys-color-outline-variant)]/70 sticky top-0 z-20 shrink-0">
+                        <div className="min-w-0 flex-1 flex items-center gap-3">
+                            {sidebarCollapsed && (
+                                <>
+                                    <Link
+                                        href="/"
+                                        aria-label="SPARC Dashboard"
+                                        className="inline-flex items-center shrink-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+                                    >
+                                        <SparcLogo size="sm" />
+                                    </Link>
+                                    <span
+                                        aria-hidden="true"
+                                        className="h-4 w-px bg-[var(--md-sys-color-outline-variant)] shrink-0"
+                                    />
+                                </>
+                            )}
+                            <nav
+                                aria-label="Breadcrumb modul"
+                                className="min-w-0 flex items-center gap-1.5 text-sm leading-none"
+                            >
+                                <span className="text-[var(--md-sys-color-on-surface-variant)] whitespace-nowrap shrink-0">
+                                    {activeBreadcrumb.groupLabel}
+                                </span>
+                                <ChevronRight
+                                    className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)] shrink-0"
+                                    aria-hidden="true"
+                                />
+                                <span className="font-medium text-[var(--md-sys-color-on-surface)] truncate">
+                                    {activeBreadcrumb.moduleLabel}
+                                </span>
+                            </nav>
                         </div>
 
-                        {/* Center Capsule Slot (Used by Dashboard Period Pills like Panze Topbar) */}
-                        <div ref={setCenterSlot} className="flex items-center justify-center shrink-0 empty:hidden" />
-
-                        <div className="flex flex-wrap items-center justify-end gap-2.5 min-w-0">
-                            {/* Page-Specific Contextual Actions */}
-                            <div ref={setActionsSlot} className="flex flex-wrap items-center gap-2 min-w-0 empty:hidden" />
-
-                            {/* Persistent Notification Bell with Live Unread Count */}
+                        <div className="flex items-center gap-2 shrink-0">
+                            {/* 1. Notification Bell */}
                             <button
                                 type="button"
                                 onClick={() => setNotifSheetOpen(true)}
                                 aria-label="Pusat Notifikasi"
                                 title={`Pusat Notifikasi (${unreadCount} belum dibaca)`}
-                                className="w-10 h-10 rounded-full flex items-center justify-center border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] relative cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-all active:scale-95 shadow-2xs"
+                                className="w-9 h-9 rounded-lg flex items-center justify-center border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] relative cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-[background-color,border-color,color,transform] duration-150 focus-visible:transition-none active:scale-95"
                             >
-                                <Bell className="w-4.5 h-4.5" />
+                                <Bell className="w-4 h-4" />
                                 {unreadCount > 0 && (
                                     <span
                                         data-testid="unread-notification-badge"
@@ -1188,31 +1163,24 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                 )}
                             </button>
 
-                            {/* Theme Selector */}
-                            <ThemeSwitcher compact />
+                            {/* 2. Theme Selector */}
+                            <div className="inline-flex h-9 items-center justify-center">
+                                <ThemeSwitcher compact />
+                            </div>
 
-                            {/* User Profile Pill Trigger */}
+                            {/* 3. User Profile Dropdown */}
                             <DropdownMenu.Root>
                                 <DropdownMenu.Trigger asChild>
                                     <button
                                         type="button"
                                         aria-label={`Menu Pengguna ${currentUser.name} (${currentUser.roleLabel})`}
-                                        className="md-btn-tactile flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-full hover:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] cursor-pointer transition-colors shadow-2xs"
+                                        className="md-btn-tactile inline-flex h-9 items-center gap-2 pl-1.5 pr-2.5 rounded-full hover:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] cursor-pointer"
                                     >
-                                        <img
-                                            src={currentUser.avatar}
-                                            alt={currentUser.name}
-                                            className="w-8 h-8 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)] shadow-2xs"
-                                        />
-                                        <div className="hidden xl:block text-left leading-tight">
-                                            <div className="text-xs font-bold text-[var(--md-sys-color-on-surface)] max-w-[120px] truncate">
-                                                {currentUser.name}
-                                            </div>
-                                            <div className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
-                                                {currentUser.roleLabel}
-                                            </div>
-                                        </div>
-                                        <ChevronDown className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)] hidden xl:block" />
+                                        <UserAvatar user={currentUser} size="sm" />
+                                        <span className="hidden xl:block text-xs font-semibold text-[var(--md-sys-color-on-surface)] max-w-[130px] truncate">
+                                            {currentUser.name}
+                                        </span>
+                                        <ChevronDown className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)] hidden xl:block shrink-0" />
                                     </button>
                                 </DropdownMenu.Trigger>
 
@@ -1222,51 +1190,32 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                             initial={{ opacity: 0, scale: 0.97, y: -4 }}
                                             animate={{ opacity: 1, scale: 1, y: 0 }}
                                             transition={{ duration: 0.15, ease: MD3_EASING.decelerate }}
-                                            className="z-[70] w-64 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] p-2 shadow-[var(--md-elevation-3)] outline-none"
+                                            className="z-[70] w-64 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] p-2 shadow-[var(--md-elevation-3)] outline-none"
                                         >
                                             <div className="px-2.5 py-2 border-b border-[var(--md-sys-color-outline-variant)] mb-1">
                                                 <div className="flex items-center justify-between gap-2">
-                                                    <span className="text-xs font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                                                    <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
                                                         {currentUser.name}
                                                     </span>
                                                     <RoleBadge role={currentUser.role} />
                                                 </div>
-                                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate mt-0.5">
-                                                    {currentUser.email}
-                                                </p>
+                                                {currentUser.email && (
+                                                    <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate mt-0.5">
+                                                        {currentUser.email}
+                                                    </p>
+                                                )}
                                             </div>
 
                                             <div className="space-y-0.5">
                                                 <DropdownMenu.Item asChild>
                                                     <Link
                                                         href="/profile"
-                                                        className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] focus:bg-[var(--md-sys-color-surface-container)] cursor-pointer select-none outline-none font-medium transition-colors"
+                                                        className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] focus:bg-[var(--md-sys-color-surface-container)] cursor-pointer select-none outline-none font-medium transition-colors"
                                                     >
                                                         <User className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)]" />
-                                                        <span>Profil & Pengaturan Akun</span>
+                                                        <span>Profil &amp; Pengaturan Akun</span>
                                                     </Link>
                                                 </DropdownMenu.Item>
-                                                <DropdownMenu.Item asChild>
-                                                    <Link
-                                                        href="/team"
-                                                        className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] focus:bg-[var(--md-sys-color-surface-container)] cursor-pointer select-none outline-none font-medium transition-colors"
-                                                    >
-                                                        <Users className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)]" />
-                                                        <span>Direktori Tim HUMAS</span>
-                                                    </Link>
-                                                </DropdownMenu.Item>
-
-                                                {can?.manageSettings && (
-                                                    <DropdownMenu.Item asChild>
-                                                        <Link
-                                                            href="/settings"
-                                                            className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] focus:bg-[var(--md-sys-color-surface-container)] cursor-pointer select-none outline-none font-medium transition-colors"
-                                                        >
-                                                            <Settings className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)]" />
-                                                            <span>Pengaturan Sistem</span>
-                                                        </Link>
-                                                    </DropdownMenu.Item>
-                                                )}
                                             </div>
 
                                             <div className="pt-1 mt-1 border-t border-[var(--md-sys-color-outline-variant)]">
@@ -1275,7 +1224,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                                         method="post"
                                                         href="/logout"
                                                         as="button"
-                                                        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/40 focus:bg-[var(--md-sys-color-error-container)]/40 cursor-pointer select-none outline-none font-semibold transition-colors"
+                                                        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/40 focus:bg-[var(--md-sys-color-error-container)]/40 cursor-pointer select-none outline-none font-semibold transition-colors"
                                                     >
                                                         <LogOut className="w-3.5 h-3.5 shrink-0" />
                                                         <span>Keluar dari Akun</span>
@@ -1310,7 +1259,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                     </main>
                 </div>
 
-                {/* Persistent Database-Style Notification Drawer (Separated from Transient Toast) */}
+                {/* Persistent Database-Style Notification Drawer */}
                 <Sheet
                     isOpen={notifSheetOpen}
                     onClose={() => setNotifSheetOpen(false)}
@@ -1319,14 +1268,13 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                     width="md"
                 >
                     <div className="space-y-4">
-                        {/* Controls Bar: Filter & Mark All Read */}
                         <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--md-sys-color-outline-variant)]">
                             <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]">
                                 <button
                                     type="button"
                                     onClick={() => setNotifFilter('all')}
                                     className={cn(
-                                        'px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                        'px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]',
                                         notifFilter === 'all'
                                             ? 'bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] shadow-2xs'
                                             : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
@@ -1338,7 +1286,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                     type="button"
                                     onClick={() => setNotifFilter('unread')}
                                     className={cn(
-                                        'px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                        'px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]',
                                         notifFilter === 'unread'
                                             ? 'bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] shadow-2xs'
                                             : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
@@ -1355,9 +1303,9 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                     disabled={isPolling}
                                     aria-label="Segarkan notifikasi"
                                     title="Periksa pembaruan sekarang"
-                                    className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer disabled:opacity-50"
+                                    className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors focus-visible:transition-none"
                                 >
-                                    <RefreshCw className={cn('w-3.5 h-3.5', isPolling && 'animate-spin')} />
+                                    <RefreshCw className={cn('w-3.5 h-3.5', isPolling && 'motion-safe:animate-spin')} />
                                 </button>
 
                                 <Button
@@ -1374,7 +1322,6 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                             </div>
                         </div>
 
-                        {/* Error Recovery Banner */}
                         {pollError && (
                             <div className="p-3 rounded-xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-xs flex items-center justify-between gap-2">
                                 <span>{pollError}</span>
@@ -1384,16 +1331,15 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                             </div>
                         )}
 
-                        {/* Notification Items */}
                         {filteredNotifications.length === 0 ? (
-                            <div className="py-12 text-center space-y-2 rounded-2xl border border-dashed border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)]/50 px-4">
+                            <div className="py-12 text-center space-y-2 rounded-xl border border-dashed border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)]/50 px-4">
                                 <Bell className="w-7 h-7 text-[var(--md-sys-color-on-surface-muted)] mx-auto" />
-                                <p className="text-xs font-bold text-[var(--md-sys-color-on-surface)]">
+                                <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                                     {notifFilter === 'unread'
                                         ? 'Tidak ada notifikasi belum dibaca'
                                         : 'Belum ada riwayat notifikasi'}
                                 </p>
-                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                <p className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
                                     Pemberitahuan persetujuan dan tenggat produksi akan muncul secara otomatis.
                                 </p>
                             </div>
@@ -1422,7 +1368,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                         <div
                                             key={n.id}
                                             className={cn(
-                                                'p-3.5 rounded-2xl border transition-colors space-y-2',
+                                                'p-3.5 rounded-xl border transition-colors space-y-2',
                                                 isUnread
                                                     ? 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-high)] border-[var(--md-sys-color-primary)]/35 shadow-[var(--md-elevation-1)]'
                                                     : 'bg-[var(--md-sys-color-surface-container-low)]/70 border-[var(--md-sys-color-outline-variant)] opacity-85'
@@ -1433,22 +1379,21 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                                     <Icon className={cn('w-4 h-4 shrink-0 mt-0.5', iconTone)} />
                                                     <div className="min-w-0">
                                                         <div className="flex items-center gap-1.5">
-                                                            <h4 className="text-xs font-bold text-[var(--md-sys-color-on-surface)] leading-snug">
+                                                            <h4 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] leading-snug">
                                                                 {n.title}
                                                             </h4>
                                                             {isUnread && (
-                                                                <span
-                                                                    aria-label="Belum dibaca"
-                                                                    className="w-1.5 h-1.5 rounded-full bg-[var(--md-sys-color-primary)] shrink-0"
-                                                                />
+                                                                <span className="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-[10px] font-medium shrink-0">
+                                                                    Baru
+                                                                </span>
                                                             )}
                                                         </div>
-                                                        <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed mt-0.5">
+                                                        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed mt-0.5">
                                                             {n.message}
                                                         </p>
                                                     </div>
                                                 </div>
-                                                <span className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] whitespace-nowrap shrink-0">
+                                                <span className="sparc-code-id text-[11px] text-[var(--md-sys-color-on-surface-muted)] whitespace-nowrap shrink-0">
                                                     {n.timeLabel || 'Baru'}
                                                 </span>
                                             </div>
@@ -1463,7 +1408,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                                             }
                                                             setNotifSheetOpen(false);
                                                         }}
-                                                        className="text-[11px] font-semibold text-[var(--md-sys-color-primary)] hover:underline"
+                                                        className="text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                                     >
                                                         Buka Modul
                                                     </Link>
@@ -1473,9 +1418,9 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                                         type="button"
                                                         disabled={markingReadId === n.id}
                                                         onClick={() => void handleMarkSingleRead(n.id)}
-                                                        className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer disabled:opacity-50"
+                                                        className="text-xs font-medium text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer disabled:opacity-50 rounded px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                                     >
-                                                        {markingReadId === n.id ? 'Menyimpan...' : 'Tandai dibaca'}
+                                                        {markingReadId === n.id ? 'Menyimpan…' : 'Tandai dibaca'}
                                                     </button>
                                                 )}
                                             </div>
@@ -1486,11 +1431,6 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                         )}
                     </div>
                 </Sheet>
-                <ProfileModal
-                    isOpen={profileModalOpen}
-                    onClose={() => setProfileModalOpen(false)}
-                    user={currentUser}
-                />
             </div>
         </LayoutSlotContext.Provider>
     );
@@ -1498,104 +1438,31 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
 
 /**
  * Page-level layout connector:
- * - Portals contextual page title, subtitle, and actions into the persistent desktop Topbar
- * - Renders a responsive mobile header (< md) so touch devices retain access to page actions
+ * - Syncs page title into the persistent global shell breadcrumb and Inertia <Head>
+ * - Keeps the global navbar strictly free of module actions (use <PageHeader /> inside each page)
  */
-export const AppLayout: React.FC<AppLayoutProps> = ({
-    children,
-    title = 'Dashboard HUMAS',
-    subtitle,
-    headerCenter,
-    hideTopbarTitle = false,
-    actions,
-}) => {
-    const { insidePersistentShell, sidebarCollapsed, titleSlot, centerSlot, actionsSlot } =
-        useContext(LayoutSlotContext);
+export const AppLayout: React.FC<AppLayoutProps> = ({ children, title }) => {
+    const { insidePersistentShell, setActivePageTitle } = useContext(LayoutSlotContext);
+
+    useEffect(() => {
+        if (!insidePersistentShell) {
+            return;
+        }
+        setActivePageTitle(title ?? null);
+        return () => setActivePageTitle(null);
+    }, [insidePersistentShell, title, setActivePageTitle]);
 
     if (!insidePersistentShell) {
         return (
             <PersistentAppShell>
-                <AppLayout
-                    title={title}
-                    subtitle={subtitle}
-                    headerCenter={headerCenter}
-                    hideTopbarTitle={hideTopbarTitle}
-                    actions={actions}
-                >
-                    {children}
-                </AppLayout>
+                <AppLayout title={title}>{children}</AppLayout>
             </PersistentAppShell>
         );
     }
 
-    const titleNode = hideTopbarTitle ? (
-        sidebarCollapsed ? (
-            <Link
-                href="/"
-                className="inline-flex items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
-            >
-                <SparcLogo size="sm" />
-            </Link>
-        ) : (
-            <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-muted)]">
-                Workspace Operasional HUMAS
-            </span>
-        )
-    ) : (
-        <div className="min-w-0">
-            <h1 className="text-base lg:text-lg font-bold text-[var(--md-sys-color-on-surface)] tracking-tight truncate">
-                {title}
-            </h1>
-            {subtitle && (
-                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate">
-                    {subtitle}
-                </p>
-            )}
-        </div>
-    );
-
     return (
         <>
-            {titleSlot && createPortal(titleNode, titleSlot)}
-            {centerSlot &&
-                headerCenter &&
-                createPortal(
-                    <LayoutGroup id="desktop-topbar-center">{headerCenter}</LayoutGroup>,
-                    centerSlot
-                )}
-            {actionsSlot &&
-                actions &&
-                createPortal(
-                    <LayoutGroup id="desktop-topbar-actions">{actions}</LayoutGroup>,
-                    actionsSlot
-                )}
-
-            {/* Mobile Page Title / Period Controls Bar (< md) */}
-            {!hideTopbarTitle && (
-                <div className="md:hidden mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3.5 border-b border-[var(--md-sys-color-outline-variant)]">
-                    <div>
-                        <h1 className="text-base font-bold text-[var(--md-sys-color-on-surface)] tracking-tight">
-                            {title}
-                        </h1>
-                        {subtitle && (
-                            <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] mt-0.5">
-                                {subtitle}
-                            </p>
-                        )}
-                    </div>
-                    {actions && (
-                        <LayoutGroup id="mobile-header-actions">
-                            <div className="flex flex-wrap items-center gap-2">{actions}</div>
-                        </LayoutGroup>
-                    )}
-                </div>
-            )}
-            {hideTopbarTitle && headerCenter && (
-                <div className="md:hidden mb-4 flex items-center justify-start overflow-x-auto pb-1">
-                    {headerCenter}
-                </div>
-            )}
-
+            <Head title={title ? `${title} — SPARC` : 'SPARC'} />
             {children}
         </>
     );

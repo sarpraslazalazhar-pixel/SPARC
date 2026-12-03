@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     DndContext,
     DragOverlay,
@@ -19,7 +19,6 @@ import {
     GripHorizontal,
     Heart,
     Layers,
-    Lock,
     MessageCircle,
     Plus,
     RefreshCw,
@@ -32,12 +31,14 @@ import { Badge } from '@/Components/UI/Badge';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import { SortableCardItem, useKanbanSensors } from '@/Components/UI/KanbanDnd';
+import { PageHeader } from '@/Components/UI/PageHeader';
 import { Select } from '@/Components/UI/Select';
 import { ContentIdBadge } from '@/Components/UI/Semantics';
 import { Sheet } from '@/Components/UI/Sheet';
+import { Tabs } from '@/Components/UI/Tabs';
 import { Textarea } from '@/Components/UI/Textarea';
 import { useToast } from '@/Components/UI/Toast';
-import { MD3_EASING, MD3_SPRING } from '@/lib/motion';
+import { MD3_EASING } from '@/lib/motion';
 import { runChunkedInstagramSync, runQuickNewPostCheck, type InstagramSyncMode } from '@/lib/instagramSync';
 import type { SparcSystemSettings } from '@/types/sparc';
 
@@ -338,7 +339,7 @@ export default function GridIndex({
 
     const renderPlannedTile = (slot: PlannedGridSlot, index: number, isOverlay = false) => (
         <div
-            className={`group relative aspect-square bg-[var(--md-sys-color-surface-container)] rounded-2xl overflow-hidden border-2 border-dashed border-[var(--md-sys-color-primary)]/35 transition-all flex flex-col justify-between p-3 ${
+            className={`group relative aspect-square bg-[var(--md-sys-color-surface-container)] rounded-xl overflow-hidden border-2 border-dashed border-[var(--md-sys-color-primary)]/40 transition-[border-color,box-shadow] duration-150 flex flex-col justify-between p-3 ${
                 isOverlay
                     ? 'md-drag-overlay cursor-grabbing'
                     : 'hover:border-[var(--md-sys-color-primary)] hover:shadow-[var(--md-elevation-2)] cursor-grab active:cursor-grabbing'
@@ -348,11 +349,11 @@ export default function GridIndex({
                 <img
                     src={slot.imageUrl}
                     alt={slot.title}
-                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    className="absolute inset-0 w-full h-full object-cover"
                 />
             ) : (
-                <div className="absolute inset-0 bg-gradient-to-br from-[var(--md-sys-color-surface-container-low)] to-[var(--md-sys-color-surface-container-high)] flex flex-col items-center justify-center p-3 text-center">
-                    <div className="w-9 h-9 rounded-full bg-[var(--md-sys-color-surface)] shadow-2xs flex items-center justify-center text-[var(--md-sys-color-primary)] mb-1.5 border border-[var(--md-sys-color-outline-variant)]">
+                <div className="absolute inset-0 bg-[var(--md-sys-color-surface-container-low)] flex flex-col items-center justify-center p-3 text-center">
+                    <div className="w-9 h-9 rounded-lg bg-[var(--md-sys-color-surface)] flex items-center justify-center text-[var(--md-sys-color-primary)] mb-1.5 border border-[var(--md-sys-color-outline-variant)]">
                         {slot.format === 'reels' ? (
                             <Video className="w-4 h-4" />
                         ) : slot.format === 'carousel' ? (
@@ -361,171 +362,161 @@ export default function GridIndex({
                             <FileText className="w-4 h-4" />
                         )}
                     </div>
-                    <span className="text-[11px] font-bold text-[var(--md-sys-color-on-surface)] line-clamp-2">
+                    <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] line-clamp-2">
                         {slot.title}
                     </span>
                     {slot.publishDate && (
-                        <span className="sparc-code-id text-[10px] text-[var(--md-sys-color-on-surface-muted)] mt-1">
+                        <span className="sparc-code-id tabular-nums text-[11px] text-[var(--md-sys-color-on-surface-muted)] mt-1">
                             Target: {slot.publishDate}
                         </span>
                     )}
                 </div>
             )}
 
-            <div className="absolute inset-0 bg-slate-950/65 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3 text-white z-10">
+            <div className="absolute inset-0 bg-[var(--md-sys-color-inverse-surface)]/80 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3 text-[var(--md-sys-color-inverse-on-surface)] z-10">
                 <div className="flex items-center justify-between gap-1">
-                    <span className="font-mono text-xs font-bold bg-black/50 px-2 py-0.5 rounded-lg inline-flex items-center gap-1">
+                    <span className="text-xs font-semibold tabular-nums bg-[var(--md-sys-color-surface)]/15 px-2 py-0.5 rounded-lg inline-flex items-center gap-1">
                         <GripHorizontal className="w-3 h-3" /> Rencana #{index + 1}
                     </span>
                     {getPlannedBadge(slot.status)}
                 </div>
 
-                <div>
+                <div className="space-y-0.5">
                     {slot.contentId && (
-                        <span className="font-mono text-[10px] text-purple-200 block mb-0.5">
+                        <span className="sparc-code-id tabular-nums text-[11px] opacity-85 block">
                             {slot.contentId}
                         </span>
                     )}
-                    <p className="text-xs font-bold line-clamp-2">{slot.title}</p>
-                    <span className="text-[10px] text-white/80 mt-1 block">
-                        Seret untuk atur urutan • Klik untuk edit visual
+                    <p className="text-xs font-semibold line-clamp-2">{slot.title}</p>
+                    <span className="text-[11px] opacity-80 mt-1 block">
+                        Seret untuk atur urutan, klik untuk edit visual
                     </span>
                 </div>
             </div>
 
-            <div className="relative z-0 self-end bg-black/50 backdrop-blur-xs text-white p-1 rounded-md text-[10px]">
+            <div className="relative z-0 self-end bg-[var(--md-sys-color-inverse-surface)]/85 text-[var(--md-sys-color-inverse-on-surface)] p-1 rounded-md text-[11px]">
                 {slot.format === 'reels' ? (
                     <Video className="w-3.5 h-3.5" />
                 ) : slot.format === 'carousel' ? (
                     <Layers className="w-3.5 h-3.5" />
                 ) : (
-                    <span className="font-bold px-0.5">4:5</span>
+                    <span className="font-semibold px-0.5 tabular-nums">4:5</span>
                 )}
             </div>
         </div>
     );
 
     return (
-        <AppLayout
-            title="Visual Grid 3x3 Instagram"
-            subtitle="Pratinjau estetika feed 3 kolom dari postingan yang telah tayang di akun Instagram resmi"
-            actions={
-                <div className="flex flex-wrap items-center gap-2">
-                    {can?.managePublishing && (
-                        <>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                disabled={isSyncingIg || isSyncingArchive}
-                                isLoading={isSyncingIg}
-                                icon={<RefreshCw className={`w-3.5 h-3.5 ${isSyncingIg ? 'animate-spin' : ''}`} />}
-                                onClick={() => handleSyncLiveIg('smart')}
-                            >
-                                {isSyncingIg && syncProgressCount > 0 ? `Cek Terbaru (${syncProgressCount})...` : 'Sync Konten Baru'}
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                disabled={isSyncingIg || isSyncingArchive}
-                                isLoading={isSyncingArchive}
-                                onClick={() => handleSyncLiveIg('archive')}
-                            >
-                                {isSyncingArchive ? `Arsip (${syncProgressCount})...` : 'Tarik Semua Arsip'}
-                            </Button>
-                        </>
-                    )}
-                    {(can?.editContent || can?.manageAssets) && (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            icon={<Plus className="w-3.5 h-3.5" />}
-                            onClick={openNewSlotSheet}
-                        >
-                            Tambah Slot Draft
-                        </Button>
-                    )}
-                    {(can?.editContent || can?.managePublishing) && !showOnlyLive && planned.length > 0 && (
-                        <Button
-                            variant="primary"
-                            size="sm"
-                            isLoading={isReordering}
-                            icon={<Save className="w-3.5 h-3.5" />}
-                            onClick={() => persistOrder(planned)}
-                        >
-                            Simpan Urutan
-                        </Button>
-                    )}
-                </div>
-            }
-        >
-            <Head title="Visual Grid 3x3 Instagram - SPARC" />
-
-            <div className="space-y-6">
-                {/* View Mode Toggle */}
-                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3.5 rounded-3xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-wrap items-center justify-between gap-3">
-                    <div
-                        role="group"
-                        aria-label="Mode kanvas visual"
-                        className="bg-[var(--md-sys-color-surface-container-low)] p-1 rounded-2xl flex items-center gap-1 border border-[var(--md-sys-color-outline-variant)]/70"
-                    >
-                        {(
-                            [
-                                { id: 'feed', label: 'Feed Instagram (Grid 3x3)', icon: Grid3x3 },
-                                { id: 'thumbnails', label: 'Cover Reels (9:16)', icon: Video },
-                            ] as const
-                        ).map((item) => {
-                            const active = activeTab === item.id;
-                            const Icon = item.icon;
-                            return (
-                                <button
-                                    key={item.id}
+        <AppLayout title="Visual Grid 3x3 Instagram">
+            <PageHeader
+                title="Visual Grid 3x3 Instagram"
+                subtitle="Pratinjau estetika feed 3 kolom dari postingan yang telah tayang di akun Instagram resmi."
+                meta={
+                    <Badge variant={isConnected ? 'success' : 'default'}>
+                        {isConnected ? `@${profileUsername}` : 'Mode Pratinjau'}
+                    </Badge>
+                }
+                actions={
+                    <>
+                        {can?.managePublishing && (
+                            <>
+                                <Button
                                     type="button"
-                                    onClick={() => setActiveTab(item.id)}
-                                    className={`relative px-4 py-2 text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-2 ${
-                                        active
-                                            ? 'text-[var(--md-sys-color-on-primary)]'
-                                            : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                                    variant="outline"
+                                    size="md"
+                                    disabled={isSyncingIg || isSyncingArchive}
+                                    isLoading={isSyncingArchive}
+                                    icon={<RefreshCw className="w-4 h-4" />}
+                                    onClick={() => handleSyncLiveIg('archive')}
+                                >
+                                    {isSyncingArchive ? `Arsip (${syncProgressCount})...` : 'Tarik Semua Arsip'}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="md"
+                                    disabled={isSyncingIg || isSyncingArchive}
+                                    isLoading={isSyncingIg}
+                                    icon={<RefreshCw className="w-4 h-4" />}
+                                    onClick={() => handleSyncLiveIg('smart')}
+                                >
+                                    {isSyncingIg && syncProgressCount > 0 ? `Cek Terbaru (${syncProgressCount})...` : 'Sync Konten Baru'}
+                                </Button>
+                            </>
+                        )}
+                        {(can?.editContent || can?.manageAssets) && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="md"
+                                icon={<Plus className="w-4 h-4" />}
+                                onClick={openNewSlotSheet}
+                            >
+                                Tambah Slot Draft
+                            </Button>
+                        )}
+                        {(can?.editContent || can?.managePublishing) && !showOnlyLive && planned.length > 0 && (
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="md"
+                                isLoading={isReordering}
+                                icon={<Save className="w-4 h-4" />}
+                                onClick={() => persistOrder(planned)}
+                            >
+                                Simpan Urutan
+                            </Button>
+                        )}
+                    </>
+                }
+                toolbar={
+                    <div className="w-full flex flex-wrap items-center justify-between gap-3">
+                        <Tabs
+                            ariaLabel="Mode kanvas visual"
+                            tabs={[
+                                {
+                                    id: 'feed',
+                                    label: 'Feed Instagram (Grid 3x3)',
+                                    icon: <Grid3x3 className="w-4 h-4" />,
+                                },
+                                {
+                                    id: 'thumbnails',
+                                    label: 'Cover Reels (9:16)',
+                                    icon: <Video className="w-4 h-4" />,
+                                },
+                            ]}
+                            activeTab={activeTab}
+                            onChange={(id) => setActiveTab(id as 'feed' | 'thumbnails')}
+                        />
+
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            {planned.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowOnlyLive(!showOnlyLive)}
+                                    className={`h-9 px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer inline-flex items-center gap-1.5 active:scale-[0.98] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none ${
+                                        !showOnlyLive
+                                            ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border-[var(--md-sys-color-primary)]/40'
+                                            : 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] hover:text-[var(--md-sys-color-on-surface)]'
                                     }`}
                                 >
-                                    {active && (
-                                        <motion.span
-                                            layoutId="grid-canvas-tab-pill"
-                                            transition={MD3_SPRING.indicator}
-                                            className="absolute inset-0 rounded-xl bg-[var(--md-sys-color-primary)] shadow-2xs"
-                                        />
-                                    )}
-                                    <span className="relative z-10 flex items-center gap-2">
-                                        <Icon className="w-4 h-4" />
-                                        {item.label}
+                                    <Layers className="w-3.5 h-3.5 shrink-0" />
+                                    <span className="tabular-nums">
+                                        {!showOnlyLive ? 'Tampilkan Feed Asli IG Saja' : `Simulasi Draft Rencana (${planned.length})`}
                                     </span>
                                 </button>
-                            );
-                        })}
+                            )}
+                            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] hidden xl:block">
+                                {showOnlyLive
+                                    ? 'Hanya menampilkan postingan yang benar-benar tayang di akun Instagram.'
+                                    : 'Mode simulasi: seret kartu draft rencana untuk melihat komposisi estetika feed 3x3.'}
+                            </p>
+                        </div>
                     </div>
+                }
+            />
 
-                    <div className="flex items-center gap-2">
-                        {planned.length > 0 && (
-                            <button
-                                type="button"
-                                onClick={() => setShowOnlyLive(!showOnlyLive)}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer flex items-center gap-1.5 ${
-                                    !showOnlyLive
-                                        ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border-[var(--md-sys-color-primary)]/40'
-                                        : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)] hover:text-[var(--md-sys-color-on-surface)]'
-                                }`}
-                            >
-                                <span className={`w-2 h-2 rounded-full ${!showOnlyLive ? 'bg-[var(--md-sys-color-primary)]' : 'bg-gray-400'}`} />
-                                {!showOnlyLive ? 'Tampilkan Feed Asli IG Saja' : `Simulasi Draft Rencana (${planned.length})`}
-                            </button>
-                        )}
-                        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] hidden md:block">
-                            {showOnlyLive
-                                ? 'Hanya menampilkan postingan yang benar-benar tayang di akun Instagram.'
-                                : 'Mode simulasi: seret kartu draft rencana untuk melihat komposisi estetika feed 3x3.'}
-                        </p>
-                    </div>
-                </div>
-
+            <div className="space-y-6">
                 <AnimatePresence mode="wait" initial={false}>
                     {activeTab === 'feed' ? (
                         <motion.div
@@ -537,9 +528,9 @@ export default function GridIndex({
                             className="max-w-4xl mx-auto space-y-6"
                         >
                             {/* Authentic Instagram Profile Header */}
-                            <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-6 rounded-3xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col sm:flex-row sm:items-center gap-5 sm:gap-6">
-                                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full p-1 bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 shrink-0">
-                                    <div className="w-full h-full rounded-full bg-[var(--md-sys-color-surface)] p-0.5 flex items-center justify-center overflow-hidden">
+                            <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-6 rounded-xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col sm:flex-row sm:items-center gap-5 sm:gap-6">
+                                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full p-1 border-2 border-[var(--md-sys-color-primary)]/45 bg-[var(--md-sys-color-surface)] shrink-0">
+                                    <div className="w-full h-full rounded-full bg-[var(--md-sys-color-surface-container)] flex items-center justify-center overflow-hidden">
                                         {profileAvatar ? (
                                             <img
                                                 src={profileAvatar}
@@ -547,8 +538,8 @@ export default function GridIndex({
                                                 className="w-full h-full rounded-full object-cover"
                                             />
                                         ) : (
-                                            <div className="w-full h-full rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-extrabold flex items-center justify-center text-lg uppercase">
-                                                {profileUsername.slice(0, 2)}
+                                            <div className="w-full h-full rounded-full bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)] font-bold flex items-center justify-center text-lg">
+                                                {profileUsername.slice(0, 2).toUpperCase()}
                                             </div>
                                         )}
                                     </div>
@@ -556,7 +547,7 @@ export default function GridIndex({
 
                                 <div className="space-y-2 flex-1 min-w-0">
                                     <div className="flex items-center gap-2.5 flex-wrap">
-                                        <h2 className="text-base font-extrabold text-[var(--md-sys-color-on-surface)]">
+                                        <h2 className="text-base font-bold text-[var(--md-sys-color-on-surface)]">
                                             @{profileUsername}
                                         </h2>
                                         <Badge variant={isConnected ? 'success' : 'default'}>
@@ -564,24 +555,24 @@ export default function GridIndex({
                                         </Badge>
                                     </div>
 
-                                    <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--md-sys-color-on-surface)]">
+                                    <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--md-sys-color-on-surface)] tabular-nums">
                                         <span>
-                                            <strong className="sparc-code-id font-extrabold">
+                                            <strong className="sparc-code-id font-bold">
                                                 {mediaCount.toLocaleString('id-ID')}
                                             </strong>{' '}
                                             kiriman
                                         </span>
                                         <span>
-                                            <strong className="sparc-code-id font-extrabold">
+                                            <strong className="sparc-code-id font-bold">
                                                 {followersCount !== null
                                                     ? followersCount.toLocaleString('id-ID')
-                                                    : '—'}
+                                                    : '-'}
                                             </strong>{' '}
                                             pengikut
                                         </span>
                                         {followsCount !== null && (
                                             <span>
-                                                <strong className="sparc-code-id font-extrabold">
+                                                <strong className="sparc-code-id font-bold">
                                                     {followsCount.toLocaleString('id-ID')}
                                                 </strong>{' '}
                                                 mengikuti
@@ -590,11 +581,11 @@ export default function GridIndex({
                                     </div>
 
                                     <div className="space-y-0.5">
-                                        <p className="text-xs font-bold text-[var(--md-sys-color-on-surface)]">
+                                        <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                                             {profileName}
                                         </p>
                                         {profileBio ? (
-                                            <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] whitespace-pre-line line-clamp-2">
+                                            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] whitespace-pre-line line-clamp-2">
                                                 {profileBio}
                                             </p>
                                         ) : null}
@@ -603,7 +594,7 @@ export default function GridIndex({
                                                 href={igProfile.website}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className="text-[11px] font-bold text-[var(--md-sys-color-primary)] hover:underline inline-flex items-center gap-1"
+                                                className={`text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline inline-flex items-center gap-1 rounded px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                             >
                                                 {igProfile.website} <ExternalLink className="w-3 h-3" />
                                             </a>
@@ -611,14 +602,14 @@ export default function GridIndex({
                                     </div>
 
                                     {bestHours.length > 0 && (
-                                        <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
-                                            <span className="inline-flex items-center gap-1 text-[var(--md-sys-color-on-surface-muted)] font-semibold">
-                                                <Clock className="w-3 h-3 text-purple-600" /> Jam Tayang Terbaik:
+                                        <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
+                                            <span className="inline-flex items-center gap-1 text-[var(--md-sys-color-on-surface-muted)] font-medium">
+                                                <Clock className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" /> Jam Tayang Terbaik:
                                             </span>
                                             {bestHours.map((bh) => (
                                                 <span
                                                     key={bh}
-                                                    className="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-700 dark:text-purple-300 font-bold"
+                                                    className="px-2 py-0.5 rounded-lg bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold tabular-nums"
                                                 >
                                                     {bh}
                                                 </span>
@@ -631,14 +622,11 @@ export default function GridIndex({
                             {/* TOP ZONE: REORDERABLE PLANNED CONTENT & CUSTOM SLOTS (Hanya jika mode simulasi draft diaktifkan) */}
                             {!showOnlyLive && planned.length > 0 && (
                                 <div className="space-y-2.5">
-                                    <div className="flex items-center justify-between px-1">
-                                        <div className="flex items-center gap-2">
-                                            <span className="w-2 h-2 rounded-full bg-[var(--md-sys-color-primary)]" />
-                                            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--md-sys-color-on-surface)]">
-                                                Zona Rencana Tayang & Draft Visual ({planned.length})
-                                            </h3>
-                                        </div>
-                                        <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                                        <h3 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] tabular-nums">
+                                            Zona Rencana Tayang &amp; Draft Visual ({planned.length})
+                                        </h3>
+                                        <span className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
                                             Seret kartu untuk menyimulasikan urutan masuk ke feed 3x3
                                         </span>
                                     </div>
@@ -658,7 +646,7 @@ export default function GridIndex({
                                                     <SortableCardItem
                                                         key={slot.slotKey}
                                                         id={slot.slotKey}
-                                                        className="rounded-2xl"
+                                                        className="rounded-xl"
                                                         onClick={() => openEditSlotSheet(slot)}
                                                     >
                                                         {renderPlannedTile(slot, index)}
@@ -683,24 +671,24 @@ export default function GridIndex({
                             )}
                             {/* BOTTOM ZONE: LOCKED LIVE INSTAGRAM FEED */}
                             <div className="space-y-2.5 pt-2">
-                                <div className="flex items-center justify-between px-1">
+                                <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                                     <div className="flex items-center gap-2">
-                                        <Grid3x3 className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
-                                        <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--md-sys-color-on-surface)]">
-                                            Feed Instagram Asli — {(totalLiveCount ?? livePosts.length).toLocaleString('id-ID')} Kiriman Tayang
+                                        <Grid3x3 className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
+                                        <h3 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] tabular-nums">
+                                            Feed Instagram Asli: {(totalLiveCount ?? livePosts.length).toLocaleString('id-ID')} kiriman tayang
                                         </h3>
                                     </div>
-                                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                    <span className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
                                         Postingan riil akun @{profileUsername}
                                     </span>
                                 </div>
 
                                 {livePosts.length === 0 ? (
-                                    <div className="p-10 rounded-3xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] text-center space-y-3">
-                                        <div className="w-12 h-12 rounded-2xl bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-primary)] mx-auto flex items-center justify-center">
+                                    <div className="p-10 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] text-center space-y-3">
+                                        <div className="w-12 h-12 rounded-xl bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-primary)] mx-auto flex items-center justify-center">
                                             <Grid3x3 className="w-6 h-6" />
                                         </div>
-                                        <p className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                                        <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                                             Belum ada postingan Instagram yang tersinkronisasi
                                         </p>
                                         <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] max-w-md mx-auto">
@@ -709,9 +697,9 @@ export default function GridIndex({
                                         {can?.managePublishing && (
                                             <Button
                                                 variant="primary"
-                                                size="sm"
+                                                size="md"
                                                 isLoading={isSyncingIg}
-                                                icon={<RefreshCw className={`w-3.5 h-3.5 ${isSyncingIg ? 'animate-spin' : ''}`} />}
+                                                icon={<RefreshCw className="w-4 h-4" />}
                                                 onClick={() => handleSyncLiveIg('smart')}
                                             >
                                                 {isSyncingIg && syncProgressCount > 0 ? `Menarik IG (${syncProgressCount})...` : 'Tarik Kiriman dari Instagram Sekarang'}
@@ -721,28 +709,28 @@ export default function GridIndex({
                                 ) : (
                                     <div className="space-y-4">
                                     <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-                                        {livePosts.slice(0, visibleLiveCount).map((post) => (
+                                        {livePosts.slice(0, visibleLiveCount).map((post, idx) => (
                                             <div
                                                 key={post.id}
-                                                className="group relative aspect-square bg-[var(--md-sys-color-surface-container)] rounded-2xl overflow-hidden border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]"
+                                                className="group relative aspect-square bg-[var(--md-sys-color-surface-container)] rounded-xl overflow-hidden border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]"
                                             >
                                                 {post.imageUrl ? (
                                                     <img
                                                         src={post.imageUrl}
                                                         alt={post.title}
-                                                        loading="lazy"
-                                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                                        loading={idx < 3 ? 'eager' : 'lazy'}
+                                                        className="w-full h-full object-cover"
                                                     />
                                                 ) : (
-                                                    <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-amber-500/10">
-                                                        <Video className="w-6 h-6 text-purple-600 mb-1.5" />
-                                                        <span className="text-[11px] font-bold text-[var(--md-sys-color-on-surface)] line-clamp-3">
+                                                    <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center bg-[var(--md-sys-color-surface-container-low)]">
+                                                        <Video className="w-6 h-6 text-[var(--md-sys-color-primary)] mb-1.5" />
+                                                        <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] line-clamp-3">
                                                             {post.title}
                                                         </span>
                                                     </div>
                                                 )}
 
-                                                <div className="absolute top-2 right-2 bg-black/55 text-white p-1 rounded-md text-[10px]">
+                                                <div className="absolute top-2 right-2 bg-[var(--md-sys-color-inverse-surface)]/80 text-[var(--md-sys-color-inverse-on-surface)] p-1 rounded-md text-[11px]">
                                                     {post.format === 'reels' ? (
                                                         <Video className="w-3.5 h-3.5" />
                                                     ) : post.format === 'carousel' ? (
@@ -752,38 +740,38 @@ export default function GridIndex({
                                                     )}
                                                 </div>
 
-                                                <div className="absolute inset-0 bg-slate-950/70 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3 text-white">
-                                                    <div className="flex items-center justify-between text-[10px]">
-                                                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 font-bold">
+                                                <div className="absolute inset-0 bg-[var(--md-sys-color-inverse-surface)]/85 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex flex-col justify-between p-3 text-[var(--md-sys-color-inverse-on-surface)]">
+                                                    <div className="flex items-center justify-between text-[11px]">
+                                                        <span className="px-2 py-0.5 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold">
                                                             Live IG
                                                         </span>
                                                         {post.publishDate && (
-                                                            <span className="font-mono text-white/80">
+                                                            <span className="sparc-code-id tabular-nums opacity-85">
                                                                 {post.publishDate}
                                                             </span>
                                                         )}
                                                     </div>
 
                                                     <div className="space-y-2">
-                                                        <p className="text-xs font-bold line-clamp-2">{post.title}</p>
-                                                        <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-bold">
+                                                        <p className="text-xs font-semibold line-clamp-2">{post.title}</p>
+                                                        <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-semibold tabular-nums">
                                                             <span className="inline-flex items-center gap-1">
-                                                                <Heart className="w-3 h-3 fill-current text-rose-400" />
+                                                                <Heart className="w-3 h-3 fill-current" />
                                                                 {post.likes.toLocaleString('id-ID')}
                                                             </span>
                                                             <span className="inline-flex items-center gap-1">
-                                                                <MessageCircle className="w-3 h-3 text-sky-300" />
+                                                                <MessageCircle className="w-3 h-3" />
                                                                 {post.commentsCount.toLocaleString('id-ID')}
                                                             </span>
                                                             {post.views > 0 && (
                                                                 <span className="inline-flex items-center gap-1">
-                                                                    <Eye className="w-3 h-3 text-amber-300" />
+                                                                    <Eye className="w-3 h-3" />
                                                                     {post.views.toLocaleString('id-ID')}
                                                                 </span>
                                                             )}
                                                             {post.saves !== null && post.saves !== undefined && (
                                                                 <span className="inline-flex items-center gap-1">
-                                                                    <Bookmark className="w-3 h-3 text-purple-300" />
+                                                                    <Bookmark className="w-3 h-3" />
                                                                     {post.saves.toLocaleString('id-ID')}
                                                                 </span>
                                                             )}
@@ -794,7 +782,7 @@ export default function GridIndex({
                                                                 href={post.permalink}
                                                                 target="_blank"
                                                                 rel="noreferrer"
-                                                                className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 hover:underline"
+                                                                className={`inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-primary-container)] hover:underline rounded px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                                             >
                                                                 Buka di Instagram <ExternalLink className="w-3 h-3" />
                                                             </a>
@@ -809,7 +797,7 @@ export default function GridIndex({
                                             <Button
                                                 type="button"
                                                 variant="secondary"
-                                                size="sm"
+                                                size="md"
                                                 isLoading={isLoadingMoreLive}
                                                 onClick={() => {
                                                     if (livePosts.length > visibleLiveCount) {
@@ -850,9 +838,9 @@ export default function GridIndex({
                             transition={{ duration: 0.16, ease: MD3_EASING.decelerate }}
                             className="max-w-5xl mx-auto space-y-5"
                         >
-                            <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-5 rounded-3xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-4">
-                                <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                                    Pratinjau Cover Reels 9:16 (Rencana & Tayang)
+                            <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-5 rounded-xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-4">
+                                <h3 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                                    Pratinjau Cover Reels 9:16 (Rencana &amp; Tayang)
                                 </h3>
                                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                                     {[
@@ -877,24 +865,24 @@ export default function GridIndex({
                                     ].map((reel) => (
                                         <div
                                             key={reel.key}
-                                            className="aspect-[9/16] relative rounded-2xl overflow-hidden bg-slate-900 border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] group"
+                                            className="aspect-[9/16] relative rounded-xl overflow-hidden bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]"
                                         >
                                             {reel.img ? (
                                                 <img
                                                     src={reel.img}
                                                     alt={reel.title}
-                                                    className="w-full h-full object-cover opacity-90 group-hover:scale-105 transition-transform duration-300"
+                                                    className="w-full h-full object-cover"
                                                 />
                                             ) : (
-                                                <div className="w-full h-full flex items-center justify-center text-white/60">
+                                                <div className="w-full h-full flex items-center justify-center text-[var(--md-sys-color-on-surface-muted)]">
                                                     <Video className="w-8 h-8" />
                                                 </div>
                                             )}
-                                            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent flex flex-col justify-end p-3 text-white">
-                                                <Badge variant="primary" className="self-start text-[9px] mb-1">
+                                            <div className="absolute inset-x-0 bottom-0 bg-[var(--md-sys-color-inverse-surface)]/85 text-[var(--md-sys-color-inverse-on-surface)] flex flex-col justify-end p-3">
+                                                <Badge variant="primary" className="self-start text-[10px] mb-1 tabular-nums">
                                                     {reel.badge}
                                                 </Badge>
-                                                <p className="text-xs font-bold line-clamp-2">{reel.title}</p>
+                                                <p className="text-xs font-semibold line-clamp-2">{reel.title}</p>
                                             </div>
                                         </div>
                                     ))}
@@ -921,7 +909,7 @@ export default function GridIndex({
             >
                 <form onSubmit={handleSubmitSlot} className="space-y-4">
                     {editingSlot?.contentId && (
-                        <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] flex items-center justify-between text-xs">
+                        <div className="p-3 rounded-lg bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] flex items-center justify-between text-xs">
                             <div className="flex items-center gap-2">
                                 <ContentIdBadge contentId={editingSlot.contentId} />
                                 <span className="text-[var(--md-sys-color-on-surface-variant)]">
@@ -930,9 +918,9 @@ export default function GridIndex({
                             </div>
                             <Link
                                 href="/content"
-                                className="font-bold text-[var(--md-sys-color-primary)] hover:underline"
+                                className={`inline-flex items-center gap-1 font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                             >
-                                Buka Content Plan →
+                                Buka Content Plan <ExternalLink className="w-3.5 h-3.5" />
                             </Link>
                         </div>
                     )}
@@ -989,7 +977,7 @@ export default function GridIndex({
 
                     {(!editingSlot || editingSlot.sourceType === 'custom_slot') && (
                         <div className="space-y-1">
-                            <label className="block text-xs font-bold text-[var(--md-sys-color-on-surface)]">
+                            <label className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                                 Atau Unggah Gambar Pratinjau dari Komputer
                             </label>
                             <input
@@ -998,13 +986,13 @@ export default function GridIndex({
                                 onChange={(e) =>
                                     slotForm.setData('image_file', e.target.files?.[0] ?? null)
                                 }
-                                className="w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[var(--md-sys-color-primary)] file:text-[var(--md-sys-color-on-primary)] cursor-pointer"
+                                className="w-full text-xs rounded-lg file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[var(--md-sys-color-primary-filled)] file:text-[var(--md-sys-color-on-primary)] cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none"
                             />
                         </div>
                     )}
 
                     {slotForm.data.image_url && (
-                        <div className="w-32 h-32 rounded-2xl overflow-hidden border border-[var(--md-sys-color-outline-variant)]">
+                        <div className="w-32 h-32 rounded-xl overflow-hidden border border-[var(--md-sys-color-outline-variant)]">
                             <img
                                 src={slotForm.data.image_url}
                                 alt="Preview"

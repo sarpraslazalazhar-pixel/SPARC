@@ -122,7 +122,9 @@ export function AiProviderCard({ ai, onSaved }: AiProviderCardProps) {
 
             <form onSubmit={handleSave} className="space-y-3.5">
                 <div className="space-y-1.5">
-                    <span className="sparc-eyebrow block">Format API</span>
+                    <span className="block text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                        Format API
+                    </span>
                     <div className="flex flex-wrap gap-1.5">
                         {PROVIDERS.map((entry) => (
                             <button
@@ -130,7 +132,7 @@ export function AiProviderCard({ ai, onSaved }: AiProviderCardProps) {
                                 type="button"
                                 title={entry.hint}
                                 onClick={() => setProvider(entry.value)}
-                                className={`px-2.5 py-1 rounded-full border text-[11px] font-bold ${
+                                className={`px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] ${
                                     provider === entry.value
                                         ? 'border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
                                         : 'border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface-muted)] hover:border-[var(--md-sys-color-primary)]/60'
@@ -162,7 +164,7 @@ export function AiProviderCard({ ai, onSaved }: AiProviderCardProps) {
                 <Input
                     type="password"
                     label="API Key"
-                    placeholder={hasKey ? '•••••••• (tersimpan — isi untuk mengganti)' : 'Tempelkan API key provider'}
+                    placeholder={hasKey ? '•••••••• (tersimpan, isi untuk mengganti)' : 'Tempelkan API key provider'}
                     value={apiKey}
                     onChange={(event) => setApiKey(event.target.value)}
                     helperText="Disimpan terenkripsi. Kosongkan bila tidak ingin mengganti key yang ada."
@@ -202,7 +204,9 @@ export function AiProviderCard({ ai, onSaved }: AiProviderCardProps) {
 
             <div className="pt-3 border-t border-[var(--md-sys-color-outline-variant)] space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                    <span className="sparc-eyebrow block">Model dari endpoint</span>
+                    <span className="block text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                        Model dari endpoint
+                    </span>
                     <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
                         {fetchedAt ? `${models.length} model • ${fetchedAt}` : 'Belum dicek'}
                     </span>
@@ -211,7 +215,7 @@ export function AiProviderCard({ ai, onSaved }: AiProviderCardProps) {
                 {isLoadingModels && (
                     <div className="flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        Menanyakan daftar model...
+                        Memuat daftar model…
                     </div>
                 )}
 
@@ -226,18 +230,18 @@ export function AiProviderCard({ ai, onSaved }: AiProviderCardProps) {
                                 key={entry.id}
                                 type="button"
                                 onClick={() => setModel(entry.id)}
-                                className={`w-full text-left p-2.5 rounded-xl border text-xs transition-colors ${
+                                className={`w-full text-left p-2.5 rounded-lg border text-xs cursor-pointer transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] ${
                                     (model || saved?.model) === entry.id
                                         ? 'border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)]/40'
                                         : 'border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] hover:border-[var(--md-sys-color-primary)]/60'
                                 }`}
                             >
                                 <div className="flex items-center justify-between gap-2">
-                                    <span className="font-bold text-[var(--md-sys-color-on-surface)]">{entry.label || entry.id}</span>
-                                    <span className="sparc-code-id text-[10px] text-[var(--md-sys-color-on-surface-muted)]">{entry.id}</span>
+                                    <span className="font-semibold text-[var(--md-sys-color-on-surface)]">{entry.label || entry.id}</span>
+                                    <span className="sparc-code-id text-[11px] text-[var(--md-sys-color-on-surface-muted)]">{entry.id}</span>
                                 </div>
                                 {entry.input_tokens && (
-                                    <p className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] mt-0.5">
+                                    <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] mt-0.5 tabular-nums">
                                         Input {entry.input_tokens.toLocaleString('id-ID')} token
                                         {entry.output_tokens ? ` · Output ${entry.output_tokens.toLocaleString('id-ID')}` : ''}
                                     </p>
@@ -249,7 +253,7 @@ export function AiProviderCard({ ai, onSaved }: AiProviderCardProps) {
 
                 {embedModels.length > 0 && (
                     <div className="space-y-1.5">
-                        <span className="text-[10px] font-bold uppercase tracking-wide text-[var(--md-sys-color-on-surface-muted)]">
+                        <span className="block text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
                             Model embedding ({embedModels.length})
                         </span>
                         <div className="flex flex-wrap gap-1.5">
@@ -258,7 +262,7 @@ export function AiProviderCard({ ai, onSaved }: AiProviderCardProps) {
                                     key={entry.id}
                                     type="button"
                                     onClick={() => setEmbeddingModel(entry.id)}
-                                    className="px-2 py-0.5 rounded-full border border-[var(--md-sys-color-outline-variant)] text-[10px] sparc-code-id hover:border-[var(--md-sys-color-primary)]/60"
+                                    className="px-2.5 py-0.5 rounded-full border border-[var(--md-sys-color-outline-variant)] text-xs sparc-code-id hover:border-[var(--md-sys-color-primary)]/60 cursor-pointer transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
                                 >
                                     {entry.id}
                                 </button>

@@ -15,6 +15,7 @@ import {
     User,
 } from 'lucide-react';
 import { AppLayout } from '@/Layouts/AppLayout';
+import { PageHeader } from '@/Components/UI/PageHeader';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import { RoleBadge, type UserRoleKey } from '@/Components/UI/Semantics';
@@ -112,15 +113,17 @@ export default function ProfileEdit({ user }: ProfileEditProps) {
     const avatarUrl = user.avatar || user.defaultAvatar;
 
     return (
-        <AppLayout
-            title="Edit Profil & Pengaturan Akun"
-            subtitle="Perbarui identitas personel, foto profil, dan kredensial keamanan akun SPARC v3 Anda"
-        >
+        <AppLayout title="Profil & Pengaturan Akun">
             <Head title="Profil & Keamanan Akun - SPARC" />
 
-            <div className="max-w-2xl mx-auto py-2">
-                <div className="p-6 sm:p-8 rounded-3xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-6">
-                    {/* 1. HaloAPU-Style Circular Avatar with Camera Button Overlay */}
+            <PageHeader
+                title="Profil & Pengaturan Akun"
+                subtitle="Kelola informasi akun, foto profil, dan keamanan kata sandi Anda."
+            />
+
+            <div className="max-w-2xl">
+                <div className="p-6 sm:p-8 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-6">
+                    {/* Circular Avatar with Camera Button Overlay */}
                     <div className="flex flex-col items-center gap-2.5 py-2">
                         <div className="relative group">
                             <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full border-2 border-[var(--md-sys-color-primary)]/20 overflow-hidden bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-center shadow-[var(--md-elevation-1)]">
@@ -131,25 +134,25 @@ export default function ProfileEdit({ user }: ProfileEditProps) {
                                         className="w-full h-full object-cover"
                                     />
                                 ) : (
-                                    <User className="h-12 w-12 text-[var(--md-sys-color-on-surface-muted)]" />
+                                    <User className="h-12 w-12 text-[var(--md-sys-color-on-surface-muted)]" aria-hidden="true" />
                                 )}
                             </div>
 
                             <motion.button
                                 type="button"
-                                whileHover={{ scale: 1.15 }}
-                                whileTap={{ scale: 0.9 }}
+                                whileHover={{ scale: 1.08 }}
+                                whileTap={{ scale: 0.94 }}
                                 transition={{ type: 'spring', stiffness: 400, damping: 20 }}
                                 onClick={() => fileInputRef.current?.click()}
-                                className="absolute bottom-0 right-0 p-2 sm:p-2.5 rounded-full bg-[var(--md-sys-color-primary-filled)] text-white shadow-md hover:brightness-110 transition-all cursor-pointer"
+                                className="absolute bottom-0 right-0 p-2 sm:p-2.5 rounded-full bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)] shadow-[var(--md-elevation-2)] hover:bg-[var(--md-sys-color-primary-hover)] transition-[background-color,transform] duration-150 motion-reduce:transition-none motion-reduce:transform-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2 focus-visible:transition-none active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                                 disabled={uploadingAvatar}
                                 title="Ganti Foto Profil"
                                 aria-label="Ganti Foto Profil"
                             >
                                 {uploadingAvatar ? (
-                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                                 ) : (
-                                    <Camera className="h-4 w-4" />
+                                    <Camera className="h-4 w-4" aria-hidden="true" />
                                 )}
                             </motion.button>
 
@@ -162,7 +165,7 @@ export default function ProfileEdit({ user }: ProfileEditProps) {
                             />
                         </div>
 
-                        <div className="flex items-center gap-2 text-center">
+                        <div className="flex flex-wrap items-center justify-center gap-3 text-center">
                             <p className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
                                 Klik ikon kamera untuk ganti foto
                             </p>
@@ -170,9 +173,10 @@ export default function ProfileEdit({ user }: ProfileEditProps) {
                                 <button
                                     type="button"
                                     onClick={handleResetAvatar}
-                                    className="text-xs text-red-500 hover:underline cursor-pointer font-medium"
+                                    disabled={uploadingAvatar}
+                                    className="text-xs text-[var(--md-sys-color-error)] hover:underline cursor-pointer font-medium rounded px-1.5 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none active:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
-                                    • Reset Foto
+                                    Reset Foto
                                 </button>
                             )}
                         </div>
@@ -212,13 +216,13 @@ export default function ProfileEdit({ user }: ProfileEditProps) {
                                 />
                             </div>
 
-                            {/* Peran Sistem Badge */}
-                            <div className="p-3.5 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] flex items-center justify-between text-xs">
+                            {/* Peran Sistem Tonal Well */}
+                            <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-between text-xs">
                                 <div className="space-y-0.5">
                                     <span className="text-[var(--md-sys-color-on-surface-muted)] font-medium block">
                                         Peran Akses Sistem:
                                     </span>
-                                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                                         Terdaftar sejak {user.createdAt || 'November 2026'}
                                     </span>
                                 </div>
@@ -230,15 +234,15 @@ export default function ProfileEdit({ user }: ProfileEditProps) {
                         <div className="border-t border-[var(--md-sys-color-outline-variant)] pt-4 space-y-3.5">
                             <div className="flex items-center justify-between">
                                 <span className="text-xs font-bold text-[var(--md-sys-color-on-surface)] flex items-center gap-1.5">
-                                    <KeyRound className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
-                                    Ubah Kata Sandi <span className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] font-normal">(opsional)</span>
+                                    <KeyRound className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
+                                    Ubah Kata Sandi <span className="text-xs text-[var(--md-sys-color-on-surface-muted)] font-normal">(opsional)</span>
                                 </span>
                                 <button
                                     type="button"
                                     onClick={() => setShowPassword(!showPassword)}
-                                    className="text-[11px] text-[var(--md-sys-color-primary)] hover:underline flex items-center gap-1 cursor-pointer font-medium"
+                                    className="text-xs text-[var(--md-sys-color-primary)] hover:underline inline-flex items-center gap-1 cursor-pointer font-medium rounded px-1.5 py-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none active:opacity-80"
                                 >
-                                    {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                    {showPassword ? <EyeOff className="w-3.5 h-3.5" aria-hidden="true" /> : <Eye className="w-3.5 h-3.5" aria-hidden="true" />}
                                     {showPassword ? 'Sembunyikan' : 'Tampilkan'}
                                 </button>
                             </div>

@@ -2,10 +2,10 @@ import React, { useMemo, useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
+    ArrowRight,
     CheckCircle2,
     Eye,
     EyeOff,
-    Globe,
     Mail,
     Search,
     Server,
@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { InstagramIcon } from '@/Components/Icons';
 import { AppLayout, type SharedWorkspaceProps } from '@/Layouts/AppLayout';
+import { PageHeader } from '@/Components/UI/PageHeader';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import { Modal } from '@/Components/UI/Modal';
@@ -141,46 +142,54 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
     );
 
     return (
-        <AppLayout
-            title="Team & Integration"
-            subtitle="Direktori anggota tim HUMAS, matriks otorisasi 6-peran SPARC v3, dan pemantauan kapasitas produksi mingguan"
-            actions={
-                can?.inviteTeam ? (
-                    <Button
-                        variant="primary"
-                        size="sm"
-                        icon={<UserPlus className="w-3.5 h-3.5" />}
-                        onClick={() => {
-                            inviteForm.clearErrors();
-                            setInviteModalOpen(true);
-                        }}
-                    >
-                        Undang Anggota
-                    </Button>
-                ) : undefined
-            }
-        >
+        <AppLayout title="Team & Integration">
             <Head title="Team & Integration - SPARC" />
+
+            <PageHeader
+                title="Team & Integration"
+                subtitle="Direktori anggota tim HUMAS, matriks otorisasi 6-peran SPARC v3, dan pemantauan kapasitas produksi mingguan"
+                actions={
+                    can?.inviteTeam ? (
+                        <Button
+                            variant="primary"
+                            size="md"
+                            icon={<UserPlus className="w-4 h-4" aria-hidden="true" />}
+                            onClick={() => {
+                                inviteForm.clearErrors();
+                                setInviteModalOpen(true);
+                            }}
+                        >
+                            Undang Anggota
+                        </Button>
+                    ) : undefined
+                }
+            />
 
             <div className="space-y-5">
                 {/* Summary KPI Strip */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                     <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                        <span className="sparc-eyebrow block">Anggota Tim Terdaftar</span>
-                        <span className="sparc-code-id text-2xl font-black text-[var(--md-sys-color-on-surface)] mt-1 block">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                            Anggota tim terdaftar
+                        </span>
+                        <span className="sparc-code-id tabular-nums text-2xl font-black text-[var(--md-sys-color-on-surface)] mt-1 block">
                             {team.length} personel
                         </span>
                     </div>
                     <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                        <span className="sparc-eyebrow block">Konten Dalam Alur Aktif</span>
-                        <span className="sparc-code-id text-2xl font-black text-[var(--md-sys-color-primary)] mt-1 block">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                            Konten dalam alur aktif
+                        </span>
+                        <span className="sparc-code-id tabular-nums text-2xl font-black text-[var(--md-sys-color-primary)] mt-1 block">
                             {contentItems.filter((c) => c.status !== 'published').length} rencana
                         </span>
                     </div>
                     <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                        <span className="sparc-eyebrow block">Beban Tugas Melewati Tenggat</span>
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                            Tugas melewati tenggat
+                        </span>
                         <span
-                            className={`sparc-code-id text-2xl font-black mt-1 block ${
+                            className={`sparc-code-id tabular-nums text-2xl font-black mt-1 block ${
                                 totalOverdue > 0
                                     ? 'text-[var(--md-sys-color-error)]'
                                     : 'text-[var(--md-sys-color-secondary)]'
@@ -195,19 +204,19 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
-                            <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 via-pink-500 to-purple-600 text-white flex items-center justify-center shrink-0">
+                            <span className="w-9 h-9 rounded-xl bg-[var(--sparc-pastel-pink-bg)] text-[var(--md-sys-color-error)] border border-[var(--sparc-pastel-pink-bd)] flex items-center justify-center shrink-0">
                                 <InstagramIcon className="w-4 h-4" />
                             </span>
                             <div className="min-w-0">
-                                <div className="flex items-center gap-2 text-xs">
+                                <div className="flex flex-wrap items-center gap-2 text-xs">
                                     <span className="font-bold text-[var(--md-sys-color-on-surface)]">
                                         Instagram Graph API
                                     </span>
                                     <span
-                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                                             props.instagramStatus?.connected
-                                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                                : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                                ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
+                                                : 'bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]'
                                         }`}
                                     >
                                         {props.instagramStatus?.connected
@@ -215,53 +224,62 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                                             : 'Belum Terhubung'}
                                     </span>
                                 </div>
-                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate mt-0.5">
-                                    {props.instagramStatus?.connected
-                                        ? `${(props.instagramStatus.followersCount ?? 0).toLocaleString('id-ID')} pengikut • Sync: ${props.instagramStatus.lastSyncedAt || 'Aktif'}`
-                                        : 'Hubungkan akun Instagram Bisnis di Pengaturan untuk sinkronisasi otomatis.'}
-                                </p>
+                                {props.instagramStatus?.connected ? (
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[var(--md-sys-color-on-surface-muted)] mt-0.5 tabular-nums">
+                                        <span>{(props.instagramStatus.followersCount ?? 0).toLocaleString('id-ID')} pengikut</span>
+                                        <span>Sync: {props.instagramStatus.lastSyncedAt || 'Aktif'}</span>
+                                    </div>
+                                ) : (
+                                    <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate mt-0.5">
+                                        Hubungkan akun Instagram Bisnis di Pengaturan untuk sinkronisasi otomatis.
+                                    </p>
+                                )}
                             </div>
                         </div>
                         <Link
                             href={props.instagramStatus?.connected ? '/instagram/library' : can?.manageSettings ? '/settings' : '/report'}
-                            className="text-xs font-bold text-[var(--md-sys-color-primary)] hover:underline whitespace-nowrap shrink-0"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline whitespace-nowrap shrink-0 rounded-md px-1.5 py-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none active:opacity-80"
                         >
-                            {props.instagramStatus?.connected ? 'Lihat Konten →' : can?.manageSettings ? 'Pengaturan →' : 'Laporan →'}
+                            <span>
+                                {props.instagramStatus?.connected ? 'Lihat Konten' : can?.manageSettings ? 'Pengaturan' : 'Laporan'}
+                            </span>
+                            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                         </Link>
                     </div>
 
                     <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
-                            <span className="w-9 h-9 rounded-xl bg-blue-600/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                                <Server className="w-4 h-4" />
+                            <span className="w-9 h-9 rounded-xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+                                <Server className="w-4 h-4" aria-hidden="true" />
                             </span>
                             <div className="min-w-0">
-                                <div className="flex items-center gap-2 text-xs">
+                                <div className="flex flex-wrap items-center gap-2 text-xs">
                                     <span className="font-bold text-[var(--md-sys-color-on-surface)]">
                                         REST API HALO APU
                                     </span>
                                     <span
-                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                                             haloApuStatus?.isEnabled
-                                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                                : 'bg-zinc-500/15 text-zinc-600 dark:text-zinc-400'
+                                                ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
+                                                : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
                                         }`}
                                     >
                                         {haloApuStatus?.isEnabled ? 'Aktif' : 'Nonaktif'}
                                     </span>
                                 </div>
-                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate mt-0.5">
+                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate mt-0.5 tabular-nums">
                                     {haloApuStatus?.isEnabled
-                                        ? `Sync terakhir: ${haloApuStatus.lastSyncAt || '—'}`
+                                        ? `Sync terakhir: ${haloApuStatus.lastSyncAt || '-'}`
                                         : 'Konfigurasi webhook & sinkronisasi tiket di menu Pengaturan.'}
                                 </p>
                             </div>
                         </div>
                         <Link
                             href="/incoming"
-                            className="text-xs font-bold text-[var(--md-sys-color-primary)] hover:underline whitespace-nowrap shrink-0"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline whitespace-nowrap shrink-0 rounded-md px-1.5 py-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none active:opacity-80"
                         >
-                            Tiket Masuk →
+                            <span>Tiket Masuk</span>
+                            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                         </Link>
                     </div>
                 </div>
@@ -270,13 +288,13 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                         <div className="flex items-center justify-between">
                             <div>
                                 <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                                    Kapasitas Beban Kerja Tim Minggu Ini (Khusus Pimpinan & Admin)
+                                    Kapasitas Beban Kerja Tim Minggu Ini (Khusus Pimpinan &amp; Admin)
                                 </h3>
                                 <p className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
                                     Deteksi dini anggota yang membutuhkan realokasi PIC produksi
                                 </p>
                             </div>
-                            <Shield className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
+                            <Shield className="w-4 h-4 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -293,7 +311,7 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                                     return (
                                         <div
                                             key={member.id}
-                                            className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] space-y-2.5"
+                                            className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] space-y-2.5"
                                         >
                                             <div className="flex items-center justify-between gap-2">
                                                 <div className="flex items-center gap-2 min-w-0">
@@ -306,28 +324,28 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                                                         <p className="text-xs font-bold text-[var(--md-sys-color-on-surface)] truncate">
                                                             {member.name}
                                                         </p>
-                                                        <p className="text-[10px] text-[var(--md-sys-color-on-surface-muted)]">
+                                                        <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
                                                             {ROLE_META[member.primaryRole]?.label}
                                                         </p>
                                                     </div>
                                                 </div>
                                                 {overloaded ? (
-                                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]">
-                                                        <AlertTriangle className="w-3 h-3" /> Padat
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]">
+                                                        <AlertTriangle className="w-3 h-3" aria-hidden="true" /> Padat
                                                     </span>
                                                 ) : (
-                                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
-                                                        <CheckCircle2 className="w-3 h-3" /> Optimal
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
+                                                        <CheckCircle2 className="w-3 h-3" aria-hidden="true" /> Optimal
                                                     </span>
                                                 )}
                                             </div>
 
                                             <div>
                                                 <div className="flex items-center justify-between text-[11px] mb-1">
-                                                    <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                                                    <span className="text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                                                         Estimasi {member.effortHours}j / {member.capacityHours}j
                                                     </span>
-                                                    <span className="sparc-code-id font-bold text-[var(--md-sys-color-on-surface)]">
+                                                    <span className="sparc-code-id tabular-nums font-bold text-[var(--md-sys-color-on-surface)]">
                                                         {pct}%
                                                     </span>
                                                 </div>
@@ -352,14 +370,14 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                 {/* Search & Role Filter */}
                 <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3.5 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="relative flex-1 max-w-sm">
-                        <Search className="w-4 h-4 absolute left-3 top-2.5 text-[var(--md-sys-color-on-surface-muted)] pointer-events-none" />
+                        <Search className="w-4 h-4 absolute left-3 top-2.5 text-[var(--md-sys-color-on-surface-muted)] pointer-events-none" aria-hidden="true" />
                         <input
                             type="search"
                             aria-label="Cari nama atau email anggota tim"
-                            placeholder="Cari nama atau email kedinasan..."
+                            placeholder="Cari nama atau email kedinasan…"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full h-9 pl-9 pr-3 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 text-[var(--md-sys-color-on-surface)]"
+                            className="w-full h-9 pl-9 pr-3 text-xs bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] rounded-lg outline-none hover:border-[var(--md-sys-color-outline)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:border-[var(--md-sys-color-primary)] focus-visible:transition-none disabled:opacity-50 text-[var(--md-sys-color-on-surface)]"
                         />
                     </div>
 
@@ -367,7 +385,7 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                         aria-label="Filter berdasarkan peran RBAC"
                         value={roleFilter}
                         onChange={(e) => setRoleFilter(e.target.value as 'all' | UserRoleKey)}
-                        className="h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-3 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer"
+                        className="h-9 text-xs bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-3 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer outline-none hover:border-[var(--md-sys-color-outline)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <option value="all">Peran: Semua Anggota</option>
                         {ROLE_KEYS.map((rk) => (
@@ -383,7 +401,7 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-xs border-collapse">
                             <thead>
-                                <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-[11px] font-bold text-[var(--md-sys-color-on-surface-variant)] uppercase tracking-wider">
+                                <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                                     <th className="py-3 px-4">Personel HUMAS</th>
                                     <th className="py-3 px-3">Peran RBAC</th>
                                     <th className="py-3 px-3 text-right">Tugas Aktif</th>
@@ -399,7 +417,7 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                                 {filteredTeam.length === 0 ? (
                                     <tr>
                                         <td colSpan={can?.inviteTeam ? 7 : 6} className="py-10 text-center text-[var(--md-sys-color-on-surface-muted)]">
-                                            <Users className="w-7 h-7 mx-auto mb-2 opacity-60" />
+                                            <Users className="w-7 h-7 mx-auto mb-2 opacity-60" aria-hidden="true" />
                                             Tidak ada personel yang sesuai filter pencarian.
                                         </td>
                                     </tr>
@@ -418,7 +436,7 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                                                             {member.name}
                                                         </div>
                                                         <div className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] flex items-center gap-1">
-                                                            <Mail className="w-3 h-3" />
+                                                            <Mail className="w-3 h-3" aria-hidden="true" />
                                                             {member.email}
                                                         </div>
                                                     </div>
@@ -431,14 +449,14 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                                                     ))}
                                                 </div>
                                             </td>
-                                            <td className="py-3.5 px-3 text-right sparc-code-id font-bold text-[var(--md-sys-color-on-surface)]">
+                                            <td className="py-3.5 px-3 text-right sparc-code-id tabular-nums font-bold text-[var(--md-sys-color-on-surface)]">
                                                 {member.activeTasks}
                                             </td>
-                                            <td className="py-3.5 px-3 text-right sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
+                                            <td className="py-3.5 px-3 text-right sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                                                 {member.dueThisWeek}
                                             </td>
                                             <td
-                                                className={`py-3.5 px-3 text-right sparc-code-id font-bold ${
+                                                className={`py-3.5 px-3 text-right sparc-code-id tabular-nums font-bold ${
                                                     member.overdueTasks > 0
                                                         ? 'text-[var(--md-sys-color-error)]'
                                                         : 'text-[var(--md-sys-color-on-surface-muted)]'
@@ -464,7 +482,7 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                                                                     e.target.value as UserRoleKey
                                                                 )
                                                             }
-                                                            className="text-[11px] font-semibold bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2 py-1 cursor-pointer focus:ring-1 focus:ring-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-surface)]"
+                                                            className="h-9 text-xs font-medium bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2.5 cursor-pointer outline-none hover:border-[var(--md-sys-color-outline)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none disabled:opacity-50 disabled:cursor-not-allowed text-[var(--md-sys-color-on-surface)]"
                                                         >
                                                             {ROLE_KEYS.map((rk) => (
                                                                 <option key={rk} value={rk}>
@@ -476,10 +494,11 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                                                             <button
                                                                 type="button"
                                                                 title={`Hapus ${member.name}`}
+                                                                aria-label={`Hapus ${member.name}`}
                                                                 onClick={() => setDeleteTarget(member)}
-                                                                className="p-1.5 rounded-lg text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                                                className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/50 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none active:scale-95"
                                                             >
-                                                                <Trash2 className="w-3.5 h-3.5" />
+                                                                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                                                             </button>
                                                         )}
                                                     </div>
@@ -495,7 +514,6 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
             </div>
 
             {/* Invite Member Modal (`POST /team/invite`) */}
-            {/* Modal Tambah / Undang Personel (Format Bersih & Terarah seperti HaloAPU) */}
             <Modal
                 isOpen={inviteModalOpen}
                 onClose={() => setInviteModalOpen(false)}
@@ -523,7 +541,7 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                         error={inviteForm.errors.email}
                     />
 
-                    {/* Role Selection Dropdown (Format Standar seperti HaloAPU) */}
+                    {/* Role Selection Dropdown */}
                     <div className="space-y-1.5">
                         <label htmlFor="invite-role" className="block text-xs font-bold text-[var(--md-sys-color-on-surface)]">
                             Peran / Hak Akses
@@ -539,7 +557,7 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                                     roles: [newRole],
                                 }));
                             }}
-                            className="w-full h-9 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] px-3 text-xs text-[var(--md-sys-color-on-surface)] font-medium outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 cursor-pointer"
+                            className="w-full h-9 rounded-lg border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] px-3 text-xs text-[var(--md-sys-color-on-surface)] font-medium outline-none hover:border-[var(--md-sys-color-outline)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none disabled:opacity-50 cursor-pointer"
                         >
                             {ROLE_KEYS.map((rk) => (
                                 <option key={rk} value={rk}>
@@ -552,7 +570,7 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                         </p>
                     </div>
 
-                    {/* Password Input with Auto Generate (Persis HaloAPU) */}
+                    {/* Password Input with Auto Generate */}
                     <div className="space-y-1.5 pt-1">
                         <div className="flex items-center justify-between">
                             <label htmlFor="invite-password" className="block text-xs font-bold text-[var(--md-sys-color-on-surface)]">
@@ -561,9 +579,9 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                             <button
                                 type="button"
                                 onClick={handleGeneratePassword}
-                                className="text-[11px] text-[var(--md-sys-color-primary)] hover:underline font-bold flex items-center gap-1 cursor-pointer"
+                                className="text-[11px] text-[var(--md-sys-color-primary)] hover:underline font-bold inline-flex items-center gap-1 cursor-pointer rounded px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:transition-none active:opacity-80"
                             >
-                                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                                <Sparkles className="w-3.5 h-3.5 text-[var(--md-sys-color-tertiary)]" aria-hidden="true" />
                                 Auto Generate
                             </button>
                         </div>
@@ -574,19 +592,19 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                                 value={inviteForm.data.password}
                                 onChange={(e) => inviteForm.setData('password', e.target.value)}
                                 placeholder="Kosongkan jika ingin sistem mengacak otomatis"
-                                className="w-full h-9 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] px-3 pr-9 text-xs text-[var(--md-sys-color-on-surface)] outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25 font-mono"
+                                className="w-full h-9 rounded-lg border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] px-3 pr-9 text-xs text-[var(--md-sys-color-on-surface)] outline-none hover:border-[var(--md-sys-color-outline)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:border-[var(--md-sys-color-primary)] focus-visible:transition-none disabled:opacity-50 font-mono"
                             />
                             <button
                                 type="button"
                                 onClick={() => setShowPassword(!showPassword)}
                                 aria-label="Tampilkan kata sandi"
-                                className="absolute right-2.5 top-2 text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer"
+                                className="absolute right-2.5 top-2 text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer rounded p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:transition-none active:opacity-80"
                             >
-                                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                             </button>
                         </div>
                         {inviteForm.data.password && (
-                            <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium block">
+                            <span className="text-[11px] text-[var(--md-sys-color-tertiary)] font-medium block">
                                 Pastikan Anda menyalin kata sandi ini untuk diberikan ke personel terkait.
                             </span>
                         )}
@@ -607,7 +625,7 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                             variant="primary"
                             size="md"
                             isLoading={inviteForm.processing}
-                            icon={<UserPlus className="w-3.5 h-3.5" />}
+                            icon={<UserPlus className="w-3.5 h-3.5" aria-hidden="true" />}
                         >
                             Simpan Personel
                         </Button>
@@ -627,7 +645,7 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                     <Button
                         type="button"
                         variant="secondary"
-                        size="sm"
+                        size="md"
                         disabled={isDeleting}
                         onClick={() => setDeleteTarget(null)}
                     >
@@ -636,8 +654,8 @@ export default function TeamIndex({ team = [], contentItems = [], haloApuStatus 
                     <Button
                         type="button"
                         variant="danger"
-                        size="sm"
-                        icon={<Trash2 className="w-3.5 h-3.5" />}
+                        size="md"
+                        icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
                         isLoading={isDeleting}
                         onClick={handleConfirmDelete}
                     >

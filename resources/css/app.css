@@ -1,3 +1,6 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: brand · redesign: full · v2.0.0 */
+/* Critique: moved module actions from crowded global navbar to per-module PageHeader toolbars, harmonized control radii, removed tracked-caps eyebrows, transition-all, and literal color leaks. */
+
 @import 'tailwindcss';
 
 @source '../views/**/*.blade.php';
@@ -12,6 +15,7 @@
    ========================================================================== */
 :root {
     color-scheme: light;
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
 
     /* Brand Primary (SPARC Royal Blue) */
     --md-sys-color-primary: #1546D8;
@@ -43,6 +47,11 @@
     --md-sys-color-info: #0369A1;
     --md-sys-color-info-container: #E0F2FE;
     --md-sys-color-on-info-container: #082F49;
+
+    /* Brand Accent & Inverse Surfaces */
+    --sparc-brand-yellow: #D97706;
+    --md-sys-color-inverse-surface: #0F172A;
+    --md-sys-color-inverse-on-surface: #FFFFFF;
 
     /* MD3 Tonal Background & 5-Level Surface Hierarchy (Calm Editorial Light) */
     --md-sys-color-background: #F5F7FA;
@@ -111,11 +120,121 @@
     --sparc-priority-low-fg: #64748B;
     --sparc-priority-low-bd: #E2E8F0;
 
+    /* Bento, Shimmer & Pastel Card Tokens */
+    --sparc-shimmer-highlight: rgba(255, 255, 255, 0.35);
+    --sparc-bento-border: rgba(221, 227, 237, 0.85);
+    --sparc-bento-shadow: 0 2px 14px -3px rgba(15, 23, 42, 0.045), 0 1px 3px 0 rgba(15, 23, 42, 0.025);
+
+    --sparc-pastel-peach-bg: #FFF4EB;
+    --sparc-pastel-peach-bd: #FDE4CF;
+    --sparc-pastel-blue-bg: #EDF6FF;
+    --sparc-pastel-blue-bd: #D6E8FF;
+    --sparc-pastel-pink-bg: #FDF2F8;
+    --sparc-pastel-pink-bd: #FCE1F0;
+    --sparc-pastel-mint-bg: #ECFDF5;
+    --sparc-pastel-mint-bd: #CCFBF1;
+
+    /* Dark Mode Token Sources (Referenced via var() in .dark) */
+    --sparc-dark-primary: #7BA4FF;
+    --sparc-dark-primary-filled: #295BE7;
+    --sparc-dark-primary-hover: #3B6DF5;
+    --sparc-dark-on-primary: #FFFFFF;
+    --sparc-dark-primary-container: #172B59;
+    --sparc-dark-on-primary-container: #DCE7FF;
+
+    --sparc-dark-secondary: #34D399;
+    --sparc-dark-on-secondary: #022C22;
+    --sparc-dark-secondary-container: #0B3829;
+    --sparc-dark-on-secondary-container: #B7F5DC;
+
+    --sparc-dark-tertiary: #FBBF24;
+    --sparc-dark-on-tertiary: #3E1F00;
+    --sparc-dark-tertiary-container: #422908;
+    --sparc-dark-on-tertiary-container: #FDE68A;
+
+    --sparc-dark-error: #FB7185;
+    --sparc-dark-on-error: #4C0519;
+    --sparc-dark-error-container: #4B1322;
+    --sparc-dark-on-error-container: #FECDD3;
+
+    --sparc-dark-info: #38BDF8;
+    --sparc-dark-info-container: #0C354E;
+    --sparc-dark-on-info-container: #BAE6FD;
+
+    --sparc-dark-inverse-surface: #F1F5F9;
+    --sparc-dark-inverse-on-surface: #0F172A;
+
+    --sparc-dark-background: #0B101B;
+    --sparc-dark-on-background: #F1F5F9;
+    --sparc-dark-surface: #121929;
+    --sparc-dark-surface-dim: #0B101B;
+    --sparc-dark-surface-bright: #25324B;
+    --sparc-dark-surface-container-lowest: #090D16;
+    --sparc-dark-surface-container-low: #101726;
+    --sparc-dark-surface-container: #151E30;
+    --sparc-dark-surface-container-high: #1C273D;
+    --sparc-dark-surface-container-highest: #25334E;
+
+    --sparc-dark-on-surface: #F1F5F9;
+    --sparc-dark-surface-variant: #1A2438;
+    --sparc-dark-on-surface-variant: #94A3B8;
+    --sparc-dark-on-surface-muted: #64748B;
+    --sparc-dark-on-surface-disabled: #475569;
+
+    --sparc-dark-outline: #475569;
+    --sparc-dark-outline-variant: #222F46;
+    --sparc-dark-scrim: rgba(2, 6, 23, 0.7);
+
+    --sparc-dark-status-inbox-bg: #1E293B;
+    --sparc-dark-status-inbox-fg: #CBD5E1;
+    --sparc-dark-status-inbox-bd: #334155;
+    --sparc-dark-status-briefing-bg: #0C2D48;
+    --sparc-dark-status-briefing-fg: #7DD3FC;
+    --sparc-dark-status-briefing-bd: #075985;
+    --sparc-dark-status-production-bg: #172554;
+    --sparc-dark-status-production-fg: #93C5FD;
+    --sparc-dark-status-production-bd: #1E40AF;
+    --sparc-dark-status-review-bg: #3F2708;
+    --sparc-dark-status-review-fg: #FCD34D;
+    --sparc-dark-status-review-bd: #78350F;
+    --sparc-dark-status-ready-bg: #0A3634;
+    --sparc-dark-status-ready-fg: #5EEAD4;
+    --sparc-dark-status-ready-bd: #115E59;
+    --sparc-dark-status-published-bg: #0A3622;
+    --sparc-dark-status-published-fg: #86EFAC;
+    --sparc-dark-status-published-bd: #14532D;
+
+    --sparc-dark-priority-critical-bg: #450A1B;
+    --sparc-dark-priority-critical-fg: #FDA4AF;
+    --sparc-dark-priority-critical-bd: #881337;
+    --sparc-dark-priority-high-bg: #431807;
+    --sparc-dark-priority-high-fg: #FDBA74;
+    --sparc-dark-priority-high-bd: #7C2D12;
+    --sparc-dark-priority-normal-fg: #94A3B8;
+    --sparc-dark-priority-normal-bd: #334155;
+    --sparc-dark-priority-low-fg: #64748B;
+    --sparc-dark-priority-low-bd: #1E293B;
+
+    --sparc-dark-elevation-1: 0 1px 3px 0 rgba(0, 0, 0, 0.35), 0 1px 2px -1px rgba(0, 0, 0, 0.3);
+    --sparc-dark-elevation-2: 0 4px 10px -1px rgba(0, 0, 0, 0.42), 0 2px 4px -2px rgba(0, 0, 0, 0.32);
+    --sparc-dark-elevation-3: 0 10px 22px -3px rgba(0, 0, 0, 0.5), 0 4px 8px -4px rgba(0, 0, 0, 0.38);
+    --sparc-dark-elevation-4: 0 18px 36px -6px rgba(0, 0, 0, 0.62), 0 6px 14px -4px rgba(0, 0, 0, 0.45);
+
+    --sparc-dark-shimmer-highlight: rgba(148, 163, 184, 0.14);
+    --sparc-dark-pastel-peach-bg: rgba(120, 53, 15, 0.24);
+    --sparc-dark-pastel-peach-bd: rgba(217, 119, 6, 0.28);
+    --sparc-dark-pastel-blue-bg: rgba(12, 74, 110, 0.26);
+    --sparc-dark-pastel-blue-bd: rgba(56, 189, 248, 0.26);
+    --sparc-dark-pastel-pink-bg: rgba(131, 24, 67, 0.24);
+    --sparc-dark-pastel-pink-bd: rgba(244, 114, 182, 0.26);
+    --sparc-dark-pastel-mint-bg: rgba(6, 78, 59, 0.26);
+    --sparc-dark-pastel-mint-bd: rgba(52, 211, 153, 0.26);
+
     /* Component Radii & Spacing Tokens */
     --sparc-radius-xs: 0.375rem;
     --sparc-radius-sm: 0.625rem;
     --sparc-radius-md: 0.875rem;
-    --sparc-radius-lg: 1.125rem;
+    --sparc-radius-lg: 1rem;
     --sparc-radius-xl: 1.375rem;
 
     /* MD3 Elevation Tokens (Subtle & Calm) */
@@ -142,114 +261,133 @@
     color-scheme: dark;
 
     /* Brand Primary (Accessible Dark Mode Tonal Adaptation) */
-    --md-sys-color-primary: #7BA4FF;
-    --md-sys-color-primary-filled: #295BE7;
-    --md-sys-color-primary-hover: #3B6DF5;
-    --md-sys-color-on-primary: #FFFFFF;
-    --md-sys-color-primary-container: #172B59;
-    --md-sys-color-on-primary-container: #DCE7FF;
+    --md-sys-color-primary: var(--sparc-dark-primary);
+    --md-sys-color-primary-filled: var(--sparc-dark-primary-filled);
+    --md-sys-color-primary-hover: var(--sparc-dark-primary-hover);
+    --md-sys-color-on-primary: var(--sparc-dark-on-primary);
+    --md-sys-color-primary-container: var(--sparc-dark-primary-container);
+    --md-sys-color-on-primary-container: var(--sparc-dark-on-primary-container);
 
     /* Secondary */
-    --md-sys-color-secondary: #34D399;
-    --md-sys-color-on-secondary: #022C22;
-    --md-sys-color-secondary-container: #0B3829;
-    --md-sys-color-on-secondary-container: #B7F5DC;
+    --md-sys-color-secondary: var(--sparc-dark-secondary);
+    --md-sys-color-on-secondary: var(--sparc-dark-on-secondary);
+    --md-sys-color-secondary-container: var(--sparc-dark-secondary-container);
+    --md-sys-color-on-secondary-container: var(--sparc-dark-on-secondary-container);
 
     /* Tertiary / Warning */
-    --md-sys-color-tertiary: #FBBF24;
-    --md-sys-color-on-tertiary: #3E1F00;
-    --md-sys-color-tertiary-container: #422908;
-    --md-sys-color-on-tertiary-container: #FDE68A;
+    --md-sys-color-tertiary: var(--sparc-dark-tertiary);
+    --md-sys-color-on-tertiary: var(--sparc-dark-on-tertiary);
+    --md-sys-color-tertiary-container: var(--sparc-dark-tertiary-container);
+    --md-sys-color-on-tertiary-container: var(--sparc-dark-on-tertiary-container);
 
     /* Error */
-    --md-sys-color-error: #FB7185;
-    --md-sys-color-on-error: #4C0519;
-    --md-sys-color-error-container: #4B1322;
-    --md-sys-color-on-error-container: #FECDD3;
+    --md-sys-color-error: var(--sparc-dark-error);
+    --md-sys-color-on-error: var(--sparc-dark-on-error);
+    --md-sys-color-error-container: var(--sparc-dark-error-container);
+    --md-sys-color-on-error-container: var(--sparc-dark-on-error-container);
 
     /* Info */
-    --md-sys-color-info: #38BDF8;
-    --md-sys-color-info-container: #0C354E;
-    --md-sys-color-on-info-container: #BAE6FD;
+    --md-sys-color-info: var(--sparc-dark-info);
+    --md-sys-color-info-container: var(--sparc-dark-info-container);
+    --md-sys-color-on-info-container: var(--sparc-dark-on-info-container);
 
-    /* MD3 Tonal Background & 5-Level Surface Hierarchy (Cool Slate Obsidian, Never Pure #000) */
-    --md-sys-color-background: #0B101B;
-    --md-sys-color-on-background: #F1F5F9;
+    /* Inverse Surfaces */
+    --md-sys-color-inverse-surface: var(--sparc-dark-inverse-surface);
+    --md-sys-color-inverse-on-surface: var(--sparc-dark-inverse-on-surface);
 
-    --md-sys-color-surface: #121929;
-    --md-sys-color-surface-dim: #0B101B;
-    --md-sys-color-surface-bright: #25324B;
-    --md-sys-color-surface-container-lowest: #090D16;
-    --md-sys-color-surface-container-low: #101726;
-    --md-sys-color-surface-container: #151E30;
-    --md-sys-color-surface-container-high: #1C273D;
-    --md-sys-color-surface-container-highest: #25334E;
+    /* MD3 Tonal Background & 5-Level Surface Hierarchy */
+    --md-sys-color-background: var(--sparc-dark-background);
+    --md-sys-color-on-background: var(--sparc-dark-on-background);
 
-    --md-sys-color-on-surface: #F1F5F9;
-    --md-sys-color-surface-variant: #1A2438;
-    --md-sys-color-on-surface-variant: #94A3B8;
-    --md-sys-color-on-surface-muted: #64748B;
-    --md-sys-color-on-surface-disabled: #475569;
+    --md-sys-color-surface: var(--sparc-dark-surface);
+    --md-sys-color-surface-dim: var(--sparc-dark-surface-dim);
+    --md-sys-color-surface-bright: var(--sparc-dark-surface-bright);
+    --md-sys-color-surface-container-lowest: var(--sparc-dark-surface-container-lowest);
+    --md-sys-color-surface-container-low: var(--sparc-dark-surface-container-low);
+    --md-sys-color-surface-container: var(--sparc-dark-surface-container);
+    --md-sys-color-surface-container-high: var(--sparc-dark-surface-container-high);
+    --md-sys-color-surface-container-highest: var(--sparc-dark-surface-container-highest);
+
+    --md-sys-color-on-surface: var(--sparc-dark-on-surface);
+    --md-sys-color-surface-variant: var(--sparc-dark-surface-variant);
+    --md-sys-color-on-surface-variant: var(--sparc-dark-on-surface-variant);
+    --md-sys-color-on-surface-muted: var(--sparc-dark-on-surface-muted);
+    --md-sys-color-on-surface-disabled: var(--sparc-dark-on-surface-disabled);
 
     /* Outlines & Scrim */
-    --md-sys-color-outline: #475569;
-    --md-sys-color-outline-variant: #222F46;
-    --md-sys-color-scrim: rgba(2, 6, 23, 0.7);
+    --md-sys-color-outline: var(--sparc-dark-outline);
+    --md-sys-color-outline-variant: var(--sparc-dark-outline-variant);
+    --md-sys-color-scrim: var(--sparc-dark-scrim);
 
     /* Workflow Status Tokens (Dark Tonal Hierarchy) */
-    --sparc-status-inbox-bg: #1E293B;
-    --sparc-status-inbox-fg: #CBD5E1;
-    --sparc-status-inbox-bd: #334155;
+    --sparc-status-inbox-bg: var(--sparc-dark-status-inbox-bg);
+    --sparc-status-inbox-fg: var(--sparc-dark-status-inbox-fg);
+    --sparc-status-inbox-bd: var(--sparc-dark-status-inbox-bd);
 
-    --sparc-status-briefing-bg: #0C2D48;
-    --sparc-status-briefing-fg: #7DD3FC;
-    --sparc-status-briefing-bd: #075985;
+    --sparc-status-briefing-bg: var(--sparc-dark-status-briefing-bg);
+    --sparc-status-briefing-fg: var(--sparc-dark-status-briefing-fg);
+    --sparc-status-briefing-bd: var(--sparc-dark-status-briefing-bd);
 
-    --sparc-status-production-bg: #172554;
-    --sparc-status-production-fg: #93C5FD;
-    --sparc-status-production-bd: #1E40AF;
+    --sparc-status-production-bg: var(--sparc-dark-status-production-bg);
+    --sparc-status-production-fg: var(--sparc-dark-status-production-fg);
+    --sparc-status-production-bd: var(--sparc-dark-status-production-bd);
 
-    --sparc-status-review-bg: #3F2708;
-    --sparc-status-review-fg: #FCD34D;
-    --sparc-status-review-bd: #78350F;
+    --sparc-status-review-bg: var(--sparc-dark-status-review-bg);
+    --sparc-status-review-fg: var(--sparc-dark-status-review-fg);
+    --sparc-status-review-bd: var(--sparc-dark-status-review-bd);
 
-    --sparc-status-ready-bg: #0A3634;
-    --sparc-status-ready-fg: #5EEAD4;
-    --sparc-status-ready-bd: #115E59;
+    --sparc-status-ready-bg: var(--sparc-dark-status-ready-bg);
+    --sparc-status-ready-fg: var(--sparc-dark-status-ready-fg);
+    --sparc-status-ready-bd: var(--sparc-dark-status-ready-bd);
 
-    --sparc-status-published-bg: #0A3622;
-    --sparc-status-published-fg: #86EFAC;
-    --sparc-status-published-bd: #14532D;
+    --sparc-status-published-bg: var(--sparc-dark-status-published-bg);
+    --sparc-status-published-fg: var(--sparc-dark-status-published-fg);
+    --sparc-status-published-bd: var(--sparc-dark-status-published-bd);
 
     /* Priority Tokens (Dark Mode) */
-    --sparc-priority-critical-bg: #450A1B;
-    --sparc-priority-critical-fg: #FDA4AF;
-    --sparc-priority-critical-bd: #881337;
+    --sparc-priority-critical-bg: var(--sparc-dark-priority-critical-bg);
+    --sparc-priority-critical-fg: var(--sparc-dark-priority-critical-fg);
+    --sparc-priority-critical-bd: var(--sparc-dark-priority-critical-bd);
 
-    --sparc-priority-high-bg: #431807;
-    --sparc-priority-high-fg: #FDBA74;
-    --sparc-priority-high-bd: #7C2D12;
+    --sparc-priority-high-bg: var(--sparc-dark-priority-high-bg);
+    --sparc-priority-high-fg: var(--sparc-dark-priority-high-fg);
+    --sparc-priority-high-bd: var(--sparc-dark-priority-high-bd);
 
     --sparc-priority-normal-bg: transparent;
-    --sparc-priority-normal-fg: #94A3B8;
-    --sparc-priority-normal-bd: #334155;
+    --sparc-priority-normal-fg: var(--sparc-dark-priority-normal-fg);
+    --sparc-priority-normal-bd: var(--sparc-dark-priority-normal-bd);
 
     --sparc-priority-low-bg: transparent;
-    --sparc-priority-low-fg: #64748B;
-    --sparc-priority-low-bd: #1E293B;
+    --sparc-priority-low-fg: var(--sparc-dark-priority-low-fg);
+    --sparc-priority-low-bd: var(--sparc-dark-priority-low-bd);
 
-    /* MD3 Dark Elevation Tokens */
-    --md-elevation-1: 0 1px 3px 0 rgba(0, 0, 0, 0.35), 0 1px 2px -1px rgba(0, 0, 0, 0.3);
-    --md-elevation-2: 0 4px 10px -1px rgba(0, 0, 0, 0.42), 0 2px 4px -2px rgba(0, 0, 0, 0.32);
-    --md-elevation-3: 0 10px 22px -3px rgba(0, 0, 0, 0.5), 0 4px 8px -4px rgba(0, 0, 0, 0.38);
-    --md-elevation-4: 0 18px 36px -6px rgba(0, 0, 0, 0.62), 0 6px 14px -4px rgba(0, 0, 0, 0.45);
+    /* MD3 Dark Elevation & Surface Tokens */
+    --md-elevation-1: var(--sparc-dark-elevation-1);
+    --md-elevation-2: var(--sparc-dark-elevation-2);
+    --md-elevation-3: var(--sparc-dark-elevation-3);
+    --md-elevation-4: var(--sparc-dark-elevation-4);
+
+    --sparc-shimmer-highlight: var(--sparc-dark-shimmer-highlight);
+    --sparc-bento-border: var(--sparc-dark-outline-variant);
+    --sparc-bento-shadow: var(--sparc-dark-elevation-1);
+
+    --sparc-pastel-peach-bg: var(--sparc-dark-pastel-peach-bg);
+    --sparc-pastel-peach-bd: var(--sparc-dark-pastel-peach-bd);
+    --sparc-pastel-blue-bg: var(--sparc-dark-pastel-blue-bg);
+    --sparc-pastel-blue-bd: var(--sparc-dark-pastel-blue-bd);
+    --sparc-pastel-pink-bg: var(--sparc-dark-pastel-pink-bg);
+    --sparc-pastel-pink-bd: var(--sparc-dark-pastel-pink-bd);
+    --sparc-pastel-mint-bg: var(--sparc-dark-pastel-mint-bg);
+    --sparc-pastel-mint-bd: var(--sparc-dark-pastel-mint-bd);
 }
 
 @theme inline {
-    --color-sparc-blue: #1546D8;
-    --color-sparc-green: #057A55;
-    --color-sparc-red: #BE123C;
-    --color-sparc-yellow: #D97706;
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+
+    --color-sparc-blue: var(--md-sys-color-primary-filled);
+    --color-sparc-green: var(--md-sys-color-secondary);
+    --color-sparc-red: var(--md-sys-color-error);
+    --color-sparc-yellow: var(--sparc-brand-yellow);
 
     --color-md-primary: var(--md-sys-color-primary);
     --color-md-primary-filled: var(--md-sys-color-primary-filled);
@@ -264,7 +402,7 @@
 
     --color-md-tertiary: var(--md-sys-color-tertiary);
     --color-md-tertiary-container: var(--md-sys-color-tertiary-container);
-    --color-md-on-tertiary-container: var(--md-sys-color-tertiary-container);
+    --color-md-on-tertiary-container: var(--md-sys-color-on-tertiary-container);
 
     --color-md-error: var(--md-sys-color-error);
     --color-md-error-container: var(--md-sys-color-error-container);
@@ -274,6 +412,7 @@
     --color-md-on-bg: var(--md-sys-color-on-background);
     --color-md-surface: var(--md-sys-color-surface);
     --color-md-surface-lowest: var(--md-sys-color-surface-container-lowest);
+    --md-surface-low: var(--md-sys-color-surface-container-low);
     --color-md-surface-low: var(--md-sys-color-surface-container-low);
     --color-md-surface-container: var(--md-sys-color-surface-container);
     --color-md-surface-high: var(--md-sys-color-surface-container-high);
@@ -284,42 +423,45 @@
     --color-md-outline-variant: var(--md-sys-color-outline-variant);
 }
 
+/* Horizontal overflow safeguard (preserves sticky positioning) */
+html,
+body {
+    overflow-x: clip;
+}
+
 /* ==========================================================================
    Fino-style Circular Ripple / Wipe Transition (View Transitions API)
    ========================================================================== */
-/* Mencegah blending warna aneh saat transisi */
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
+    animation: none;
+    mix-blend-mode: normal;
 }
 
-/* Tampilan lama tetap di latar belakang */
 ::view-transition-old(root) {
-  z-index: 0;
+    z-index: 0;
 }
 
-/* Tampilan baru mekar dari koordinat klik */
 ::view-transition-new(root) {
-  z-index: 1;
-  animation: fino-theme-wipe 0.7s cubic-bezier(0.05, 0.7, 0.1, 1) forwards;
+    z-index: 1;
+    animation: fino-theme-wipe 0.7s cubic-bezier(0.05, 0.7, 0.1, 1) forwards;
 }
 
 @keyframes fino-theme-wipe {
-  0% {
-    clip-path: circle(0 at var(--theme-origin-x, 50%) var(--theme-origin-y, 0));
-  }
-  100% {
-    clip-path: circle(var(--theme-origin-r, 150vmax) at var(--theme-origin-x, 50%) var(--theme-origin-y, 0));
-  }
+    0% {
+        clip-path: circle(0 at var(--theme-origin-x, 50%) var(--theme-origin-y, 0));
+    }
+    100% {
+        clip-path: circle(var(--theme-origin-r, 150vmax) at var(--theme-origin-x, 50%) var(--theme-origin-y, 0));
+    }
 }
 
-/* Aksesibilitas: Matikan animasi bagi yang sensitif motion */
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-new(root) {
-    animation: none;
-  }
+    ::view-transition-new(root) {
+        animation: none;
+    }
 }
+
 /* Fallback Controlled Transition (for browsers without View Transitions API) */
 html.theme-transitioning,
 html.theme-transitioning *,
@@ -348,11 +490,11 @@ html.theme-transitioning *::after {
 }
 
 .sparc-eyebrow {
-    font-size: 0.6875rem;
-    font-weight: 700;
-    letter-spacing: 0.055em;
-    text-transform: uppercase;
-    color: var(--md-sys-color-on-surface-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--md-sys-color-on-surface-variant);
 }
 
 /* Material Design 3 Surface & Card Utilities */
@@ -385,10 +527,13 @@ html.theme-transitioning *::after {
 .md-btn-tactile {
     transition:
         transform var(--md-motion-duration-short1) var(--md-motion-easing-standard),
-        box-shadow var(--md-motion-duration-short2) var(--md-motion-easing-standard),
         background-color var(--md-motion-duration-short2) var(--md-motion-easing-standard),
         border-color var(--md-motion-duration-short2) var(--md-motion-easing-standard),
         color var(--md-motion-duration-short2) var(--md-motion-easing-standard);
+}
+
+.md-btn-tactile:focus-visible {
+    transition: none;
 }
 
 .md-btn-tactile:active:not(:disabled) {
@@ -430,20 +575,11 @@ html.theme-transitioning *::after {
     background-image: linear-gradient(
         90deg,
         transparent 0,
-        rgba(255, 255, 255, 0.35) 50%,
+        var(--sparc-shimmer-highlight) 50%,
         transparent 100%
     );
     animation: shimmer 1.5s infinite;
     content: '';
-}
-
-.dark .shimmer-placeholder::after {
-    background-image: linear-gradient(
-        90deg,
-        transparent 0,
-        rgba(148, 163, 184, 0.14) 50%,
-        transparent 100%
-    );
 }
 
 /* Subtle Custom Scrollbars Matching MD3 Theme */
@@ -509,14 +645,9 @@ html.theme-transitioning *::after {
    ========================================================================== */
 .panze-bento-card {
     background-color: var(--md-sys-color-surface);
-    border: 1px solid rgba(221, 227, 237, 0.85);
-    box-shadow: 0 2px 14px -3px rgba(15, 23, 42, 0.045), 0 1px 3px 0 rgba(15, 23, 42, 0.025);
-    border-radius: 1.625rem;
-}
-
-.dark .panze-bento-card {
-    border-color: var(--md-sys-color-outline-variant);
-    box-shadow: var(--md-elevation-1);
+    border: 1px solid var(--sparc-bento-border);
+    box-shadow: var(--sparc-bento-shadow);
+    border-radius: var(--sparc-radius-lg);
 }
 
 .panze-icon-btn {
@@ -525,7 +656,7 @@ html.theme-transitioning *::after {
     justify-content: center;
     width: 2.25rem;
     height: 2.25rem;
-    border-radius: 9999px;
+    border-radius: var(--sparc-radius-sm);
     border: 1px solid var(--md-sys-color-outline-variant);
     background-color: var(--md-sys-color-surface);
     color: var(--md-sys-color-on-surface-variant);
@@ -542,60 +673,40 @@ html.theme-transitioning *::after {
     border-color: var(--md-sys-color-outline);
 }
 
+.panze-icon-btn:focus-visible {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: 2px;
+    transition: none;
+}
+
 .panze-icon-btn:active:not(:disabled) {
     transform: scale(0.95);
 }
 
 .panze-pill-active {
-    background-color: #0F172A;
-    color: #FFFFFF;
-    border-color: #0F172A;
-}
-
-.dark .panze-pill-active {
-    background-color: #F1F5F9;
-    color: #0F172A;
-    border-color: #F1F5F9;
+    background-color: var(--md-sys-color-inverse-surface);
+    color: var(--md-sys-color-inverse-on-surface);
+    border-color: var(--md-sys-color-inverse-surface);
 }
 
 .panze-pastel-peach {
-    background-color: #FFF4EB;
-    border: 1px solid #FDE4CF;
-}
-
-.dark .panze-pastel-peach {
-    background-color: rgba(120, 53, 15, 0.24);
-    border-color: rgba(217, 119, 6, 0.28);
+    background-color: var(--sparc-pastel-peach-bg);
+    border: 1px solid var(--sparc-pastel-peach-bd);
 }
 
 .panze-pastel-blue {
-    background-color: #EDF6FF;
-    border: 1px solid #D6E8FF;
-}
-
-.dark .panze-pastel-blue {
-    background-color: rgba(12, 74, 110, 0.26);
-    border-color: rgba(56, 189, 248, 0.26);
+    background-color: var(--sparc-pastel-blue-bg);
+    border: 1px solid var(--sparc-pastel-blue-bd);
 }
 
 .panze-pastel-pink {
-    background-color: #FDF2F8;
-    border: 1px solid #FCE1F0;
-}
-
-.dark .panze-pastel-pink {
-    background-color: rgba(131, 24, 67, 0.24);
-    border-color: rgba(244, 114, 182, 0.26);
+    background-color: var(--sparc-pastel-pink-bg);
+    border: 1px solid var(--sparc-pastel-pink-bd);
 }
 
 .panze-pastel-mint {
-    background-color: #ECFDF5;
-    border: 1px solid #CCFBF1;
-}
-
-.dark .panze-pastel-mint {
-    background-color: rgba(6, 78, 59, 0.26);
-    border-color: rgba(52, 211, 153, 0.26);
+    background-color: var(--sparc-pastel-mint-bg);
+    border: 1px solid var(--sparc-pastel-mint-bd);
 }
 
 /* Accessibility: Strict Reduced Motion Compliance */

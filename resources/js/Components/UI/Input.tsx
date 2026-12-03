@@ -39,13 +39,13 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
                     aria-invalid={Boolean(error) || undefined}
                     aria-describedby={error || helperText ? descriptionId : undefined}
                     className={cn(
-                        'w-full h-9 rounded-xl border px-3 py-1.5 text-xs transition-all duration-150',
+                        'w-full h-9 rounded-lg border px-3 py-1.5 text-xs transition-[background-color,border-color,color] duration-150 focus-visible:transition-none',
                         'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)]',
                         'text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/70',
-                        'focus:outline-none focus:ring-2',
+                        'focus:outline-none focus-visible:outline-none focus-visible:ring-2',
                         error
-                            ? 'border-[var(--md-sys-color-error)] focus:ring-[var(--md-sys-color-error)]/30 focus:border-[var(--md-sys-color-error)]'
-                            : 'border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] focus:ring-[var(--md-sys-color-primary)]/25 focus:border-[var(--md-sys-color-primary)]',
+                            ? 'border-[var(--md-sys-color-error)] focus-visible:ring-[var(--md-sys-color-error)] focus-visible:border-[var(--md-sys-color-error)]'
+                            : 'border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:border-[var(--md-sys-color-primary)]',
                         className
                     )}
                     {...props}

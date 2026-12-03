@@ -34,18 +34,18 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
             outline:
                 'border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] hover:border-[var(--md-sys-color-outline)]',
             danger:
-                'bg-[#D61F45] dark:bg-rose-600 text-white hover:bg-[#B81839] dark:hover:bg-rose-500 shadow-[var(--md-elevation-1)] hover:shadow-[var(--md-elevation-2)]',
+                'bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)] hover:opacity-92 shadow-[var(--md-elevation-1)] hover:shadow-[var(--md-elevation-2)]',
             ghost:
                 'text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)]',
             success:
-                'bg-[#009965] dark:bg-emerald-600 text-white hover:bg-[#007F54] dark:hover:bg-emerald-500 shadow-[var(--md-elevation-1)] hover:shadow-[var(--md-elevation-2)]',
+                'bg-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-secondary)] hover:opacity-92 shadow-[var(--md-elevation-1)] hover:shadow-[var(--md-elevation-2)]',
         };
 
         const sizeStyles: Record<NonNullable<ButtonProps['size']>, string> = {
-            sm: 'h-8 px-3 text-xs rounded-xl gap-1.5 font-semibold',
-            md: 'h-9 px-3.5 text-xs rounded-xl gap-2 font-semibold',
-            lg: 'h-11 px-5 text-sm rounded-2xl gap-2.5 font-bold',
-            icon: 'h-9 w-9 p-0 rounded-xl justify-center',
+            sm: 'h-8 px-3 text-xs rounded-lg gap-1.5 font-semibold',
+            md: 'h-9 px-3.5 text-xs rounded-lg gap-2 font-semibold',
+            lg: 'h-10 px-4 text-sm rounded-lg gap-2 font-semibold',
+            icon: 'h-9 w-9 p-0 rounded-lg justify-center',
         };
 
         const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -63,7 +63,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
                 aria-busy={isLoading || undefined}
                 onClick={handleClick}
                 className={cn(
-                    'md-btn-tactile inline-flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:pointer-events-none disabled:cursor-not-allowed select-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--md-sys-color-surface)]',
+                    'inline-flex items-center justify-center transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:not(:disabled):scale-[0.975] cursor-pointer disabled:opacity-50 disabled:pointer-events-none disabled:cursor-not-allowed select-none outline-none focus-visible:transition-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--md-sys-color-surface)]',
                     variantStyles[variant],
                     sizeStyles[size],
                     className

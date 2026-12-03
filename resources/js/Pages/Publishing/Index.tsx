@@ -1,12 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     CalendarClock,
     CheckCheck,
     CheckCircle2,
-    ChevronDown,
-    ChevronUp,
     Circle,
     Clock,
     ExternalLink,
@@ -21,7 +19,6 @@ import {
     Send,
     ShieldCheck,
     Sparkles,
-    Trash2,
     Upload,
     Video,
     X,
@@ -31,6 +28,7 @@ import { AppLayout, type SharedWorkspaceProps } from '@/Layouts/AppLayout';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import { Modal } from '@/Components/UI/Modal';
+import { PageHeader } from '@/Components/UI/PageHeader';
 import { Select } from '@/Components/UI/Select';
 import { ContentIdBadge, PlatformChip } from '@/Components/UI/Semantics';
 import { Tabs } from '@/Components/UI/Tabs';
@@ -42,6 +40,18 @@ import type {
     SparcPublication,
     SparcSystemSettings,
 } from '@/types/sparc';
+
+type PublishingRecord = SparcPublication & { captionDraft?: string | null };
+
+const PLATFORM_DISPLAY_LABELS: Record<string, string> = {
+    instagram: 'Instagram',
+    tiktok: 'TikTok',
+    youtube: 'YouTube',
+    website: 'Website Resmi',
+    whatsapp: 'WhatsApp',
+    facebook: 'Facebook',
+    x: 'X',
+};
 
 interface PublishingPageProps {
     today?: string;
@@ -140,7 +150,7 @@ export default function PublishingIndex({
             media_type: inferredMediaType,
             publish_mode: 'immediate',
             scheduled_at: defaultSched,
-            caption: pub.captionDraft || linkedItem?.caption || '',
+            caption: (pub as PublishingRecord).captionDraft || pub.caption || linkedItem?.caption || '',
             cover_url: '',
             share_to_feed: true,
             media_urls: prefillMediaUrl,
@@ -333,105 +343,116 @@ export default function PublishingIndex({
         });
     };
 
+    const isIgConnected = Boolean(instagramSettings?.connected || props.instagramStatus?.connected);
+    const igUsername = instagramSettings?.username || props.instagramStatus?.username || 'instagram';
+
     return (
-        <AppLayout
-            title="Publishing &amp; Optimization"
-            subtitle="Pusat kendali mutu (QC) pra-publikasi kanal, penayangan otomatis Meta Graph API, dan konfirmasi bukti tayang"
-            actions={
-                <div className="flex flex-wrap items-center gap-2">
-                    {instagramSettings?.connected || props.instagramStatus?.connected ? (
+        <AppLayout title="Publishing & Optimization">
+            <PageHeader
+                title="Publishing & Optimization"
+                subtitle="Pusat kendali mutu (QC) pra-publikasi kanal, penayangan otomatis Meta Graph API, dan konfirmasi bukti tayang."
+                meta={
+                    isIgConnected ? (
                         <Link
                             href="/instagram/library"
-                            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/25 hover:bg-purple-500/15"
+                            className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] border border-[var(--md-sys-color-outline-variant)]/60 hover:opacity-90 transition-opacity active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                         >
-                            <Sparkles className="w-3 h-3" /> @{instagramSettings?.username || props.instagramStatus?.username || 'instagram'}
+                            <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>@{igUsername}</span>
                         </Link>
-                    ) : (
-                        can?.manageSettings && (
-                            <Link
-                                href="/settings"
-                                className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:underline"
-                            >
-                                Hubungkan IG
-                            </Link>
-                        )
-                    )}
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        icon={<HelpCircle className="w-3.5 h-3.5" />}
-                        onClick={() => setShowGuide((v) => !v)}
-                    >
-                        {showGuide ? 'Tutup Panduan' : 'Panduan Alur'}
-                    </Button>
-                    {can?.managePublishing && (
-                        <Button
-                            variant="primary"
-                            size="sm"
-                            icon={<Plus className="w-3.5 h-3.5" />}
-                            onClick={() => {
-                                createSlotForm.clearErrors();
-                                setCreateModalOpen(true);
-                            }}
+                    ) : can?.manageSettings ? (
+                        <Link
+                            href="/settings"
+                            className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] border border-[var(--md-sys-color-outline-variant)]/60 hover:underline transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                         >
-                            Slot Publikasi Baru
+                            Hubungkan IG
+                        </Link>
+                    ) : null
+                }
+                actions={
+                    <>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="md"
+                            icon={<HelpCircle className="w-4 h-4" />}
+                            onClick={() => setShowGuide((v) => !v)}
+                        >
+                            {showGuide ? 'Tutup Panduan' : 'Panduan Alur'}
                         </Button>
-                    )}
-                </div>
-            }
-        >
-            <Head title="Publishing &amp; Optimization - SPARC" />
+                        {can?.managePublishing && (
+                            <Button
+                                variant="primary"
+                                size="md"
+                                icon={<Plus className="w-4 h-4" />}
+                                onClick={() => {
+                                    createSlotForm.clearErrors();
+                                    setCreateModalOpen(true);
+                                }}
+                            >
+                                Slot Publikasi Baru
+                            </Button>
+                        )}
+                    </>
+                }
+            />
 
             <div className="space-y-5">
-                {/* Visual Pipeline Guide Banner */}
+                {/* Visual Pipeline Guide Banner (Flat single container, zero nested cards) */}
                 {showGuide && (
-                    <div className="p-4 rounded-3xl border border-[var(--md-sys-color-primary)]/25 bg-[var(--md-sys-color-primary-container)]/30 text-[var(--md-sys-color-on-surface)] space-y-3 relative">
-                        <button
-                            type="button"
-                            onClick={() => setShowGuide(false)}
-                            className="absolute right-3.5 top-3.5 text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] p-1 rounded-lg"
-                            title="Tutup panduan"
-                        >
-                            <X className="w-4 h-4" />
-                        </button>
-
-                        <div className="flex items-center gap-2">
-                            <ShieldCheck className="w-5 h-5 text-[var(--md-sys-color-primary)] shrink-0" />
-                            <h3 className="text-sm font-bold">
-                                Cara Kerja Meja Publikasi SPARC v3
-                            </h3>
+                    <div className="p-4 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] space-y-3">
+                        <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2 min-w-0">
+                                <ShieldCheck className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0" aria-hidden="true" />
+                                <h3 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                                    Cara Kerja Meja Publikasi SPARC v3
+                                </h3>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowGuide(false)}
+                                aria-label="Tutup panduan"
+                                title="Tutup panduan"
+                                className={`inline-flex items-center justify-center w-8 h-8 rounded-lg text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] transition-colors active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs pt-1">
-                            <div className="p-3 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/80 space-y-1">
-                                <span className="font-extrabold text-[var(--md-sys-color-primary)] flex items-center gap-1.5">
-                                    <span className="w-4 h-4 rounded-full bg-[var(--md-sys-color-primary)] text-white text-[10px] inline-flex items-center justify-center font-bold">1</span>
+                        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--md-sys-color-outline-variant)]/60 pt-3 border-t border-[var(--md-sys-color-outline-variant)]/60 text-xs">
+                            <div className="pb-3 md:pb-0 md:pr-4 space-y-1">
+                                <span className="font-semibold text-[var(--md-sys-color-primary)] inline-flex items-center gap-2">
+                                    <span className="w-5 h-5 rounded-md bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)] text-xs inline-flex items-center justify-center font-semibold tabular-nums">
+                                        1
+                                    </span>
                                     Quality Control (QC)
                                 </span>
-                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] leading-relaxed">
+                                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
                                     Centang kelayakan naskah, kesesuaian rasio desain/cover, mention akun pimpinan/mitra, dan tagar resmi per kanal.
                                 </p>
                             </div>
 
-                            <div className="p-3 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/80 space-y-1">
-                                <span className="font-extrabold text-[var(--md-sys-color-primary)] flex items-center gap-1.5">
-                                    <span className="w-4 h-4 rounded-full bg-[var(--md-sys-color-primary)] text-white text-[10px] inline-flex items-center justify-center font-bold">2</span>
+                            <div className="py-3 md:py-0 md:px-4 space-y-1">
+                                <span className="font-semibold text-[var(--md-sys-color-primary)] inline-flex items-center gap-2">
+                                    <span className="w-5 h-5 rounded-md bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)] text-xs inline-flex items-center justify-center font-semibold tabular-nums">
+                                        2
+                                    </span>
                                     Eksekusi Penayangan
                                 </span>
-                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] leading-relaxed">
-                                    <strong>Instagram:</strong> Publish instan / jadwalkan otomatis via Meta Graph API.
-                                    <br />
+                                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                                    <strong>Instagram:</strong> Publish instan atau jadwalkan otomatis via Meta Graph API.{' '}
                                     <strong>Kanal Lain:</strong> Tayangkan di medsos terkait, lalu tempelkan URL bukti postingan.
                                 </p>
                             </div>
 
-                            <div className="p-3 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/80 space-y-1">
-                                <span className="font-extrabold text-[var(--md-sys-color-primary)] flex items-center gap-1.5">
-                                    <span className="w-4 h-4 rounded-full bg-[var(--md-sys-color-primary)] text-white text-[10px] inline-flex items-center justify-center font-bold">3</span>
+                            <div className="pt-3 md:pt-0 md:pl-4 space-y-1">
+                                <span className="font-semibold text-[var(--md-sys-color-primary)] inline-flex items-center gap-2">
+                                    <span className="w-5 h-5 rounded-md bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)] text-xs inline-flex items-center justify-center font-semibold tabular-nums">
+                                        3
+                                    </span>
                                     Otomatisasi Lanjutan
                                 </span>
-                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] leading-relaxed">
+                                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
                                     Status konten terkunci sebagai <strong>Published</strong>, analitik performa aktif, dan tiket HaloAPU yang terhubung <strong>otomatis diselesaikan (Solve)</strong>.
                                 </p>
                             </div>
@@ -441,16 +462,20 @@ export default function PublishingIndex({
 
                 {/* Summary KPI Strip */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                        <span className="sparc-eyebrow block">Antrean QC Pra-Publikasi</span>
-                        <span className="sparc-code-id text-2xl font-black text-[var(--md-sys-color-on-surface)] mt-1 block">
+                    <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                            Antrean QC pra-publikasi
+                        </span>
+                        <span className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-on-surface)] mt-1 block">
                             {pubs.filter((p) => !p.publishedActualAt).length}
                         </span>
                     </div>
-                    <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                        <span className="sparc-eyebrow block">Jadwal Hari Ini / Terlewat</span>
+                    <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                            Jadwal hari ini / terlewat
+                        </span>
                         <span
-                            className={`sparc-code-id text-2xl font-black mt-1 block ${
+                            className={`sparc-code-id tabular-nums text-2xl font-bold mt-1 block ${
                                 dueTodayCount > 0
                                     ? 'text-[var(--md-sys-color-tertiary)]'
                                     : 'text-[var(--md-sys-color-on-surface)]'
@@ -459,35 +484,42 @@ export default function PublishingIndex({
                             {dueTodayCount}
                         </span>
                     </div>
-                    <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                        <span className="sparc-eyebrow block">Jadwal Auto-Publish IG</span>
-                        <span className="sparc-code-id text-2xl font-black text-purple-600 dark:text-purple-400 mt-1 block">
+                    <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                            Jadwal auto-publish IG
+                        </span>
+                        <span className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-primary)] mt-1 block">
                             {activeSchedules.length}
                         </span>
                     </div>
-                    <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                        <span className="sparc-eyebrow block">Telah Resmi Tayang</span>
-                        <span className="sparc-code-id text-2xl font-black text-[var(--md-sys-color-secondary)] mt-1 block">
+                    <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
+                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                            Telah resmi tayang
+                        </span>
+                        <span className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-secondary)] mt-1 block">
                             {pubs.filter((p) => Boolean(p.publishedActualAt)).length}
                         </span>
                     </div>
                 </div>
 
                 {/* Filter Bar: Tabs, Platform, and Quick Search */}
-                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3.5 rounded-3xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3.5 rounded-xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <Tabs
                         tabs={[
                             {
                                 id: 'queue',
-                                label: `Antrean QC (${pendingPubs.length})`,
+                                label: 'Antrean QC',
+                                count: pendingPubs.length,
                             },
                             {
                                 id: 'schedules',
-                                label: `Jadwal Auto-Publish IG (${activeSchedules.length})`,
+                                label: 'Jadwal Auto-Publish IG',
+                                count: activeSchedules.length,
                             },
                             {
                                 id: 'published',
-                                label: `Riwayat Tayang (${completedPubs.length})`,
+                                label: 'Riwayat Tayang',
+                                count: completedPubs.length,
                             },
                         ]}
                         activeTab={activeTab}
@@ -499,7 +531,7 @@ export default function PublishingIndex({
                             aria-label="Filter kanal publikasi"
                             value={platformFilter}
                             onChange={(e) => setPlatformFilter(e.target.value)}
-                            className="h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-xl px-3 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer"
+                            className={`h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-3 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors hover:border-[var(--md-sys-color-outline)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                         >
                             <option value="all">Semua Kanal Distribusi</option>
                             <option value="instagram">Instagram</option>
@@ -515,8 +547,8 @@ export default function PublishingIndex({
                                 type="search"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Cari judul / kode..."
-                                className="w-full h-9 pl-8 pr-3 text-xs rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25"
+                                placeholder="Cari judul atau kode..."
+                                className={`w-full h-9 pl-8 pr-3 text-xs rounded-lg bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] hover:border-[var(--md-sys-color-outline)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                             />
                         </div>
                     </div>
@@ -526,9 +558,9 @@ export default function PublishingIndex({
                 {activeTab === 'queue' && (
                     <div className="space-y-4">
                         {pendingPubs.length === 0 ? (
-                            <div className="p-12 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-center space-y-2">
+                            <div className="p-12 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-center space-y-2">
                                 <CheckCircle2 className="w-9 h-9 text-[var(--md-sys-color-secondary)] mx-auto" />
-                                <p className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                                <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                                     Seluruh antrean pra-publikasi telah tuntas
                                 </p>
                                 <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
@@ -549,14 +581,20 @@ export default function PublishingIndex({
                                 );
                                 const designUrl = pub.mediaPreviewUrl || linkedItem?.resultDesignUrl;
                                 const isCaptionExpanded = Boolean(expandedCaptions[pub.id]);
-                                const captionText = pub.captionDraft || linkedItem?.caption || '';
+                                const captionText =
+                                    (pub as PublishingRecord).captionDraft ||
+                                    pub.caption ||
+                                    linkedItem?.caption ||
+                                    '';
+                                const platformDisplayName =
+                                    PLATFORM_DISPLAY_LABELS[pub.platform] ?? pub.platform;
 
                                 return (
                                     <div
                                         key={pub.id}
-                                        className={`bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border shadow-[var(--md-elevation-1)] p-5 space-y-4 transition-all ${
+                                        className={`bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-xl border shadow-[var(--md-elevation-1)] p-5 space-y-4 transition-[border-color,box-shadow] duration-150 ${
                                             allReady
-                                                ? 'border-emerald-500/50'
+                                                ? 'border-[var(--md-sys-color-secondary)]/60'
                                                 : 'border-[var(--md-sys-color-outline-variant)]'
                                         }`}
                                     >
@@ -567,28 +605,30 @@ export default function PublishingIndex({
                                                     <ContentIdBadge contentId={pub.contentId} />
                                                     <PlatformChip platform={pub.platform} />
                                                     {linkedItem?.haloapuTicketId && (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-700 dark:text-blue-300">
+                                                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[var(--md-sys-color-info-container)] text-[var(--md-sys-color-on-info-container)] tabular-nums">
                                                             Tiket #{linkedItem.haloapuTicketId} (Auto-solve aktif)
                                                         </span>
                                                     )}
                                                     {isOverdue && (
-                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]">
+                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] tabular-nums">
                                                             <AlertTriangle className="w-3 h-3" /> Melewati Jadwal ({pub.scheduledAt})
                                                         </span>
                                                     )}
                                                     {isToday && (
-                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
-                                                            <Clock className="w-3 h-3" /> Tayang Hari Ini • {pub.scheduledAt.slice(11, 16)} WIB
+                                                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] tabular-nums">
+                                                            <Clock className="w-3 h-3" />
+                                                            <span>Tayang Hari Ini</span>
+                                                            <span>{pub.scheduledAt.slice(11, 16)} WIB</span>
                                                         </span>
                                                     )}
                                                     {!isOverdue && !isToday && (
-                                                        <span className="sparc-code-id text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                                                        <span className="sparc-code-id tabular-nums text-xs text-[var(--md-sys-color-on-surface-variant)]">
                                                             Rencana Tayang: {pub.scheduledAt} WIB
                                                         </span>
                                                     )}
                                                 </div>
 
-                                                <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                                                <h3 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                                                     {pub.title}
                                                 </h3>
                                                 <p className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
@@ -599,13 +639,17 @@ export default function PublishingIndex({
                                             <div className="flex items-center gap-2 shrink-0 self-start">
                                                 {/* Checklist Status Pill */}
                                                 <span
-                                                    className={`sparc-code-id px-2.5 py-1 rounded-full text-xs font-bold border flex items-center gap-1 ${
+                                                    className={`sparc-code-id tabular-nums px-2.5 py-1 rounded-lg text-xs font-semibold border flex items-center gap-1.5 ${
                                                         allReady
-                                                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                                                            ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] border-[var(--md-sys-color-secondary)]/35'
                                                             : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)]'
                                                     }`}
                                                 >
-                                                    {allReady ? <CheckCircle2 className="w-3 h-3 text-emerald-600" /> : <Circle className="w-3 h-3" />}
+                                                    {allReady ? (
+                                                        <CheckCircle2 className="w-3.5 h-3.5 text-[var(--md-sys-color-secondary)]" />
+                                                    ) : (
+                                                        <Circle className="w-3.5 h-3.5" />
+                                                    )}
                                                     QC {checkedCount}/{totalCount}
                                                 </span>
 
@@ -625,19 +669,19 @@ export default function PublishingIndex({
                                             </div>
                                         </div>
 
-                                        {/* Material & Caption Inspection Strip */}
+                                        {/* Material & Caption Inspection Strip (flat tonal strip, no nested bordered card) */}
                                         {(designUrl || captionText) && (
-                                            <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] space-y-2 text-xs">
+                                            <div className="p-3 rounded-lg bg-[var(--md-sys-color-surface-container-low)] space-y-2 text-xs">
                                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                                    <span className="sparc-eyebrow flex items-center gap-1">
-                                                        <FileText className="w-3 h-3" /> Materi &amp; Naskah Tayang
+                                                    <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] inline-flex items-center gap-1.5">
+                                                        <FileText className="w-3.5 h-3.5" /> Materi &amp; Naskah Tayang
                                                     </span>
                                                     {designUrl && (
                                                         <a
                                                             href={designUrl}
                                                             target="_blank"
                                                             rel="noreferrer"
-                                                            className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--md-sys-color-primary)] hover:underline"
+                                                            className={`inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                                         >
                                                             Buka Desain / Video Final <ExternalLink className="w-3 h-3" />
                                                         </a>
@@ -645,7 +689,7 @@ export default function PublishingIndex({
                                                 </div>
 
                                                 {captionText && (
-                                                    <div className="text-[11px] text-[var(--md-sys-color-on-surface)] space-y-1">
+                                                    <div className="text-xs text-[var(--md-sys-color-on-surface)] space-y-1">
                                                         <p className={isCaptionExpanded ? 'whitespace-pre-wrap' : 'line-clamp-2'}>
                                                             {captionText}
                                                         </p>
@@ -653,9 +697,9 @@ export default function PublishingIndex({
                                                             <button
                                                                 type="button"
                                                                 onClick={() => toggleCaptionExpand(pub.id)}
-                                                                className="text-[10px] font-bold text-[var(--md-sys-color-primary)] hover:underline block"
+                                                                className={`text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded px-0.5 cursor-pointer active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                                             >
-                                                                {isCaptionExpanded ? 'Sembunyikan' : 'Baca Caption Lengkap...'}
+                                                                {isCaptionExpanded ? 'Sembunyikan' : 'Baca Caption Lengkap'}
                                                             </button>
                                                         )}
                                                     </div>
@@ -664,9 +708,9 @@ export default function PublishingIndex({
                                         )}
 
                                         {/* Channel Pre-Publish Optimization Checklist */}
-                                        <div className="space-y-1.5">
-                                            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--md-sys-color-on-surface-muted)] block">
-                                                Quality Control Pra-Publikasi ({pub.platform.toUpperCase()}):
+                                        <div className="space-y-2">
+                                            <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                                                Quality Control Pra-Publikasi ({platformDisplayName})
                                             </span>
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                                 {pub.checklist.map((item) => (
@@ -681,14 +725,14 @@ export default function PublishingIndex({
                                                                 item.checked
                                                             )
                                                         }
-                                                        className={`p-2.5 rounded-xl border text-left flex items-start gap-2.5 text-xs transition-colors cursor-pointer disabled:cursor-default ${
+                                                        className={`p-2.5 rounded-lg border text-left flex items-start gap-2.5 text-xs transition-colors cursor-pointer active:scale-[0.99] disabled:opacity-60 disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none ${
                                                             item.checked
-                                                                ? 'bg-emerald-500/10 border-emerald-500/35 text-[var(--md-sys-color-on-surface)]'
-                                                                : 'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface-variant)] hover:border-[var(--md-sys-color-primary)]/40'
+                                                                ? 'bg-[var(--md-sys-color-secondary-container)]/50 border-[var(--md-sys-color-secondary)]/40 text-[var(--md-sys-color-on-surface)]'
+                                                                : 'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface-variant)] hover:border-[var(--md-sys-color-primary)]/50'
                                                         }`}
                                                     >
                                                         {item.checked ? (
-                                                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                                                            <CheckCircle2 className="w-4 h-4 text-[var(--md-sys-color-secondary)] shrink-0 mt-0.5" />
                                                         ) : (
                                                             <Circle className="w-4 h-4 text-[var(--md-sys-color-on-surface-muted)] shrink-0 mt-0.5" />
                                                         )}
@@ -715,25 +759,25 @@ export default function PublishingIndex({
                                             }
                                             return (
                                                 <div
-                                                    className={`p-3 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                                                    className={`p-3 rounded-lg text-xs flex flex-wrap items-center justify-between gap-2 ${
                                                         activeSched.status === 'failed'
-                                                            ? 'bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-300'
-                                                            : 'bg-purple-500/10 border-purple-500/30 text-purple-800 dark:text-purple-200'
+                                                            ? 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
+                                                            : 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
                                                     }`}
                                                 >
                                                     <div className="space-y-0.5 min-w-0">
-                                                        <div className="flex items-center gap-1.5 font-bold">
+                                                        <div className="flex flex-wrap items-center gap-2 font-semibold tabular-nums">
                                                             <CalendarClock className="w-3.5 h-3.5 shrink-0" />
                                                             <span>
                                                                 {activeSched.status === 'queued'
-                                                                    ? `Auto-Publish Terjadwal (${activeSched.mediaType}) • ${activeSched.scheduledAt} WIB`
+                                                                    ? `Auto-Publish Terjadwal (${activeSched.mediaType}): ${activeSched.scheduledAt} WIB`
                                                                     : activeSched.status === 'processing'
                                                                       ? `Sedang Diproses Meta Graph API (${activeSched.mediaType})...`
                                                                       : `Eksekusi Auto-Publish Gagal (${activeSched.mediaType})`}
                                                             </span>
                                                         </div>
                                                         {activeSched.errorMessage && (
-                                                            <p className="text-[11px] opacity-90">
+                                                            <p className="text-xs opacity-90">
                                                                 {activeSched.errorMessage}
                                                             </p>
                                                         )}
@@ -756,19 +800,19 @@ export default function PublishingIndex({
 
                                         {/* Execution Gate Area */}
                                         {can?.managePublishing && (
-                                            <div className="pt-3 border-t border-[var(--md-sys-color-outline-variant)]/60 space-y-2">
+                                            <div className="pt-3 border-t border-[var(--md-sys-color-outline-variant)]/60 space-y-2.5">
                                                 {!allReady ? (
-                                                    <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-xs text-[var(--md-sys-color-on-surface-muted)] flex items-center gap-2">
-                                                        <Info className="w-4 h-4 text-amber-500 shrink-0" />
+                                                    <div className="px-3 py-2 rounded-lg bg-[var(--md-sys-color-surface-container-low)] text-xs text-[var(--md-sys-color-on-surface-muted)] flex items-center gap-2">
+                                                        <Info className="w-4 h-4 text-[var(--md-sys-color-tertiary)] shrink-0" />
                                                         <span>
-                                                            Lengkapi <strong>{totalCount - checkedCount}</strong> checklist QC di atas untuk mengaktifkan tombol eksekusi publikasi.
+                                                            Lengkapi <strong className="tabular-nums">{totalCount - checkedCount}</strong> checklist QC di atas untuk mengaktifkan tombol eksekusi publikasi.
                                                         </span>
                                                     </div>
                                                 ) : (
-                                                    <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
-                                                        <span className="font-bold flex items-center gap-1.5">
-                                                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                                                            Lolos Quality Control — Pilih metode penayangan:
+                                                    <div className="px-3 py-2 rounded-lg bg-[var(--md-sys-color-secondary-container)]/60 text-xs text-[var(--md-sys-color-on-secondary-container)] flex items-center justify-between gap-2">
+                                                        <span className="font-semibold flex items-center gap-1.5">
+                                                            <CheckCircle2 className="w-4 h-4 text-[var(--md-sys-color-secondary)]" />
+                                                            Lolos Quality Control: pilih metode penayangan.
                                                         </span>
                                                     </div>
                                                 )}
@@ -796,7 +840,7 @@ export default function PublishingIndex({
                                                                     [pub.id]: e.target.value,
                                                                 }))
                                                             }
-                                                            className="w-full h-9 pl-9 pr-3 text-xs rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/25"
+                                                            className={`w-full h-9 pl-9 pr-3 text-xs rounded-lg bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] disabled:opacity-60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                                         />
                                                     </div>
 
@@ -805,15 +849,10 @@ export default function PublishingIndex({
                                                             <Button
                                                                 type="button"
                                                                 variant="primary"
-                                                                size="sm"
+                                                                size="md"
                                                                 disabled={!allReady}
                                                                 title="Publikasikan langsung atau jadwalkan otomatis via Meta Graph API"
-                                                                className={
-                                                                    allReady
-                                                                        ? 'bg-gradient-to-r from-purple-600 via-pink-600 to-orange-500 text-white border-0 hover:opacity-95 shadow-xs'
-                                                                        : ''
-                                                                }
-                                                                icon={<Sparkles className="w-3.5 h-3.5" />}
+                                                                icon={<Sparkles className="w-4 h-4" />}
                                                                 onClick={() => openIgPublishModal(pub)}
                                                             >
                                                                 Direct Publish / Jadwal IG
@@ -821,11 +860,11 @@ export default function PublishingIndex({
                                                         )}
                                                         <Button
                                                             type="submit"
-                                                            variant={pub.platform === 'instagram' ? 'secondary' : 'primary'}
-                                                            size="sm"
+                                                            variant={pub.platform === 'instagram' ? 'outline' : 'primary'}
+                                                            size="md"
                                                             disabled={!allReady}
                                                             isLoading={publishingId === pub.id}
-                                                            icon={<Send className="w-3.5 h-3.5" />}
+                                                            icon={<Send className="w-4 h-4" />}
                                                         >
                                                             Tandai Resmi Tayang
                                                         </Button>
@@ -843,22 +882,22 @@ export default function PublishingIndex({
                 {/* TAB 2: SCHEDULED INSTAGRAM QUEUE */}
                 {activeTab === 'schedules' && (
                     <div className="space-y-4">
-                        <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] flex items-center justify-between gap-3 text-xs">
+                        <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] flex items-center justify-between gap-3 text-xs">
                             <div className="flex items-center gap-2">
-                                <CalendarClock className="w-4 h-4 text-purple-600 shrink-0" />
+                                <CalendarClock className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0" />
                                 <span>
                                     Scheduler otomatis berjalan setiap <strong>1 menit</strong> via command <code>instagram:process-scheduled</code>.
                                 </span>
                             </div>
-                            <span className="font-bold text-purple-700 dark:text-purple-300">
+                            <span className="font-semibold text-[var(--md-sys-color-primary)] tabular-nums">
                                 {activeSchedules.length} Antrean Aktif
                             </span>
                         </div>
 
                         {activeSchedules.length === 0 ? (
-                            <div className="p-12 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-center space-y-2">
+                            <div className="p-12 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-center space-y-2">
                                 <CalendarClock className="w-9 h-9 text-[var(--md-sys-color-on-surface-muted)] mx-auto" />
-                                <p className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                                <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                                     Tidak ada jadwal Auto-Publish Instagram aktif
                                 </p>
                                 <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
@@ -870,21 +909,21 @@ export default function PublishingIndex({
                                 {activeSchedules.map((sched) => (
                                     <div
                                         key={sched.id}
-                                        className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                        className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                                     >
                                         <div className="space-y-1 min-w-0">
                                             <div className="flex flex-wrap items-center gap-2">
                                                 {sched.contentCode && <ContentIdBadge contentId={sched.contentCode} />}
-                                                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-500/15 text-purple-700 dark:text-purple-300">
+                                                <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
                                                     {sched.mediaType}
                                                 </span>
                                                 <span
-                                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                                                         sched.status === 'queued'
-                                                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                                            ? 'bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]'
                                                             : sched.status === 'processing'
-                                                              ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
-                                                              : 'bg-red-500/15 text-red-700 dark:text-red-300'
+                                                              ? 'bg-[var(--md-sys-color-info-container)] text-[var(--md-sys-color-on-info-container)]'
+                                                              : 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
                                                     }`}
                                                 >
                                                     {sched.status === 'queued'
@@ -894,15 +933,15 @@ export default function PublishingIndex({
                                                           : 'Gagal Dieksekusi'}
                                                 </span>
                                             </div>
-                                            <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                                            <h4 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] truncate">
                                                 {sched.contentTitle || `Publikasi #${sched.publicationSlotId}`}
                                             </h4>
-                                            <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] flex items-center gap-1.5">
+                                            <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] flex items-center gap-1.5 tabular-nums">
                                                 <Clock className="w-3.5 h-3.5" />
                                                 Waktu Tayang: <strong>{sched.scheduledAt} WIB</strong>
                                             </p>
                                             {sched.errorMessage && (
-                                                <p className="text-xs text-red-600 dark:text-red-400 font-medium pt-1">
+                                                <p className="text-xs text-[var(--md-sys-color-error)] font-medium pt-1">
                                                     Penyebab: {sched.errorMessage}
                                                 </p>
                                             )}
@@ -914,7 +953,7 @@ export default function PublishingIndex({
                                                     href={sched.permalink}
                                                     target="_blank"
                                                     rel="noreferrer"
-                                                    className="inline-flex items-center gap-1 text-xs font-bold text-[var(--md-sys-color-primary)] hover:underline"
+                                                    className={`inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                                 >
                                                     Buka di IG <ExternalLink className="w-3.5 h-3.5" />
                                                 </a>
@@ -941,11 +980,11 @@ export default function PublishingIndex({
 
                 {/* TAB 3: PUBLISHED HISTORY */}
                 {activeTab === 'published' && (
-                    <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
+                    <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
                         {completedPubs.length === 0 ? (
                             <div className="p-12 text-center space-y-2">
                                 <CheckCircle2 className="w-9 h-9 text-[var(--md-sys-color-on-surface-muted)] mx-auto" />
-                                <p className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                                <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                                     Belum ada riwayat publikasi resmi pada filter ini
                                 </p>
                             </div>
@@ -953,7 +992,7 @@ export default function PublishingIndex({
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left text-xs border-collapse">
                                     <thead>
-                                        <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-[11px] font-bold text-[var(--md-sys-color-on-surface-variant)] uppercase tracking-wider">
+                                        <tr className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                                             <th className="py-3 px-4">Kode &amp; Judul</th>
                                             <th className="py-3 px-3">Kanal</th>
                                             <th className="py-3 px-3">Waktu Tayang Aktual</th>
@@ -968,7 +1007,7 @@ export default function PublishingIndex({
                                                 <td className="py-3 px-4 max-w-sm">
                                                     <div className="space-y-0.5 min-w-0">
                                                         <ContentIdBadge contentId={pub.contentId} />
-                                                        <span className="font-bold text-[var(--md-sys-color-on-surface)] block truncate">
+                                                        <span className="font-semibold text-[var(--md-sys-color-on-surface)] block truncate">
                                                             {pub.title}
                                                         </span>
                                                     </div>
@@ -977,21 +1016,30 @@ export default function PublishingIndex({
                                                     <PlatformChip platform={pub.platform} />
                                                 </td>
                                                 <td className="py-3 px-3 whitespace-nowrap font-medium text-[var(--md-sys-color-on-surface)]">
-                                                    <span className="sparc-code-id">
+                                                    <span className="sparc-code-id tabular-nums">
                                                         {pub.publishedActualAt || '-'}
                                                     </span>
                                                 </td>
-                                                <td className="py-3 px-3 whitespace-nowrap text-[11px]">
+                                                <td className="py-3 px-3 whitespace-nowrap text-xs">
                                                     {pub.metrics ? (
-                                                        <span className="sparc-code-id text-[var(--md-sys-color-on-surface-variant)]">
-                                                            Reach:{' '}
-                                                            <strong className="text-[var(--md-sys-color-on-surface)]">
-                                                                {pub.metrics.reach !== null ? pub.metrics.reach.toLocaleString('id-ID') : '—'}
-                                                            </strong>{' '}
-                                                            • ♥ {(pub.metrics.likes ?? 0).toLocaleString('id-ID')}
-                                                        </span>
+                                                        <div className="inline-flex items-center gap-3 sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
+                                                            <span>
+                                                                Reach:{' '}
+                                                                <strong className="text-[var(--md-sys-color-on-surface)]">
+                                                                    {pub.metrics.reach !== null
+                                                                        ? pub.metrics.reach.toLocaleString('id-ID')
+                                                                        : '-'}
+                                                                </strong>
+                                                            </span>
+                                                            <span>
+                                                                Likes:{' '}
+                                                                <strong className="text-[var(--md-sys-color-on-surface)]">
+                                                                    {(pub.metrics.likes ?? 0).toLocaleString('id-ID')}
+                                                                </strong>
+                                                            </span>
+                                                        </div>
                                                     ) : (
-                                                        <span className="text-[var(--md-sys-color-on-surface-muted)]">—</span>
+                                                        <span className="text-[var(--md-sys-color-on-surface-muted)]">-</span>
                                                     )}
                                                 </td>
                                                 <td className="py-3 px-3 whitespace-nowrap text-[var(--md-sys-color-on-surface-muted)]">
@@ -1003,7 +1051,7 @@ export default function PublishingIndex({
                                                             href={pub.publishedUrl}
                                                             target="_blank"
                                                             rel="noreferrer"
-                                                            className="inline-flex items-center gap-1 font-semibold text-[var(--md-sys-color-primary)] hover:underline"
+                                                            className={`inline-flex items-center gap-1 font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                                         >
                                                             Lihat Postingan <ExternalLink className="w-3 h-3" />
                                                         </a>
@@ -1040,7 +1088,7 @@ export default function PublishingIndex({
                     >
                         {contentItems.map((item) => (
                             <option key={item.id} value={item.id}>
-                                {item.contentId} — {item.title}
+                                {item.contentId}: {item.title}
                             </option>
                         ))}
                     </Select>
@@ -1095,22 +1143,25 @@ export default function PublishingIndex({
             <Modal
                 isOpen={Boolean(igModalPub)}
                 onClose={() => setIgModalPub(null)}
-                title="Direct Publish &amp; Auto-Schedule Instagram"
+                title="Direct Publish & Auto-Schedule Instagram"
                 description={
                     igModalPub
-                        ? `${igModalPub.contentId} — ${igModalPub.title}`
+                        ? `${igModalPub.contentId}: ${igModalPub.title}`
                         : 'Publikasi langsung atau penjadwalan otomatis via Meta Graph API'
                 }
                 maxWidth="xl"
             >
                 <form onSubmit={handleSubmitIgPublish} className="space-y-4" noValidate>
-                    {!instagramSettings?.connected && !props.instagramStatus?.connected && (
-                        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
+                    {!isIgConnected && (
+                        <div className="p-3 rounded-lg bg-[var(--md-sys-color-tertiary-container)] text-xs text-[var(--md-sys-color-on-tertiary-container)] flex items-center justify-between gap-2">
                             <span>
                                 Akun Instagram Bisnis belum terhubung untuk Direct Publish. Anda tetap dapat mengaktifkan Auto-Publish Terjadwal, namun pastikan akun dihubungkan sebelum jam tayang tiba.
                             </span>
                             {can?.manageSettings && (
-                                <Link href="/settings" className="font-bold underline shrink-0">
+                                <Link
+                                    href="/settings"
+                                    className={`font-semibold underline shrink-0 rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
+                                >
                                     Pengaturan
                                 </Link>
                             )}
@@ -1119,14 +1170,14 @@ export default function PublishingIndex({
 
                     {/* Format Selector */}
                     <div className="space-y-1.5">
-                        <label className="block text-xs font-bold text-[var(--md-sys-color-on-surface)]">
+                        <label className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                             Format Publikasi Instagram
                         </label>
                         <div className="grid grid-cols-3 gap-2">
                             {(
                                 [
                                     { id: 'IMAGE', label: 'Feed Foto', sub: '1 Gambar (1:1 / 4:5)', icon: ImageIcon },
-                                    { id: 'CAROUSEL', label: 'Carousel', sub: '2–10 Slide', icon: Layers },
+                                    { id: 'CAROUSEL', label: 'Carousel', sub: '2-10 Slide', icon: Layers },
                                     { id: 'REELS', label: 'Reels Video', sub: '9:16 + Resumable', icon: Video },
                                 ] as const
                             ).map((fmt) => {
@@ -1137,17 +1188,17 @@ export default function PublishingIndex({
                                         key={fmt.id}
                                         type="button"
                                         onClick={() => igPublishForm.setData('media_type', fmt.id)}
-                                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                                        className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none ${
                                             active
-                                                ? 'bg-[var(--md-sys-color-primary-container)]/40 border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-surface)]'
+                                                ? 'bg-[var(--md-sys-color-primary-container)]/50 border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-surface)]'
                                                 : 'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface-variant)]'
                                         }`}
                                     >
-                                        <div className="flex items-center gap-1.5 text-xs font-bold">
+                                        <div className="flex items-center gap-1.5 text-xs font-semibold">
                                             <Icon className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
                                             <span>{fmt.label}</span>
                                         </div>
-                                        <span className="text-[10px] opacity-80 block mt-0.5">{fmt.sub}</span>
+                                        <span className="text-[11px] opacity-80 block mt-0.5">{fmt.sub}</span>
                                     </button>
                                 );
                             })}
@@ -1156,49 +1207,61 @@ export default function PublishingIndex({
 
                     {/* Execution Mode Selector */}
                     <div className="space-y-2">
-                        <label className="block text-xs font-bold text-[var(--md-sys-color-on-surface)]">
+                        <label className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
                             Mode Eksekusi Penayangan
                         </label>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <button
-                                type="button"
-                                onClick={() => igPublishForm.setData('publish_mode', 'immediate')}
-                                className={`p-3 rounded-xl border text-left cursor-pointer transition-colors ${
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="Mode eksekusi penayangan">
+                            <label
+                                className={`p-3 rounded-lg border text-left cursor-pointer transition-colors active:scale-[0.98] focus-within:ring-2 focus-within:ring-[var(--md-sys-color-primary)] focus-within:ring-offset-1 ${
                                     igPublishForm.data.publish_mode === 'immediate'
-                                        ? 'bg-emerald-500/10 border-emerald-500/50 text-[var(--md-sys-color-on-surface)]'
+                                        ? 'bg-[var(--md-sys-color-secondary-container)]/50 border-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-surface)]'
                                         : 'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)]'
                                 }`}
                             >
-                                <div className="text-xs font-bold flex items-center gap-1.5">
-                                    <Send className="w-3.5 h-3.5 text-emerald-600" />
-                                    Publish Sekarang ke IG
+                                <input
+                                    type="radio"
+                                    name="ig_publish_mode"
+                                    value="immediate"
+                                    checked={igPublishForm.data.publish_mode === 'immediate'}
+                                    onChange={() => igPublishForm.setData('publish_mode', 'immediate')}
+                                    className="sr-only"
+                                />
+                                <div className="text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap">
+                                    <Send className="w-3.5 h-3.5 text-[var(--md-sys-color-secondary)] shrink-0" />
+                                    <span>Publish Sekarang ke IG</span>
                                 </div>
                                 <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
                                     Tayangkan detik ini juga dan simpan permalink otomatis ke laporan.
                                 </p>
-                            </button>
+                            </label>
 
-                            <button
-                                type="button"
-                                onClick={() => igPublishForm.setData('publish_mode', 'scheduled')}
-                                className={`p-3 rounded-xl border text-left cursor-pointer transition-colors ${
+                            <label
+                                className={`p-3 rounded-lg border text-left cursor-pointer transition-colors active:scale-[0.98] focus-within:ring-2 focus-within:ring-[var(--md-sys-color-primary)] focus-within:ring-offset-1 ${
                                     igPublishForm.data.publish_mode === 'scheduled'
-                                        ? 'bg-purple-500/10 border-purple-500/50 text-[var(--md-sys-color-on-surface)]'
+                                        ? 'bg-[var(--md-sys-color-primary-container)]/50 border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-surface)]'
                                         : 'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)]'
                                 }`}
                             >
-                                <div className="text-xs font-bold flex items-center gap-1.5">
-                                    <CalendarClock className="w-3.5 h-3.5 text-purple-600" />
-                                    Aktifkan Auto-Publish Terjadwal
+                                <input
+                                    type="radio"
+                                    name="ig_publish_mode"
+                                    value="scheduled"
+                                    checked={igPublishForm.data.publish_mode === 'scheduled'}
+                                    onChange={() => igPublishForm.setData('publish_mode', 'scheduled')}
+                                    className="sr-only"
+                                />
+                                <div className="text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap">
+                                    <CalendarClock className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)] shrink-0" />
+                                    <span>Auto-Publish Terjadwal</span>
                                 </div>
                                 <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
                                     Dieksekusi otomatis oleh sistem SPARC tepat pada jadwal tayang.
                                 </p>
-                            </button>
+                            </label>
                         </div>
 
                         {igPublishForm.data.publish_mode === 'scheduled' && (
-                            <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] space-y-2">
+                            <div className="p-3 rounded-lg bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] space-y-2">
                                 <Input
                                     type="datetime-local"
                                     label="Waktu Tayang Otomatis (WIB)"
@@ -1224,7 +1287,7 @@ export default function PublishingIndex({
                                                         `${datePrefix}T${bh.slice(0, 5)}`
                                                     );
                                                 }}
-                                                className="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-700 dark:text-purple-300 font-bold hover:bg-purple-500/25 cursor-pointer"
+                                                className={`px-2 py-0.5 rounded-lg bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold tabular-nums hover:opacity-90 cursor-pointer active:scale-95 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                             >
                                                 {bh}
                                             </button>
@@ -1236,27 +1299,27 @@ export default function PublishingIndex({
                     </div>
 
                     {/* Hybrid Media Source */}
-                    <div className="p-3.5 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] space-y-3">
+                    <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] space-y-3">
                         <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-[var(--md-sys-color-on-surface)] flex items-center gap-1.5">
+                            <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] flex items-center gap-1.5">
                                 <Upload className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
                                 Sumber Media (Upload File / URL HTTPS Publik)
                             </span>
                             {igPublishForm.data.media_type === 'REELS' && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
                                     Resumable Binary Upload Aktif
                                 </span>
                             )}
                         </div>
 
                         {isLocalStorage && igPublishForm.data.media_type !== 'REELS' && (
-                            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-800 dark:text-amber-200">
+                            <div className="p-2.5 rounded-lg bg-[var(--md-sys-color-tertiary-container)] text-xs text-[var(--md-sys-color-on-tertiary-container)]">
                                 <strong>Catatan Localhost:</strong> Server Anda berjalan di domain lokal. Meta Graph API mewajibkan URL HTTPS publik untuk <strong>Foto / Carousel</strong>. Untuk <strong>Reels</strong>, unggah berkas video lokal MP4/MOV langsung didukung tanpa URL publik.
                             </div>
                         )}
 
                         <div className="space-y-1">
-                            <label className="block text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                            <label className="block text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
                                 {igPublishForm.data.media_type === 'REELS'
                                     ? 'Unggah Berkas Video MP4/MOV dari Komputer'
                                     : 'Unggah Berkas Gambar/Video'}
@@ -1273,10 +1336,10 @@ export default function PublishingIndex({
                                     const files = e.target.files ? Array.from(e.target.files) : [];
                                     igPublishForm.setData('media_files', files);
                                 }}
-                                className="w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[var(--md-sys-color-primary)] file:text-[var(--md-sys-color-on-primary)] hover:file:opacity-90 cursor-pointer"
+                                className={`w-full text-xs rounded-lg file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[var(--md-sys-color-primary-filled)] file:text-[var(--md-sys-color-on-primary)] hover:file:opacity-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                             />
                             {igPublishForm.data.media_files.length > 0 && (
-                                <p className="text-[11px] text-emerald-600 font-semibold">
+                                <p className="text-xs text-[var(--md-sys-color-secondary)] font-semibold">
                                     {igPublishForm.data.media_files.length} berkas dipilih:{' '}
                                     {igPublishForm.data.media_files.map((f) => f.name).join(', ')}
                                 </p>
@@ -1284,7 +1347,7 @@ export default function PublishingIndex({
                             {igPublishForm.progress && (
                                 <div className="w-full h-2 rounded-full bg-[var(--md-sys-color-surface-container-highest)] overflow-hidden mt-1">
                                     <div
-                                        className="h-full bg-[var(--md-sys-color-primary)] transition-all"
+                                        className="h-full bg-[var(--md-sys-color-primary)]"
                                         style={{ width: `${igPublishForm.progress.percentage ?? 0}%` }}
                                     />
                                 </div>
@@ -1294,7 +1357,7 @@ export default function PublishingIndex({
                         <Textarea
                             label={
                                 igPublishForm.data.media_type === 'CAROUSEL'
-                                    ? 'Atau Tempel Tautan Media HTTPS Publik (1 URL per baris, 2–10 slide)'
+                                    ? 'Atau Tempel Tautan Media HTTPS Publik (1 URL per baris, 2-10 slide)'
                                     : 'Atau Tempel Tautan Media HTTPS Publik (File .jpg / .mp4)'
                             }
                             rows={igPublishForm.data.media_type === 'CAROUSEL' ? 3 : 2}
@@ -1323,7 +1386,7 @@ export default function PublishingIndex({
                                         onChange={(e) =>
                                             igPublishForm.setData('share_to_feed', e.target.checked)
                                         }
-                                        className="rounded border-[var(--md-sys-color-outline)]"
+                                        className={`rounded border-[var(--md-sys-color-outline)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                     />
                                     Tampilkan juga di Grid Profil Utama
                                 </label>
@@ -1332,7 +1395,7 @@ export default function PublishingIndex({
                     </div>
 
                     <Textarea
-                        label="Caption Resmi &amp; Hashtag (Maks. 2.200 Karakter)"
+                        label="Caption Resmi & Hashtag (Maks. 2.200 Karakter)"
                         rows={4}
                         value={igPublishForm.data.caption}
                         onChange={(e) => igPublishForm.setData('caption', e.target.value)}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     Calendar as CalendarIcon,
@@ -23,6 +23,7 @@ import { AppLayout, type SharedWorkspaceProps } from '@/Layouts/AppLayout';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import { Modal } from '@/Components/UI/Modal';
+import { PageHeader } from '@/Components/UI/PageHeader';
 import { Select } from '@/Components/UI/Select';
 import {
     ContentIdBadge,
@@ -653,7 +654,7 @@ export default function CalendarIndex({
                         e.stopPropagation();
                         setSelectedEntry(entry);
                     }}
-                    className="w-full text-left px-2 py-1 rounded-lg border border-[var(--md-sys-color-error)]/40 bg-[var(--md-sys-color-error-container)]/75 text-[var(--md-sys-color-on-error-container)] text-[11px] font-semibold flex items-center gap-1.5 truncate hover:brightness-95 transition cursor-pointer"
+                    className="w-full text-left px-2 py-1 rounded-lg border border-[var(--md-sys-color-error)]/40 bg-[var(--md-sys-color-error-container)]/75 text-[var(--md-sys-color-on-error-container)] text-[11px] font-semibold flex items-center gap-1.5 truncate hover:brightness-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 cursor-pointer"
                 >
                     <AlertTriangle className="w-3 h-3 shrink-0 text-[var(--md-sys-color-error)]" />
                     <span className="truncate">{entry.title}</span>
@@ -670,7 +671,7 @@ export default function CalendarIndex({
                         e.stopPropagation();
                         setSelectedEntry(entry);
                     }}
-                    className="w-full text-left px-2 py-1 rounded-lg border-l-3 border border-[var(--md-sys-color-tertiary)]/35 border-l-[var(--md-sys-color-tertiary)] bg-[var(--md-sys-color-tertiary-container)]/55 text-[var(--md-sys-color-on-tertiary-container)] text-[11px] font-semibold flex items-center gap-1.5 truncate hover:brightness-95 transition cursor-pointer"
+                    className="w-full text-left px-2 py-1 rounded-lg border-l-3 border border-[var(--md-sys-color-tertiary)]/35 border-l-[var(--md-sys-color-tertiary)] bg-[var(--md-sys-color-tertiary-container)]/55 text-[var(--md-sys-color-on-tertiary-container)] text-[11px] font-semibold flex items-center gap-1.5 truncate hover:brightness-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 cursor-pointer"
                 >
                     <Flag className="w-3 h-3 shrink-0" />
                     <span className="truncate">{entry.title}</span>
@@ -687,7 +688,7 @@ export default function CalendarIndex({
                         e.stopPropagation();
                         setSelectedEntry(entry);
                     }}
-                    className="w-full text-left px-2 py-1 rounded-lg border border-dashed border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] text-[11px] font-medium flex items-center gap-1.5 truncate hover:border-[var(--md-sys-color-primary)] transition cursor-pointer"
+                    className="w-full text-left px-2 py-1 rounded-lg border border-dashed border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] text-[11px] font-medium flex items-center gap-1.5 truncate hover:border-[var(--md-sys-color-primary)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 cursor-pointer"
                 >
                     <Wrench className="w-3 h-3 shrink-0 text-[var(--md-sys-color-on-surface-muted)]" />
                     <span className="truncate">{entry.title}</span>
@@ -703,10 +704,10 @@ export default function CalendarIndex({
                     e.stopPropagation();
                     setSelectedEntry(entry);
                 }}
-                className="w-full text-left px-2 py-1 rounded-lg border border-[var(--md-sys-color-primary)]/30 bg-[var(--md-sys-color-primary-container)]/55 text-[var(--md-sys-color-on-primary-container)] text-[11px] font-semibold flex items-center gap-1.5 truncate hover:brightness-95 transition cursor-pointer"
+                className="w-full text-left px-2 py-1 rounded-lg border border-[var(--md-sys-color-primary)]/30 bg-[var(--md-sys-color-primary-container)]/55 text-[var(--md-sys-color-on-primary-container)] text-[11px] font-semibold flex items-center gap-1.5 truncate hover:brightness-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 cursor-pointer"
             >
                 <Send className="w-3 h-3 shrink-0 text-[var(--md-sys-color-primary)]" />
-                <span className="sparc-code-id text-[10px] opacity-80 shrink-0">{entry.time}</span>
+                <span className="sparc-code-id text-[10px] opacity-80 shrink-0 tabular-nums">{entry.time}</span>
                 <span className="truncate">{entry.title}</span>
             </button>
         );
@@ -726,205 +727,210 @@ export default function CalendarIndex({
     ];
 
     return (
-        <AppLayout
-            title="Operational Calendar"
-            subtitle="Kalender 4-lapis HUMAS — agenda kelembagaan, tenggat produksi, jadwal tayang, dan risiko"
-            headerCenter={
-                <div
-                    role="group"
-                    aria-label="Mode tampilan kalender"
-                    className="bg-[var(--md-sys-color-surface-container)] p-1 rounded-xl inline-flex items-center border border-[var(--md-sys-color-outline-variant)] shadow-2xs"
-                >
-                    {(
-                        [
-                            { id: 'month', label: 'Bulan', icon: LayoutGrid },
-                            { id: 'week', label: 'Minggu', icon: CalendarRange },
-                            { id: 'agenda', label: 'Agenda', icon: List },
-                        ] as const
-                    ).map((m) => {
-                        const Icon = m.icon;
-                        const active = viewMode === m.id;
-                        return (
-                            <button
-                                key={m.id}
-                                type="button"
-                                onClick={() => setViewMode(m.id)}
-                                className={cn(
-                                    'px-3 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer',
-                                    active
-                                        ? 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] font-bold shadow-2xs'
-                                        : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
-                                )}
-                            >
-                                <Icon className="w-3.5 h-3.5" />
-                                <span>{m.label}</span>
-                            </button>
-                        );
-                    })}
-                </div>
-            }
-            actions={
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {igAccount?.connected ? (
-                        <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/25">
-                            <InstagramIcon className="w-3 h-3" /> @{igAccount.username || 'instagram'}
-                        </span>
-                    ) : (
-                        can?.manageSettings && (
+        <AppLayout title="Operational Calendar">
+            <div className="space-y-5">
+                <PageHeader
+                    title="Operational Calendar"
+                    subtitle="Kalender 4-lapis HUMAS: agenda kelembagaan, tenggat produksi, jadwal tayang, dan risiko"
+                    meta={
+                        igAccount?.connected ? (
+                            <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs font-medium bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-outline-variant)]">
+                                <InstagramIcon className="w-3.5 h-3.5 shrink-0" />
+                                <span>@{igAccount.username || 'instagram'}</span>
+                            </span>
+                        ) : can?.manageSettings ? (
                             <Link
                                 href="/settings"
-                                className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:underline"
+                                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs font-medium bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] border border-[var(--md-sys-color-outline-variant)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1"
                             >
-                                Hubungkan IG
+                                <InstagramIcon className="w-3.5 h-3.5 shrink-0" />
+                                <span>Hubungkan IG</span>
                             </Link>
-                        )
-                    )}
-                    {(can?.editContent || can?.managePublishing) && (
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            isLoading={isSyncingIg}
-                            icon={<RefreshCw className={`w-3.5 h-3.5 text-purple-600 ${isSyncingIg ? 'animate-spin' : ''}`} />}
-                            onClick={handleSyncInstagram}
-                        >
-                            {isSyncingIg && syncProgressCount > 0 ? `Sync IG (${syncProgressCount})...` : 'Sync IG'}
-                        </Button>
-                    )}
-                    {can?.manageActivities && (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            icon={<Flag className="w-3.5 h-3.5" />}
-                            onClick={() => {
-                                setSelectedCellDate(today);
-                                activityForm.setData('activity_date', today);
-                                activityForm.clearErrors();
-                                setQuickCreateTab('activity');
-                                setQuickCreateModalOpen(true);
-                            }}
-                        >
-                            Agenda Lembaga
-                        </Button>
-                    )}
-
-                    {can?.editContent && (
-                        <Button
-                            variant="primary"
-                            size="sm"
-                            icon={<Plus className="w-3.5 h-3.5" />}
-                            onClick={() => {
-                                const parts = today.split('-');
-                                const dayNum = parts.length === 3 ? parseInt(parts[2], 10) : 1;
-                                setSelectedCellDate(today);
-                                scheduleForm.setData('day', dayNum);
-                                scheduleForm.clearErrors();
-                                setQuickCreateTab('schedule');
-                                setQuickCreateModalOpen(true);
-                            }}
-                        >
-                            Jadwal Konten
-                        </Button>
-                    )}
-                </div>
-            }
-        >
-            <Head title="Operational Calendar - SPARC" />
-
-            <div className="space-y-4">
-                {/* Period Navigation + Layer Semantics Legend/Filter */}
-                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3.5 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-center gap-2">
-                            <button
-                                type="button"
-                                aria-label="Bulan sebelumnya"
-                                onClick={handlePrevMonth}
-                                className="p-2 rounded-xl border border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] cursor-pointer transition-colors"
-                            >
-                                <ChevronLeft className="w-4 h-4" />
-                            </button>
-                            <span className="font-bold text-sm text-[var(--md-sys-color-on-surface)] px-2 min-w-[9rem] text-center select-none">
-                                {activeMonth.label}
-                            </span>
-                            <button
-                                type="button"
-                                aria-label="Bulan berikutnya"
-                                onClick={handleNextMonth}
-                                className="p-2 rounded-xl border border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] cursor-pointer transition-colors"
-                            >
-                                <ChevronRight className="w-4 h-4" />
-                            </button>
-
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={handleResetToday}
-                            >
-                                Hari Ini ({todayLabel})
-                            </Button>
-                        </div>
-
-                        <div className="flex items-center gap-2.5">
-                            <span className="text-xs text-[var(--md-sys-color-on-surface-muted)] hidden md:inline">
-                                <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">
-                                    {monthEntries.length}
-                                </strong>{' '}
-                                jadwal aktif
-                            </span>
-                            <select
-                                aria-label="Filter kanal pada kalender"
-                                value={platformFilter}
-                                onChange={(e) => setPlatformFilter(e.target.value)}
-                                className="h-8 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer"
-                            >
-                                <option value="all">Kanal: Semua</option>
-                                <option value="instagram">Instagram</option>
-                                <option value="tiktok">TikTok</option>
-                                <option value="youtube">YouTube</option>
-                                <option value="website">Website</option>
-                                <option value="whatsapp">WhatsApp</option>
-                                <option value="facebook">Facebook</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    {/* Non-color-only Layer Filter Pills */}
-                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--md-sys-color-outline-variant)]/60">
-                        {layerPills.map((pill) => {
-                            const Icon = pill.icon;
-                            const active = layerFilter === pill.id;
-                            return (
-                                <button
-                                    key={pill.id}
+                        ) : undefined
+                    }
+                    actions={
+                        <>
+                            {(can?.editContent || can?.managePublishing) && (
+                                <Button
                                     type="button"
-                                    onClick={() => setLayerFilter(pill.id)}
-                                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
-                                        active
-                                            ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border-[var(--md-sys-color-primary)]/40'
-                                            : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)] hover:text-[var(--md-sys-color-on-surface)]'
-                                    }`}
+                                    variant="outline"
+                                    size="md"
+                                    isLoading={isSyncingIg}
+                                    icon={<RefreshCw className={cn('w-4 h-4', isSyncingIg && 'motion-safe:animate-spin')} />}
+                                    onClick={handleSyncInstagram}
                                 >
-                                    {Icon && <Icon className="w-3 h-3 shrink-0" />}
-                                    <span>{pill.label}</span>
-                                    {typeof pill.badge === 'number' && pill.badge > 0 && (
-                                        <span className="sparc-code-id px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]">
-                                            {pill.badge}
+                                    {isSyncingIg && syncProgressCount > 0 ? `Sync IG (${syncProgressCount})…` : 'Sync IG'}
+                                </Button>
+                            )}
+                            {can?.manageActivities && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="md"
+                                    icon={<Flag className="w-4 h-4" />}
+                                    onClick={() => {
+                                        setSelectedCellDate(today);
+                                        activityForm.setData('activity_date', today);
+                                        activityForm.clearErrors();
+                                        setQuickCreateTab('activity');
+                                        setQuickCreateModalOpen(true);
+                                    }}
+                                >
+                                    Agenda Lembaga
+                                </Button>
+                            )}
+                            {can?.editContent && (
+                                <Button
+                                    type="button"
+                                    variant="primary"
+                                    size="md"
+                                    icon={<Plus className="w-4 h-4" />}
+                                    onClick={() => {
+                                        const parts = today.split('-');
+                                        const dayNum = parts.length === 3 ? parseInt(parts[2], 10) : 1;
+                                        setSelectedCellDate(today);
+                                        scheduleForm.setData('day', dayNum);
+                                        scheduleForm.clearErrors();
+                                        setQuickCreateTab('schedule');
+                                        setQuickCreateModalOpen(true);
+                                    }}
+                                >
+                                    Jadwal Konten
+                                </Button>
+                            )}
+                        </>
+                    }
+                    toolbar={
+                        <div className="w-full space-y-2.5">
+                            <div className="w-full flex flex-wrap items-center justify-between gap-3">
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                    <div
+                                        role="group"
+                                        aria-label="Mode tampilan kalender"
+                                        className="h-9 p-0.5 rounded-lg inline-flex items-center bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]"
+                                    >
+                                        {(
+                                            [
+                                                { id: 'month', label: 'Bulan', icon: LayoutGrid },
+                                                { id: 'week', label: 'Minggu', icon: CalendarRange },
+                                                { id: 'agenda', label: 'Agenda', icon: List },
+                                            ] as const
+                                        ).map((m) => {
+                                            const Icon = m.icon;
+                                            const active = viewMode === m.id;
+                                            return (
+                                                <button
+                                                    key={m.id}
+                                                    type="button"
+                                                    onClick={() => setViewMode(m.id)}
+                                                    className={cn(
+                                                        'h-8 px-3 rounded-md text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 disabled:opacity-50',
+                                                        active
+                                                            ? 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] font-semibold shadow-2xs'
+                                                            : 'text-[var(--md-sys-color-on-surface-variant)] font-medium hover:text-[var(--md-sys-color-on-surface)]'
+                                                    )}
+                                                >
+                                                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                                                    <span>{m.label}</span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+
+                                    <div className="flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            aria-label="Bulan sebelumnya"
+                                            onClick={handlePrevMonth}
+                                            className="h-9 w-9 rounded-lg border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] inline-flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 disabled:opacity-50"
+                                        >
+                                            <ChevronLeft className="w-4 h-4" />
+                                        </button>
+                                        <span className="font-semibold text-sm text-[var(--md-sys-color-on-surface)] px-2 min-w-[8.5rem] text-center select-none tabular-nums">
+                                            {activeMonth.label}
                                         </span>
-                                    )}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
+                                        <button
+                                            type="button"
+                                            aria-label="Bulan berikutnya"
+                                            onClick={handleNextMonth}
+                                            className="h-9 w-9 rounded-lg border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] inline-flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 disabled:opacity-50"
+                                        >
+                                            <ChevronRight className="w-4 h-4" />
+                                        </button>
+
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="md"
+                                            onClick={handleResetToday}
+                                        >
+                                            Hari Ini ({todayLabel})
+                                        </Button>
+                                    </div>
+                                </div>
+
+                                <div className="flex items-center gap-2.5 ml-auto">
+                                    <span className="text-xs text-[var(--md-sys-color-on-surface-muted)] hidden md:inline tabular-nums">
+                                        <strong className="font-semibold text-[var(--md-sys-color-on-surface)] tabular-nums">
+                                            {monthEntries.length}
+                                        </strong>{' '}
+                                        jadwal aktif
+                                    </span>
+                                    <select
+                                        aria-label="Filter kanal pada kalender"
+                                        value={platformFilter}
+                                        onChange={(e) => setPlatformFilter(e.target.value)}
+                                        className="h-9 text-xs bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-3 text-[var(--md-sys-color-on-surface)] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 disabled:opacity-50 cursor-pointer"
+                                    >
+                                        <option value="all">Kanal: Semua</option>
+                                        <option value="instagram">Instagram</option>
+                                        <option value="tiktok">TikTok</option>
+                                        <option value="youtube">YouTube</option>
+                                        <option value="website">Website</option>
+                                        <option value="whatsapp">WhatsApp</option>
+                                        <option value="facebook">Facebook</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            {/* Non-color-only Layer Filter Pills */}
+                            <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-[var(--md-sys-color-outline-variant)]/60">
+                                {layerPills.map((pill) => {
+                                    const Icon = pill.icon;
+                                    const active = layerFilter === pill.id;
+                                    return (
+                                        <button
+                                            key={pill.id}
+                                            type="button"
+                                            onClick={() => setLayerFilter(pill.id)}
+                                            className={cn(
+                                                'h-8 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 disabled:opacity-50',
+                                                active
+                                                    ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border-[var(--md-sys-color-primary)]/40'
+                                                    : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                                            )}
+                                        >
+                                            {Icon && <Icon className="w-3 h-3 shrink-0" />}
+                                            <span>{pill.label}</span>
+                                            {typeof pill.badge === 'number' && pill.badge > 0 && (
+                                                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold tabular-nums bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]">
+                                                    {pill.badge}
+                                                </span>
+                                            )}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    }
+                />
 
                 {/* VIEW 1: MONTH GRID */}
                 {viewMode === 'month' && (
                     <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
                         <div className="overflow-x-auto">
                             <div className="min-w-[740px]">
-                                <div className="grid grid-cols-7 border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-center py-2.5 text-[11px] font-bold text-[var(--md-sys-color-on-surface-variant)] uppercase tracking-wider">
+                                <div className="grid grid-cols-7 border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-center py-2.5 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                                     <span>Min</span>
                                     <span>Sen</span>
                                     <span>Sel</span>
@@ -951,7 +957,7 @@ export default function CalendarIndex({
                                             <div
                                                 key={dateStr}
                                                 onClick={() => handleCellClick(dateStr, day)}
-                                                className={`group p-2 min-h-[120px] flex flex-col justify-between transition-all cursor-pointer relative ${
+                                                className={`group p-2 min-h-[120px] flex flex-col justify-between transition-colors cursor-pointer relative ${
                                                     isToday
                                                         ? 'bg-[var(--md-sys-color-primary-container)]/20 hover:bg-[var(--md-sys-color-primary-container)]/30'
                                                         : 'hover:bg-[var(--md-sys-color-surface-container-low)]/80 hover:shadow-xs'
@@ -960,7 +966,7 @@ export default function CalendarIndex({
                                                 <div className="flex items-center justify-between">
                                                     <div className="flex items-center gap-1.5">
                                                         <span
-                                                            className={`sparc-code-id w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-transform group-hover:scale-105 ${
+                                                            className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold tabular-nums transition-colors ${
                                                                 isToday
                                                                     ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] shadow-xs'
                                                                     : 'text-[var(--md-sys-color-on-surface)]'
@@ -976,13 +982,13 @@ export default function CalendarIndex({
                                                                 e.stopPropagation();
                                                                 handleCellClick(dateStr, day);
                                                             }}
-                                                            className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded-md hover:bg-[var(--md-sys-color-primary)] hover:text-white text-[var(--md-sys-color-primary)] cursor-pointer"
+                                                            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity p-0.5 rounded-md hover:bg-[var(--md-sys-color-primary)] hover:text-[var(--md-sys-color-on-primary)] text-[var(--md-sys-color-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-90 cursor-pointer"
                                                         >
                                                             <Plus className="w-3.5 h-3.5" />
                                                         </button>
                                                     </div>
                                                     {dayItems.length > 0 && (
-                                                        <span className="sparc-code-id text-[10px] font-semibold text-[var(--md-sys-color-on-surface-muted)]">
+                                                        <span className="text-[10px] font-semibold tabular-nums text-[var(--md-sys-color-on-surface-muted)]">
                                                             {dayItems.length} item
                                                         </span>
                                                     )}
@@ -999,7 +1005,7 @@ export default function CalendarIndex({
                                                                 e.stopPropagation();
                                                                 setViewMode('agenda');
                                                             }}
-                                                            className="text-[10px] font-bold text-[var(--md-sys-color-primary)] hover:underline px-1 cursor-pointer"
+                                                            className="text-[11px] font-semibold tabular-nums text-[var(--md-sys-color-primary)] hover:underline px-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 cursor-pointer"
                                                         >
                                                             +{dayItems.length - 3} lainnya
                                                         </button>
@@ -1031,7 +1037,7 @@ export default function CalendarIndex({
                                 <div
                                     key={wd.dateStr}
                                     onClick={() => handleCellClick(wd.dateStr, wd.day)}
-                                    className={`group rounded-2xl border p-3 space-y-2.5 min-h-[240px] cursor-pointer transition-all ${
+                                    className={`group rounded-2xl border p-3 space-y-2.5 min-h-[240px] cursor-pointer transition-colors ${
                                         isToday
                                             ? 'bg-[var(--md-sys-color-primary-container)]/20 border-[var(--md-sys-color-primary)]/50 hover:bg-[var(--md-sys-color-primary-container)]/30'
                                             : 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-primary)]/50 hover:shadow-xs'
@@ -1040,8 +1046,10 @@ export default function CalendarIndex({
                                     <div className="flex items-center justify-between pb-2 border-b border-[var(--md-sys-color-outline-variant)]/70">
                                         <div className="flex items-center gap-2">
                                             <div>
-                                                <span className="sparc-eyebrow block">{wd.weekday}</span>
-                                                <span className="sparc-code-id text-base font-black text-[var(--md-sys-color-on-surface)]">
+                                                <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                                                    {wd.weekday}
+                                                </span>
+                                                <span className="text-base font-semibold tabular-nums text-[var(--md-sys-color-on-surface)]">
                                                     {wd.day}
                                                 </span>
                                             </div>
@@ -1053,13 +1061,13 @@ export default function CalendarIndex({
                                                     e.stopPropagation();
                                                     handleCellClick(wd.dateStr, wd.day);
                                                 }}
-                                                className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-lg hover:bg-[var(--md-sys-color-primary)] hover:text-white text-[var(--md-sys-color-primary)] cursor-pointer"
+                                                className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity p-1 rounded-lg hover:bg-[var(--md-sys-color-primary)] hover:text-[var(--md-sys-color-on-primary)] text-[var(--md-sys-color-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-90 cursor-pointer"
                                             >
                                                 <Plus className="w-3.5 h-3.5" />
                                             </button>
                                         </div>
                                         {isToday && (
-                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]">
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]">
                                                 Hari Ini
                                             </span>
                                         )}
@@ -1069,7 +1077,7 @@ export default function CalendarIndex({
                                         <div className="pt-2 text-[11px] text-[var(--md-sys-color-on-surface-muted)] flex flex-col items-center justify-center min-h-[140px] text-center">
                                             <CalendarIcon className="w-6 h-6 opacity-30 mb-1" />
                                             <span className="opacity-70">Belum ada agenda</span>
-                                            <span className="opacity-0 group-hover:opacity-100 text-[10px] text-[var(--md-sys-color-primary)] font-bold mt-1.5 transition-opacity">
+                                            <span className="opacity-0 group-hover:opacity-100 text-[10px] text-[var(--md-sys-color-primary)] font-semibold mt-1.5 transition-opacity">
                                                 + Klik untuk buat
                                             </span>
                                         </div>
@@ -1090,7 +1098,7 @@ export default function CalendarIndex({
                         {monthEntries.length === 0 ? (
                             <div className="p-12 text-center space-y-2">
                                 <CalendarIcon className="w-8 h-8 text-[var(--md-sys-color-on-surface-muted)] mx-auto" />
-                                <p className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                                <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                                     Belum ada jadwal pada bulan {activeMonth.label}
                                 </p>
                                 <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
@@ -1105,11 +1113,11 @@ export default function CalendarIndex({
                                     className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 notion-row cursor-pointer"
                                 >
                                     <div className="flex items-start gap-3.5 min-w-0">
-                                        <div className="sparc-code-id w-14 py-1.5 rounded-xl bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-center shrink-0">
-                                            <span className="text-[10px] font-bold uppercase text-[var(--md-sys-color-on-surface-muted)] block">
+                                        <div className="w-14 py-1.5 rounded-xl bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-center shrink-0 tabular-nums">
+                                            <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-muted)] block">
                                                 {activeMonth.label.slice(0, 3)}
                                             </span>
-                                            <span className="text-sm font-black text-[var(--md-sys-color-on-surface)]">
+                                            <span className="text-sm font-semibold tabular-nums text-[var(--md-sys-color-on-surface)]">
                                                 {entry.date.slice(8, 10)}
                                             </span>
                                         </div>
@@ -1117,17 +1125,17 @@ export default function CalendarIndex({
                                         <div className="space-y-1 min-w-0">
                                             <div className="flex flex-wrap items-center gap-1.5">
                                                 {entry.layer === 'activity' && (
-                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
                                                         <Flag className="w-3 h-3" /> Kegiatan Lembaga
                                                     </span>
                                                 )}
                                                 {entry.layer === 'production' && (
-                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]">
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]">
                                                         <Wrench className="w-3 h-3" /> Tenggat Produksi
                                                     </span>
                                                 )}
                                                 {entry.layer === 'publish' && (
-                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
                                                         <Send className="w-3 h-3" /> Jadwal Publikasi ({entry.time} WIB)
                                                     </span>
                                                 )}
@@ -1138,13 +1146,13 @@ export default function CalendarIndex({
                                                     <PlatformChip platform={entry.platform} compact />
                                                 )}
                                                 {entry.isAtRisk && (
-                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]">
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]">
                                                         <AlertTriangle className="w-3 h-3" /> Berisiko
                                                     </span>
                                                 )}
                                             </div>
 
-                                            <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                                            <h4 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] truncate">
                                                 {entry.title}
                                             </h4>
                                         </div>
@@ -1172,7 +1180,7 @@ export default function CalendarIndex({
                 title={selectedEntry?.title || 'Detail Jadwal'}
                 description={
                     selectedEntry
-                        ? `Tanggal: ${selectedEntry.date}${selectedEntry.time ? ` • ${selectedEntry.time} WIB` : ''}`
+                        ? `Tanggal: ${selectedEntry.date}${selectedEntry.time ? `, ${selectedEntry.time} WIB` : ''}`
                         : ''
                 }
                 width="md"
@@ -1196,7 +1204,7 @@ export default function CalendarIndex({
                             <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-error-container)]/75 border border-[var(--md-sys-color-error)]/40 flex items-start gap-2.5 text-xs text-[var(--md-sys-color-on-error-container)]">
                                 <AlertTriangle className="w-4 h-4 text-[var(--md-sys-color-error)] shrink-0 mt-0.5" />
                                 <div>
-                                    <p className="font-bold">Peringatan Jadwal Operasional</p>
+                                    <p className="font-semibold">Peringatan Jadwal Operasional</p>
                                     <p className="mt-0.5">{selectedEntry.riskReason}</p>
                                 </div>
                             </div>
@@ -1204,16 +1212,18 @@ export default function CalendarIndex({
 
                         <div className="grid grid-cols-2 gap-3 text-xs">
                             <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]">
-                                <span className="sparc-eyebrow flex items-center gap-1">
+                                <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-1">
                                     <Clock className="w-3 h-3" /> Tanggal & Jam
                                 </span>
-                                <p className="sparc-code-id font-bold text-[var(--md-sys-color-on-surface)] mt-1">
+                                <p className="font-semibold tabular-nums text-[var(--md-sys-color-on-surface)] mt-1">
                                     {selectedEntry.date} {selectedEntry.time ? `(${selectedEntry.time})` : ''}
                                 </p>
                             </div>
                             <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]">
-                                <span className="sparc-eyebrow block">Jenis Layer</span>
-                                <p className="font-bold text-[var(--md-sys-color-on-surface)] mt-1">
+                                <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
+                                    Jenis Layer
+                                </span>
+                                <p className="font-semibold text-[var(--md-sys-color-on-surface)] mt-1">
                                     {selectedEntry.layer === 'activity'
                                         ? 'Kegiatan Lembaga'
                                         : selectedEntry.layer === 'production'
@@ -1224,7 +1234,7 @@ export default function CalendarIndex({
                         </div>
 
                         {selectedEntry.thumbnailUrl && (
-                            <div className="rounded-xl overflow-hidden border border-[var(--md-sys-color-outline-variant)] bg-black/5">
+                            <div className="rounded-xl overflow-hidden border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container)]">
                                 <img
                                     src={selectedEntry.thumbnailUrl}
                                     alt={selectedEntry.title}
@@ -1234,11 +1244,11 @@ export default function CalendarIndex({
                         )}
 
                         {selectedEntry.isIgAutoPublish && (
-                            <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/25 text-xs text-purple-800 dark:text-purple-200 flex items-center justify-between gap-2">
-                                <span className="font-bold flex items-center gap-1.5">
+                            <div className="p-2.5 rounded-xl bg-[var(--md-sys-color-primary-container)] border border-[var(--md-sys-color-outline-variant)] text-xs text-[var(--md-sys-color-on-primary-container)] flex items-center justify-between gap-2">
+                                <span className="font-semibold flex items-center gap-1.5">
                                     <Sparkles className="w-3.5 h-3.5" /> Auto-Publish Instagram
                                 </span>
-                                <span className="uppercase text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-purple-500/20">
+                                <span className="capitalize text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--md-sys-color-surface)]/80 text-[var(--md-sys-color-on-surface)]">
                                     {selectedEntry.igScheduleStatus || 'queued'}
                                 </span>
                             </div>
@@ -1247,28 +1257,28 @@ export default function CalendarIndex({
                         {selectedEntry.metricsSummary && (
                             <div className="grid grid-cols-4 gap-2 text-center text-xs">
                                 <div className="p-2 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]">
-                                    <span className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] block">Reach</span>
-                                    <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">
+                                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] block">Reach</span>
+                                    <strong className="font-semibold tabular-nums text-[var(--md-sys-color-on-surface)]">
                                         {selectedEntry.metricsSummary.reach !== null && selectedEntry.metricsSummary.reach !== undefined
                                             ? selectedEntry.metricsSummary.reach.toLocaleString('id-ID')
-                                            : '—'}
+                                            : '-'}
                                     </strong>
                                 </div>
                                 <div className="p-2 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]">
-                                    <span className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] block">Views</span>
-                                    <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">
+                                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] block">Views</span>
+                                    <strong className="font-semibold tabular-nums text-[var(--md-sys-color-on-surface)]">
                                         {(selectedEntry.metricsSummary.views ?? 0).toLocaleString('id-ID')}
                                     </strong>
                                 </div>
                                 <div className="p-2 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]">
-                                    <span className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] block">Likes</span>
-                                    <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">
+                                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] block">Likes</span>
+                                    <strong className="font-semibold tabular-nums text-[var(--md-sys-color-on-surface)]">
                                         {(selectedEntry.metricsSummary.likes ?? 0).toLocaleString('id-ID')}
                                     </strong>
                                 </div>
                                 <div className="p-2 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]">
-                                    <span className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] block">Komentar</span>
-                                    <strong className="sparc-code-id text-[var(--md-sys-color-on-surface)]">
+                                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] block">Komentar</span>
+                                    <strong className="font-semibold tabular-nums text-[var(--md-sys-color-on-surface)]">
                                         {(selectedEntry.metricsSummary.commentsCount ?? 0).toLocaleString('id-ID')}
                                     </strong>
                                 </div>
@@ -1286,9 +1296,10 @@ export default function CalendarIndex({
                                 href={selectedEntry.publishedUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--md-sys-color-primary)] hover:underline"
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 rounded"
                             >
-                                Buka Bukti Publikasi <ExternalLink className="w-3.5 h-3.5" />
+                                <span>Buka Bukti Publikasi</span>
+                                <ExternalLink className="w-3.5 h-3.5" />
                             </a>
                         )}
                         <div className="pt-3 border-t border-[var(--md-sys-color-outline-variant)] flex items-center justify-between gap-2">
@@ -1301,7 +1312,7 @@ export default function CalendarIndex({
                                         icon={<CalendarRange className="w-3.5 h-3.5" />}
                                         onClick={() => openRescheduleDialog(selectedEntry)}
                                     >
-                                        Jadwal Ulang...
+                                        Jadwal Ulang…
                                     </Button>
                                 )}
                                 {can?.editContent && (
@@ -1310,7 +1321,7 @@ export default function CalendarIndex({
                                         variant="ghost"
                                         size="sm"
                                         icon={<Trash2 className="w-3.5 h-3.5" />}
-                                        className="text-red-600 hover:text-red-700 hover:bg-red-500/10 dark:text-red-400"
+                                        className="text-[var(--md-sys-color-error)] hover:text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/50"
                                         onClick={() => setDeleteModalOpen(true)}
                                     >
                                         Hapus
@@ -1410,35 +1421,35 @@ export default function CalendarIndex({
             </Modal>
 
             {/* Add Institutional Activity Modal (`POST /calendar/activities`) */}
-            {/* Google Calendar-Style Unified Quick Create Modal on Clicked Date */}
+            {/* Unified Quick Create Modal on Clicked Date */}
             <Modal
                 isOpen={quickCreateModalOpen}
                 onClose={() => setQuickCreateModalOpen(false)}
-                title={`Tambah ke Kalender — ${formatFullIndoDate(selectedCellDate)}`}
+                title={`Tambah ke Kalender: ${formatFullIndoDate(selectedCellDate)}`}
                 description="Jadwalkan agenda kelembagaan atau konten media sosial pada tanggal ini"
                 maxWidth="md"
             >
                 <div className="space-y-4">
-                    {/* Google Calendar-Style Segmented Switcher */}
-                    <div className="flex p-1 rounded-2xl bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]">
+                    {/* Segmented Switcher */}
+                    <div className="flex h-9 p-0.5 rounded-lg bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]">
                         <button
                             type="button"
                             onClick={() => setQuickCreateTab('activity')}
                             className={cn(
-                                'flex-1 py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer',
+                                'flex-1 h-8 px-3 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 disabled:opacity-50',
                                 quickCreateTab === 'activity'
                                     ? 'bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] shadow-xs'
                                     : 'text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)]'
                             )}
                         >
-                            <Flag className="w-3.5 h-3.5 text-amber-500" />
+                            <Flag className="w-3.5 h-3.5 text-[var(--md-sys-color-tertiary)]" />
                             <span>Agenda / Acara Lembaga</span>
                         </button>
                         <button
                             type="button"
                             onClick={() => setQuickCreateTab('schedule')}
                             className={cn(
-                                'flex-1 py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer',
+                                'flex-1 h-8 px-3 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 disabled:opacity-50',
                                 quickCreateTab === 'schedule'
                                     ? 'bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] shadow-xs'
                                     : 'text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)]'
@@ -1488,7 +1499,7 @@ export default function CalendarIndex({
                             <Textarea
                                 label="Catatan Liputan / Kebutuhan Konten"
                                 rows={3}
-                                placeholder="Kebutuhan dokumentasi foto, siaran pers, atau reels liputan..."
+                                placeholder="Kebutuhan dokumentasi foto, siaran pers, atau reels liputan…"
                                 value={activityForm.data.description}
                                 onChange={(e) => activityForm.setData('description', e.target.value)}
                             />
@@ -1555,14 +1566,14 @@ export default function CalendarIndex({
                             {scheduleForm.data.platform === 'instagram' && bestPostingHours.length > 0 && (
                                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                                     <span className="text-[var(--md-sys-color-on-surface-muted)] font-semibold inline-flex items-center gap-1">
-                                        <Clock className="w-3 h-3 text-purple-600" /> Jam Aktif IG (WIB):
+                                        <Clock className="w-3 h-3 text-[var(--md-sys-color-primary)]" /> Jam Aktif IG (WIB):
                                     </span>
                                     {bestPostingHours.map((bh) => (
                                         <button
                                             key={bh}
                                             type="button"
                                             onClick={() => scheduleForm.setData('time', bh.slice(0, 5))}
-                                            className="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-700 dark:text-purple-300 font-bold hover:bg-purple-500/25 cursor-pointer"
+                                            className="h-7 px-2.5 rounded-lg bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold tabular-nums hover:bg-[var(--md-sys-color-surface-container-high)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 cursor-pointer"
                                         >
                                             {bh}
                                         </button>
@@ -1582,7 +1593,7 @@ export default function CalendarIndex({
                             <Textarea
                                 label="Catatan / Draft Caption"
                                 rows={2}
-                                placeholder="Catatan konsep atau caption..."
+                                placeholder="Catatan konsep atau caption…"
                                 value={scheduleForm.data.caption}
                                 onChange={(e) => scheduleForm.setData('caption', e.target.value)}
                             />

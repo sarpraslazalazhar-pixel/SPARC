@@ -93,6 +93,7 @@ export function PillarManager({ inactivePillars }: PillarManagerProps) {
                                 <Button
                                     size="sm"
                                     variant="ghost"
+                                    aria-label={`Simpan perubahan pilar ${pillar.label}`}
                                     icon={<Check className="w-3.5 h-3.5" />}
                                     isLoading={busyKey === pillar.key}
                                     onClick={() =>
@@ -108,6 +109,7 @@ export function PillarManager({ inactivePillars }: PillarManagerProps) {
                                 <Button
                                     size="sm"
                                     variant="ghost"
+                                    aria-label="Batal ubah pilar"
                                     icon={<X className="w-3.5 h-3.5" />}
                                     onClick={() => setEditingId(null)}
                                 />
@@ -162,7 +164,9 @@ export function PillarManager({ inactivePillars }: PillarManagerProps) {
 
             {inactivePillars.length > 0 && (
                 <div className="space-y-2 pt-2 border-t border-[var(--md-sys-color-outline-variant)]">
-                    <span className="sparc-eyebrow block">Dinonaktifkan</span>
+                    <span className="block text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                        Dinonaktifkan
+                    </span>
                     {inactivePillars.map((pillar) => (
                         <div key={pillar.id} className="flex items-center gap-2">
                             <PillarTag pillar={pillar.key} className="opacity-60" />

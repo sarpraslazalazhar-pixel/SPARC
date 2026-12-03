@@ -50,7 +50,7 @@ export const Tabs: React.FC<TabsProps> = ({
                 aria-label={ariaLabel}
                 onKeyDown={handleKeyDown}
                 className={cn(
-                    'border-b border-[var(--md-sys-color-outline-variant)] flex items-center gap-6 overflow-x-auto',
+                    'border-b border-[var(--md-sys-color-outline-variant)] flex items-center gap-6 max-w-full overflow-x-auto no-scrollbar',
                     className
                 )}
             >
@@ -65,7 +65,7 @@ export const Tabs: React.FC<TabsProps> = ({
                             tabIndex={isActive ? 0 : -1}
                             onClick={() => onChange(tab.id)}
                             className={cn(
-                                'pb-3 text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors relative cursor-pointer whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] rounded-t-lg',
+                                'pb-3 text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors duration-150 focus-visible:transition-none relative cursor-pointer whitespace-nowrap shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] rounded-t-lg',
                                 isActive
                                     ? 'text-[var(--md-sys-color-primary)]'
                                     : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
@@ -76,7 +76,7 @@ export const Tabs: React.FC<TabsProps> = ({
                             {typeof tab.count === 'number' && (
                                 <span
                                     className={cn(
-                                        'px-1.5 py-0.5 rounded-full text-[10px] font-bold transition-colors',
+                                        'tabular-nums px-1.5 py-0.5 rounded-full text-xs font-semibold transition-colors',
                                         isActive
                                             ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
                                             : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]'
@@ -105,7 +105,7 @@ export const Tabs: React.FC<TabsProps> = ({
             aria-label={ariaLabel}
             onKeyDown={handleKeyDown}
             className={cn(
-                'inline-flex flex-wrap items-center p-1 bg-[var(--md-sys-color-surface-container)] rounded-2xl gap-1 border border-[var(--md-sys-color-outline-variant)]',
+                'inline-flex max-w-full overflow-x-auto no-scrollbar items-center p-1 bg-[var(--md-sys-color-surface-container)] rounded-xl gap-1 border border-[var(--md-sys-color-outline-variant)]',
                 className
             )}
         >
@@ -120,9 +120,9 @@ export const Tabs: React.FC<TabsProps> = ({
                         tabIndex={isActive ? 0 : -1}
                         onClick={() => onChange(tab.id)}
                         className={cn(
-                            'relative px-3.5 py-1.5 text-xs rounded-xl flex items-center gap-2 transition-colors cursor-pointer select-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]',
+                            'relative px-3 py-1.5 text-xs rounded-lg flex items-center gap-2 transition-colors duration-150 focus-visible:transition-none cursor-pointer whitespace-nowrap shrink-0 select-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]',
                             isActive
-                                ? 'text-[var(--md-sys-color-on-surface)] font-bold'
+                                ? 'text-[var(--md-sys-color-on-surface)] font-semibold'
                                 : 'text-[var(--md-sys-color-on-surface-variant)] font-medium hover:text-[var(--md-sys-color-on-surface)]'
                         )}
                     >
@@ -130,7 +130,7 @@ export const Tabs: React.FC<TabsProps> = ({
                             <motion.span
                                 layoutId={`tab-pill-${groupId}`}
                                 transition={MD3_SPRING.indicator}
-                                className="absolute inset-0 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]/70"
+                                className="absolute inset-0 rounded-lg bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]/70"
                             />
                         )}
                         <span className="relative z-10 flex items-center gap-2">
@@ -139,7 +139,7 @@ export const Tabs: React.FC<TabsProps> = ({
                             {typeof tab.count === 'number' && (
                                 <span
                                     className={cn(
-                                        'px-1.5 py-0.5 rounded-full text-[10px] font-bold transition-colors',
+                                        'tabular-nums px-1.5 py-0.5 rounded-full text-xs font-semibold transition-colors',
                                         isActive
                                             ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
                                             : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
