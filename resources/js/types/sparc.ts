@@ -123,6 +123,8 @@ export interface MetaAdsSummary {
     ig_messaging_started?: number;
     boosted_posts_count?: number;
     date_preset?: string;
+    date_from?: string | null;
+    date_to?: string | null;
 }
 
 export interface MetaAdMetrics {
@@ -161,9 +163,11 @@ export interface MetaAdCampaign {
     budget_remaining_amount?: number | null;
     budget_source?: 'campaign' | 'adset' | null;
     targets_instagram?: boolean;
+    target_platforms?: string[];
     ads_count?: number;
     metrics?: MetaAdMetrics;
     ig_metrics?: MetaAdMetrics | null;
+    platform_metrics?: Record<string, MetaAdMetrics>;
 }
 
 export interface MetaInstagramAdItem {

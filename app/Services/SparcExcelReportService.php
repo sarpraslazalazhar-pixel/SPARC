@@ -860,17 +860,21 @@ class SparcExcelReportService
             'height' => 30,
             'cells' => $this->mergedRowCells(11, 'SPARC HUMAS — MONITORING KAMPANYE & IKLAN BERBAYAR (META ADS / INSTAGRAM)', 1),
         ];
+        $periodText = ! empty($summary['date_from']) && ! empty($summary['date_to'])
+            ? sprintf('%s s/d %s', $summary['date_from'], $summary['date_to'])
+            : (string) ($summary['date_preset'] ?? $today);
+
         $rows[] = [
             'height' => 20,
             'cells' => $this->mergedRowCells(
                 11,
                 sprintf(
-                    'Akun Iklan: %s (ID: %s)  •  Cakupan: %s  •  Mata Uang: %s  •  Tanggal: %s',
+                    'Akun Iklan: %s (ID: %s)  •  Cakupan: %s  •  Mata Uang: %s  •  Periode: %s',
                     $accName,
                     $accId,
                     $hasIgBreakdown ? 'Penempatan Instagram' : 'Semua Penempatan Meta',
                     $currency,
-                    $today
+                    $periodText
                 ),
                 2
             ),

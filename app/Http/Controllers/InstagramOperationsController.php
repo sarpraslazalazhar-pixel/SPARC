@@ -903,11 +903,40 @@ class InstagramOperationsController extends Controller
             return back();
         }
 
-        $targetAdAccountId = $request->input('ad_account_id');
+        $validated = $request->validate([
+            'ad_account_id' => ['nullable', 'string', 'max:64'],
+            'date_preset' => ['nullable', 'string', 'max:32'],
+            'date_from' => ['nullable', 'date_format:Y-m-d', 'required_if:date_preset,custom', 'required_with:date_to'],
+            'date_to' => ['nullable', 'date_format:Y-m-d', 'required_if:date_preset,custom', 'required_with:date_from', 'after_or_equal:date_from'],
+        ], [
+            'date_from.required_if' => 'Tanggal mulai wajib dipilih untuk rentang tanggal kustom.',
+            'date_to.required_if' => 'Tanggal akhir wajib dipilih untuk rentang tanggal kustom.',
+            'date_from.required_with' => 'Tanggal mulai wajib diisi jika tanggal akhir dipilih.',
+            'date_to.required_with' => 'Tanggal akhir wajib diisi jika tanggal mulai dipilih.',
+            'date_from.date_format' => 'Format tanggal mulai harus YYYY-MM-DD.',
+            'date_to.date_format' => 'Format tanggal akhir harus YYYY-MM-DD.',
+            'date_to.after_or_equal' => 'Tanggal akhir harus sama atau setelah tanggal mulai.',
+        ]);
+
+        $targetAdAccountId = $validated['ad_account_id'] ?? null;
+        $dateFrom = isset($validated['date_from']) && $validated['date_from'] !== ''
+            ? trim((string) $validated['date_from'])
+            : null;
+        $dateTo = isset($validated['date_to']) && $validated['date_to'] !== ''
+            ? trim((string) $validated['date_to'])
+            : null;
+
+        $timeRange = ($dateFrom !== null && $dateTo !== null)
+            ? ['since' => $dateFrom, 'until' => $dateTo]
+            : null;
+
         $allowedPresets = ['today', 'yesterday', 'last_7d', 'last_14d', 'last_28d', 'last_30d', 'last_90d', 'this_month', 'last_month', 'maximum'];
-        $rawPreset = trim((string) $request->input('date_preset', 'last_30d'));
-        $datePreset = in_array($rawPreset, $allowedPresets, true) ? $rawPreset : 'last_30d';
-        $res = $service->syncAdsPerformance($targetAdAccountId ? (string) $targetAdAccountId : null, $datePreset);
+        $rawPreset = trim((string) ($validated['date_preset'] ?? 'last_30d'));
+        $datePreset = $timeRange !== null
+            ? 'custom'
+            : (in_array($rawPreset, $allowedPresets, true) ? $rawPreset : 'last_30d');
+
+        $res = $service->syncAdsPerformance($targetAdAccountId ? (string) $targetAdAccountId : null, $datePreset, $timeRange);
 
         if (! ($res['success'] ?? false)) {
             WorkspaceV3Controller::flashToast(

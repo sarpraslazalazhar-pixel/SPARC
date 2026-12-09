@@ -3790,9 +3790,10 @@ class InstagramGraphService
     /**
      * Fetch ad performance insights for a specific ad account.
      *
+     * @param  array{since: string, until: string}|null  $timeRange
      * @return array{success: bool, insights?: array<int, array<string, mixed>>, summary?: array<string, mixed>, error?: string}
      */
-    public function fetchAdInsights(string $adAccountId, string $datePreset = 'last_30d'): array
+    public function fetchAdInsights(string $adAccountId, string $datePreset = 'last_30d', ?array $timeRange = null): array
     {
         if (! $this->isConfigured()) {
             return ['success' => false, 'error' => 'Kredensial Meta belum terhubung.'];
@@ -3800,20 +3801,31 @@ class InstagramGraphService
 
         $formattedId = Str::startsWith($adAccountId, 'act_') ? $adAccountId : 'act_'.$adAccountId;
         $adToken = $this->resolveAdAccessToken();
+        $hasTimeRange = is_array($timeRange) && ! empty($timeRange['since']) && ! empty($timeRange['until']);
+        $effectivePreset = $hasTimeRange ? 'custom' : $datePreset;
+
+        $params = [
+            'fields' => 'campaign_name,campaign_id,spend,impressions,reach,clicks,inline_link_clicks,cpc,cpm,ctr,actions,cost_per_action_type',
+            'level' => 'campaign',
+            'limit' => 100,
+            'access_token' => $adToken,
+        ];
+        if ($hasTimeRange) {
+            $params['time_range'] = json_encode([
+                'since' => (string) $timeRange['since'],
+                'until' => (string) $timeRange['until'],
+            ]);
+        } else {
+            $params['date_preset'] = $datePreset;
+        }
 
         try {
-            $resp = $this->metaHttp(18, 12)->get(sprintf('%s/%s/insights', $this->baseUrl, $formattedId), [
-                'fields' => 'campaign_name,campaign_id,spend,impressions,reach,clicks,inline_link_clicks,cpc,cpm,ctr,actions,cost_per_action_type',
-                'date_preset' => $datePreset,
-                'level' => 'campaign',
-                'limit' => 100,
-                'access_token' => $adToken,
-            ]);
+            $resp = $this->metaHttp(18, 12)->get(sprintf('%s/%s/insights', $this->baseUrl, $formattedId), $params);
 
             if (! $resp->successful()) {
                 return [
                     'success' => false,
-                    'error' => $resp->json('error.message') ?? sprintf('HTTP %d: Gagal memuat insights iklan.', $resp->status()),
+                    'error' => $this->formatAdsInsightsError($resp) ?: sprintf('HTTP %d: Gagal memuat insights iklan.', $resp->status()),
                 ];
             }
             /** @var array<int, array<string, mixed>> $rows */
@@ -3832,7 +3844,9 @@ class InstagramGraphService
                     'avg_ctr' => $sum['ctr'],
                     'avg_cpc' => $sum['cpc'],
                     'avg_cpm' => $sum['cpm'],
-                    'date_preset' => $datePreset,
+                    'date_preset' => $effectivePreset,
+                    'date_from' => $hasTimeRange ? (string) $timeRange['since'] : null,
+                    'date_to' => $hasTimeRange ? (string) $timeRange['until'] : null,
                 ],
             ];
         } catch (\Throwable $e) {
@@ -3841,11 +3855,38 @@ class InstagramGraphService
     }
 
     /**
+     * Format Meta Marketing API insights error into clear Indonesian guidance.
+     */
+    protected function formatAdsInsightsError(?Response $response): ?string
+    {
+        if (! $response instanceof Response) {
+            return null;
+        }
+
+        $code = (int) ($response->json('error.code') ?? 0);
+        $rawMessage = trim((string) ($response->json('error.message') ?? ''));
+
+        if ($code === 3018 || str_contains(strtolower($rawMessage), '37 months')) {
+            if (preg_match('/earliest start date[^0-9]*(\d{4}-\d{2}-\d{2})/i', $rawMessage, $matches)) {
+                return sprintf(
+                    'Rentang tanggal melebihi batas 37 bulan dari Meta Ads Manager. Tanggal mulai paling awal yang tersedia untuk akun ini adalah %s.',
+                    $matches[1]
+                );
+            }
+
+            return 'Rentang tanggal melebihi batas 37 bulan dari Meta Ads Manager. Pilih tanggal mulai dalam 37 bulan terakhir.';
+        }
+
+        return $rawMessage !== '' ? $rawMessage : null;
+    }
+
+    /**
      * Synchronize and cache complete Ads performance (with Instagram placement breakdown & boosted IG posts) to `instagram_connections`.
      *
+     * @param  array{since: string, until: string}|null  $timeRange
      * @return array{success: bool, ads_data?: array<string, mixed>, error?: string}
      */
-    public function syncAdsPerformance(?string $targetAdAccountId = null, string $datePreset = 'last_30d'): array
+    public function syncAdsPerformance(?string $targetAdAccountId = null, string $datePreset = 'last_30d', ?array $timeRange = null): array
     {
         if (! $this->isConfigured()) {
             return ['success' => false, 'error' => 'Kredensial Meta belum terhubung.'];
@@ -3853,6 +3894,14 @@ class InstagramGraphService
 
         $started = microtime(true);
         $this->prepareWebExecutionBudget();
+
+        $hasTimeRange = is_array($timeRange) && ! empty($timeRange['since']) && ! empty($timeRange['until']);
+        $effectivePreset = $hasTimeRange ? 'custom' : $datePreset;
+        $dateFromVal = $hasTimeRange ? (string) $timeRange['since'] : null;
+        $dateToVal = $hasTimeRange ? (string) $timeRange['until'] : null;
+        $insightDateParams = $hasTimeRange
+            ? ['time_range' => json_encode(['since' => $dateFromVal, 'until' => $dateToVal])]
+            : ['date_preset' => $datePreset];
 
         $accountsResult = $this->fetchAdAccounts($targetAdAccountId === null);
         if (! $accountsResult['success']) {
@@ -3895,7 +3944,9 @@ class InstagramGraphService
                     'ig_profile_visits' => 0,
                     'ig_messaging_started' => 0,
                     'boosted_posts_count' => 0,
-                    'date_preset' => $datePreset,
+                    'date_preset' => $effectivePreset,
+                    'date_from' => $dateFromVal,
+                    'date_to' => $dateToVal,
                 ],
                 'insights' => [],
                 'synced_at' => now()->format('d M Y, H:i').' WIB',
@@ -3942,7 +3993,7 @@ class InstagramGraphService
         // Stage 1: Core fast batch (within cPanel web timeout budget)
         $coreResponses = [];
         try {
-            $coreResponses = Http::batch(function (Batch $batch) use ($formattedId, $datePreset, $adToken): array {
+            $coreResponses = Http::batch(function (Batch $batch) use ($formattedId, $insightDateParams, $adToken): array {
                 $makeReq = static fn (string $key, string $url, array $params) => $batch->as($key)
                     ->connectTimeout(4)
                     ->timeout(8)
@@ -3955,28 +4006,25 @@ class InstagramGraphService
                         'limit' => 50,
                         'access_token' => $adToken,
                     ]),
-                    $makeReq('account_insights', sprintf('%s/%s/insights', $this->baseUrl, $formattedId), [
+                    $makeReq('account_insights', sprintf('%s/%s/insights', $this->baseUrl, $formattedId), array_merge([
                         'fields' => 'spend,impressions,reach,clicks,inline_link_clicks,cpc,cpm,ctr,actions',
-                        'date_preset' => $datePreset,
                         'level' => 'account',
                         'limit' => 5,
                         'access_token' => $adToken,
-                    ]),
-                    $makeReq('campaign_insights', sprintf('%s/%s/insights', $this->baseUrl, $formattedId), [
+                    ], $insightDateParams)),
+                    $makeReq('campaign_insights', sprintf('%s/%s/insights', $this->baseUrl, $formattedId), array_merge([
                         'fields' => 'campaign_name,campaign_id,spend,impressions,reach,clicks,inline_link_clicks,cpc,cpm,ctr,actions,cost_per_action_type',
-                        'date_preset' => $datePreset,
                         'level' => 'campaign',
                         'limit' => 50,
                         'access_token' => $adToken,
-                    ]),
-                    $makeReq('platform_account_insights', sprintf('%s/%s/insights', $this->baseUrl, $formattedId), [
+                    ], $insightDateParams)),
+                    $makeReq('platform_account_insights', sprintf('%s/%s/insights', $this->baseUrl, $formattedId), array_merge([
                         'fields' => 'spend,impressions,reach,clicks,inline_link_clicks,cpc,cpm,ctr,actions',
-                        'date_preset' => $datePreset,
                         'level' => 'account',
                         'breakdowns' => 'publisher_platform',
                         'limit' => 10,
                         'access_token' => $adToken,
-                    ]),
+                    ], $insightDateParams)),
                     $makeReq('ads', sprintf('%s/%s/ads', $this->baseUrl, $formattedId), [
                         'fields' => 'id,name,status,effective_status,campaign_id,adset_id,created_time,updated_time,creative{id,name,instagram_user_id,source_instagram_media_id,effective_instagram_media_id,instagram_permalink_url,thumbnail_url,image_url,body,title,call_to_action_type}',
                         'limit' => 50,
@@ -3992,13 +4040,14 @@ class InstagramGraphService
 
         $campaignsResp = $coreResponses['campaigns'] ?? null;
         $campaignInsightsResp = $coreResponses['campaign_insights'] ?? null;
+        $accountInsightsResp = $coreResponses['account_insights'] ?? null;
 
         $campaignsOk = $campaignsResp instanceof Response && $campaignsResp->successful();
         $insightsOk = $campaignInsightsResp instanceof Response && $campaignInsightsResp->successful();
 
         if (! $campaignsOk && ! $insightsOk) {
             $err = ($campaignsResp instanceof Response ? $campaignsResp->json('error.message') : null)
-                ?? ($campaignInsightsResp instanceof Response ? $campaignInsightsResp->json('error.message') : null)
+                ?? $this->formatAdsInsightsError($campaignInsightsResp instanceof Response ? $campaignInsightsResp : null)
                 ?? 'Gagal menarik kampanye dan insights iklan dari Meta Marketing API.';
             $this->captureApiTelemetry($campaignsResp instanceof Response ? $campaignsResp : null, 'sync_ads', $started, $err, false);
 
@@ -4008,11 +4057,28 @@ class InstagramGraphService
             ];
         }
 
+        $failedInsightResp = ! $insightsOk && $campaignInsightsResp instanceof Response
+            ? $campaignInsightsResp
+            : ($accountInsightsResp instanceof Response && ! $accountInsightsResp->successful() ? $accountInsightsResp : null);
+        if ($failedInsightResp !== null) {
+            $insightErrCode = (int) ($failedInsightResp->json('error.code') ?? 0);
+            if ($hasTimeRange || $insightErrCode === 3018) {
+                $err = $this->formatAdsInsightsError($failedInsightResp)
+                    ?? 'Rentang tanggal tidak diterima oleh Meta Marketing API.';
+                $this->captureApiTelemetry($failedInsightResp, 'sync_ads', $started, $err, false);
+
+                return [
+                    'success' => false,
+                    'error' => $err,
+                ];
+            }
+        }
+
         // Stage 2: Optional enrichment batch only when cPanel wall-clock budget remains (< 11s elapsed)
         $enrichResponses = [];
         if (! $this->isTimeBudgetExceeded($started, 11.0)) {
             try {
-                $enrichResponses = Http::batch(function (Batch $batch) use ($formattedId, $datePreset, $adToken, $actualIgId, $selectedAccount): array {
+                $enrichResponses = Http::batch(function (Batch $batch) use ($formattedId, $insightDateParams, $adToken, $actualIgId, $selectedAccount): array {
                     $makeReq = static fn (string $key, string $url, array $params) => $batch->as($key)
                         ->connectTimeout(3)
                         ->timeout(6)
@@ -4025,22 +4091,20 @@ class InstagramGraphService
                             'limit' => 80,
                             'access_token' => $adToken,
                         ]),
-                        $makeReq('platform_campaign_insights', sprintf('%s/%s/insights', $this->baseUrl, $formattedId), [
+                        $makeReq('platform_campaign_insights', sprintf('%s/%s/insights', $this->baseUrl, $formattedId), array_merge([
                             'fields' => 'campaign_name,campaign_id,spend,impressions,reach,clicks,inline_link_clicks,cpc,cpm,ctr,actions',
-                            'date_preset' => $datePreset,
                             'level' => 'campaign',
                             'breakdowns' => 'publisher_platform',
                             'limit' => 100,
                             'access_token' => $adToken,
-                        ]),
-                        $makeReq('ad_insights', sprintf('%s/%s/insights', $this->baseUrl, $formattedId), [
+                        ], $insightDateParams)),
+                        $makeReq('ad_insights', sprintf('%s/%s/insights', $this->baseUrl, $formattedId), array_merge([
                             'fields' => 'ad_id,ad_name,adset_id,campaign_id,campaign_name,spend,impressions,reach,clicks,inline_link_clicks,cpc,cpm,ctr,actions',
-                            'date_preset' => $datePreset,
                             'level' => 'ad',
                             'breakdowns' => 'publisher_platform',
                             'limit' => 100,
                             'access_token' => $adToken,
-                        ]),
+                        ], $insightDateParams)),
                     ];
 
                     if (empty($selectedAccount['is_ig_linked'])) {
@@ -4142,14 +4206,21 @@ class InstagramGraphService
                     'lifetime_budget_raw' => 0.0,
                     'budget_remaining_raw' => 0.0,
                     'targets_instagram' => false,
+                    'target_platforms' => [],
                 ];
             }
             $adsetStatsByCampaign[$cId]['daily_budget_raw'] += (float) ($adset['daily_budget'] ?? 0);
             $adsetStatsByCampaign[$cId]['lifetime_budget_raw'] += (float) ($adset['lifetime_budget'] ?? 0);
             $adsetStatsByCampaign[$cId]['budget_remaining_raw'] += (float) ($adset['budget_remaining'] ?? 0);
 
-            $platforms = (array) ($adset['targeting']['publisher_platforms'] ?? []);
-            if (empty($platforms) || in_array('instagram', array_map('strtolower', array_map('strval', $platforms)), true)) {
+            $platforms = array_values(array_unique(array_filter(array_map(
+                static fn ($p): string => strtolower(trim((string) $p)),
+                (array) ($adset['targeting']['publisher_platforms'] ?? [])
+            ))));
+            foreach ($platforms as $pSlug) {
+                $adsetStatsByCampaign[$cId]['target_platforms'][$pSlug] = true;
+            }
+            if (empty($platforms) || in_array('instagram', $platforms, true)) {
                 $adsetStatsByCampaign[$cId]['targets_instagram'] = true;
             }
         }
@@ -4165,6 +4236,7 @@ class InstagramGraphService
 
         // Index campaign insights broken down by publisher_platform
         $igCampaignInsightsById = [];
+        $campaignPlatformRows = [];
         $platformBreakdownRows = [];
         foreach ($rawPlatformCampaignInsights as $row) {
             if (! isset($row['publisher_platform'])) {
@@ -4173,8 +4245,18 @@ class InstagramGraphService
             $plat = strtolower(trim((string) $row['publisher_platform']));
             $cId = (string) ($row['campaign_id'] ?? '');
             $platformBreakdownRows[$plat][] = $row;
-            if ($plat === 'instagram' && $cId !== '') {
-                $igCampaignInsightsById[$cId] = $this->summarizeInsightRows([$row]);
+            if ($cId !== '') {
+                $campaignPlatformRows[$cId][$plat][] = $row;
+            }
+        }
+        $campaignPlatformMetricsById = [];
+        foreach ($campaignPlatformRows as $cId => $platformsMap) {
+            foreach ($platformsMap as $plat => $pRows) {
+                $summarized = $this->summarizeInsightRows($pRows);
+                $campaignPlatformMetricsById[$cId][$plat] = $summarized;
+                if ($plat === 'instagram') {
+                    $igCampaignInsightsById[$cId] = $summarized;
+                }
             }
         }
 
@@ -4439,11 +4521,18 @@ class InstagramGraphService
             $c['lifetime_budget_amount'] = $lifetimeBudget;
             $c['budget_remaining_amount'] = $budgetRemaining;
             $hasIgCampaignDelivery = isset($igCampaignInsightsById[$cId]);
+            $platformMetricsMap = $campaignPlatformMetricsById[$cId] ?? [];
+            $targetedPlatformKeys = array_values(array_unique(array_merge(
+                array_keys((array) ($asStat['target_platforms'] ?? [])),
+                array_keys($platformMetricsMap)
+            )));
             $c['budget_source'] = $budgetSource;
             $c['targets_instagram'] = $hasIgCampaignDelivery || ($adsCountByCampaign[$cId] ?? 0) > 0 || ($asStat['targets_instagram'] ?? ! $hasIgBreakdown);
+            $c['target_platforms'] = $targetedPlatformKeys;
             $c['ads_count'] = $adsCountByCampaign[$cId] ?? 0;
             $c['metrics'] = $campaignInsightsById[$cId] ?? $this->summarizeInsightRows([]);
             $c['ig_metrics'] = $igCampaignInsightsById[$cId] ?? null;
+            $c['platform_metrics'] = $platformMetricsMap;
             $enrichedCampaigns[] = $c;
         }
 
@@ -4491,7 +4580,9 @@ class InstagramGraphService
                 'ig_profile_visits' => $igSum['profile_visits'],
                 'ig_messaging_started' => $igSum['messaging_started'],
                 'boosted_posts_count' => $boostedPostsCount,
-                'date_preset' => $datePreset,
+                'date_preset' => $effectivePreset,
+                'date_from' => $dateFromVal,
+                'date_to' => $dateToVal,
             ],
             'insights' => $rawCampaignInsights,
             'synced_at' => now()->format('d M Y, H:i').' WIB',

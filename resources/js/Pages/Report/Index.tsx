@@ -145,7 +145,13 @@ export default function ReportIndex({
     const [adsDatePreset, setAdsDatePreset] = useState(
         () => (instagramSettings?.adsData?.summary?.date_preset || 'last_28d')
     );
-    const [adsPlacementScope, setAdsPlacementScope] = useState<'instagram' | 'all'>('instagram');
+    const [adsDateFrom, setAdsDateFrom] = useState(
+        () => (instagramSettings?.adsData?.summary?.date_from || '')
+    );
+    const [adsDateTo, setAdsDateTo] = useState(
+        () => (instagramSettings?.adsData?.summary?.date_to || '')
+    );
+    const [adsPlacementScope, setAdsPlacementScope] = useState<string>('all');
     const [isSyncingDemographics, setIsSyncingDemographics] = useState(false);
     const [isSyncingStories, setIsSyncingStories] = useState(false);
     const [isSyncingMentions, setIsSyncingMentions] = useState(false);
@@ -172,11 +178,17 @@ export default function ReportIndex({
         instagramSettings ?? (props.instagramStatus as SparcSystemSettings['instagram'] | undefined);
 
     const serverAdsPreset = igAccount?.adsData?.summary?.date_preset;
+    const serverAdsDateFrom = igAccount?.adsData?.summary?.date_from || '';
+    const serverAdsDateTo = igAccount?.adsData?.summary?.date_to || '';
     useEffect(() => {
         if (serverAdsPreset) {
             setAdsDatePreset(serverAdsPreset);
         }
-    }, [serverAdsPreset]);
+        if (serverAdsPreset === 'custom') {
+            setAdsDateFrom(serverAdsDateFrom);
+            setAdsDateTo(serverAdsDateTo);
+        }
+    }, [serverAdsPreset, serverAdsDateFrom, serverAdsDateTo]);
 
     const handleChangeLayer = (id: 'content' | 'ads' | 'creator' | 'operational' | 'team') => {
         setActiveLayer(id);
@@ -307,12 +319,27 @@ export default function ReportIndex({
         }
         router.reload();
     };
-    const handleSyncAds = (overrideAccountId?: string, overridePreset?: string) => {
+    const handleSyncAds = (
+        overrideAccountId?: string,
+        overridePreset?: string,
+        overrideRange?: { dateFrom: string; dateTo: string }
+    ) => {
         setIsSyncingAds(true);
         setAdsSyncError(null);
+        const nextPreset = overridePreset ?? adsDatePreset;
         const payload: Record<string, string> = {
-            date_preset: overridePreset ?? adsDatePreset,
+            date_preset: nextPreset,
         };
+        if (nextPreset === 'custom') {
+            const fromVal = overrideRange?.dateFrom ?? adsDateFrom;
+            const toVal = overrideRange?.dateTo ?? adsDateTo;
+            if (fromVal) {
+                payload.date_from = fromVal;
+            }
+            if (toVal) {
+                payload.date_to = toVal;
+            }
+        }
         const targetAcc = overrideAccountId ?? (selectedAdAccountId || igAccount?.adsData?.active_account?.account_id || '');
         if (targetAcc) {
             payload.ad_account_id = targetAcc;
@@ -322,6 +349,12 @@ export default function ReportIndex({
             payload,
             {
                 preserveScroll: true,
+                onSuccess: (page) => {
+                    const flashToast = (page.props as { toast?: { type?: string; message?: string } }).toast;
+                    if (flashToast?.type === 'error' && flashToast.message) {
+                        setAdsSyncError(flashToast.message);
+                    }
+                },
                 onError: (errors) => {
                     const firstErr = Object.values(errors)[0];
                     setAdsSyncError(
@@ -1360,7 +1393,13 @@ export default function ReportIndex({
                         selectedAdAccountId={selectedAdAccountId}
                         onSelectAdAccount={setSelectedAdAccountId}
                         adsDatePreset={adsDatePreset}
+                        adsDateFrom={adsDateFrom}
+                        adsDateTo={adsDateTo}
                         onChangeDatePreset={setAdsDatePreset}
+                        onChangeDateRange={(dateFrom, dateTo) => {
+                            setAdsDateFrom(dateFrom);
+                            setAdsDateTo(dateTo);
+                        }}
                         adsPlacementScope={adsPlacementScope}
                         onChangePlacementScope={setAdsPlacementScope}
                         onSyncAds={handleSyncAds}

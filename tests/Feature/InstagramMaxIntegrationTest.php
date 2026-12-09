@@ -1644,6 +1644,115 @@ class InstagramMaxIntegrationTest extends TestCase
         $this->assertEquals(25.0, $conn->ads_data['campaigns'][0]['budget_remaining_amount']);
     }
 
+    public function test_sync_ads_supports_custom_date_range_validation_and_37_month_error(): void
+    {
+        Http::fake([
+            'https://graph.facebook.com/v21.0/me/adaccounts*' => Http::response([
+                'data' => [
+                    [
+                        'id' => 'act_776655',
+                        'account_id' => '776655',
+                        'name' => 'LAZ Al Azhar Ads',
+                        'currency' => 'IDR',
+                        'account_status' => 1,
+                    ],
+                ],
+            ], 200),
+            'https://graph.facebook.com/v21.0/act_776655/campaigns*' => Http::response([
+                'data' => [
+                    [
+                        'id' => 'cmp_nov_1',
+                        'name' => 'Kampanye November 2026',
+                        'status' => 'ACTIVE',
+                        'effective_status' => 'ACTIVE',
+                        'objective' => 'OUTCOME_ENGAGEMENT',
+                    ],
+                ],
+            ], 200),
+            'https://graph.facebook.com/v21.0/act_776655/insights*' => Http::response([
+                'data' => [
+                    [
+                        'campaign_id' => 'cmp_nov_1',
+                        'campaign_name' => 'Kampanye November 2026',
+                        'spend' => '450000',
+                        'impressions' => '38000',
+                        'reach' => '29000',
+                        'clicks' => '1120',
+                    ],
+                ],
+            ], 200),
+            '*' => Http::response(['data' => []], 200),
+        ]);
+
+        // Invalid custom ranges are rejected cleanly at controller validation
+        $this->post(route('settings.instagram.syncAds'), [
+            'date_preset' => 'custom',
+            'date_from' => '2026-11-30',
+            'date_to' => '2026-11-01',
+        ])->assertSessionHasErrors(['date_to']);
+
+        $this->post(route('settings.instagram.syncAds'), [
+            'date_preset' => 'custom',
+        ])->assertSessionHasErrors(['date_from', 'date_to']);
+
+        // Valid custom date range queries Meta Marketing API with time_range JSON and persists metadata
+        $this->post(route('settings.instagram.syncAds'), [
+            'date_preset' => 'custom',
+            'date_from' => '2026-11-01',
+            'date_to' => '2026-11-30',
+        ])->assertRedirect();
+
+        Http::assertSent(function (HttpClientRequest $req): bool {
+            if (! str_contains($req->url(), '/act_776655/insights')) {
+                return false;
+            }
+            $data = $req->data();
+
+            return ($data['time_range'] ?? '') === '{"since":"2026-11-01","until":"2026-11-30"}'
+                && ! array_key_exists('date_preset', $data);
+        });
+
+        $conn = InstagramConnection::current()->fresh();
+        $this->assertSame('custom', $conn->ads_data['summary']['date_preset']);
+        $this->assertSame('2026-11-01', $conn->ads_data['summary']['date_from']);
+        $this->assertSame('2026-11-30', $conn->ads_data['summary']['date_to']);
+        $this->assertEquals(450000.0, $conn->ads_data['summary']['total_spend']);
+    }
+
+    public function test_sync_ads_surfaces_37_month_error_when_insights_returns_code_3018(): void
+    {
+        Http::fake([
+            'https://graph.facebook.com/v21.0/me/adaccounts*' => Http::response([
+                'data' => [
+                    [
+                        'id' => 'act_776655',
+                        'account_id' => '776655',
+                        'name' => 'LAZ Al Azhar Ads',
+                        'currency' => 'IDR',
+                        'account_status' => 1,
+                    ],
+                ],
+            ], 200),
+            'https://graph.facebook.com/v21.0/act_776655/campaigns*' => Http::response(['data' => []], 200),
+            'https://graph.facebook.com/v21.0/act_776655/insights*' => Http::response([
+                'error' => [
+                    'message' => '(#3018) The start date of the time range cannot be beyond 37 months from the current date. The earliest start date available for this ad account is 2023-11-09.',
+                    'code' => 3018,
+                    'type' => 'OAuthException',
+                ],
+            ], 400),
+            '*' => Http::response(['data' => []], 200),
+        ]);
+
+        $res3018 = (new InstagramGraphService)->syncAdsPerformance('act_776655', 'custom', [
+            'since' => '2022-01-01',
+            'until' => '2022-01-31',
+        ]);
+        $this->assertFalse($res3018['success']);
+        $this->assertStringContainsString('37 bulan', (string) ($res3018['error'] ?? ''));
+        $this->assertStringContainsString('2023-11-09', (string) ($res3018['error'] ?? ''));
+    }
+
     public function test_report_summary_aggregates_timeline_interactions_breakdown_formats_and_respects_date_filter_without_secret_leaks(): void
     {
         ContentItem::factory()->create([
