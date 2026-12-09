@@ -11,6 +11,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -3226,11 +3227,15 @@ class InstagramGraphService
                 return Storage::disk('public')->url($filename);
             }
 
-            if (app()->runningUnitTests() && ! Http::hasFakes()) {
+            if (app()->runningUnitTests() && ! $this->hasHttpFakeForUrl($remoteUrl)) {
                 return $remoteUrl;
             }
 
-            $response = Http::timeout(5)->get($remoteUrl);
+            if (! app()->runningUnitTests() && ! app(UrlSafetyValidator::class)->validateExternalUrl($remoteUrl)['safe']) {
+                return $remoteUrl;
+            }
+
+            $response = Http::timeout(5)->withoutRedirecting()->get($remoteUrl);
             if ($response->successful() && ! empty($response->body())) {
                 Storage::disk('public')->put($filename, $response->body());
 
@@ -3241,6 +3246,48 @@ class InstagramGraphService
         }
 
         return $remoteUrl;
+    }
+
+    /**
+     * Inspect Laravel's HTTP client factory stubs safely in unit tests without consuming ResponseSequences
+     * or calling non-existent `Http::hasFakes()` in Laravel 13.
+     */
+    protected function hasHttpFakeForUrl(string $url): bool
+    {
+        try {
+            $factory = Http::getFacadeRoot();
+            if (! is_object($factory) || ! property_exists($factory, 'stubCallbacks')) {
+                return false;
+            }
+
+            $prop = new \ReflectionProperty($factory, 'stubCallbacks');
+            $prop->setAccessible(true);
+            $callbacks = $prop->getValue($factory);
+
+            if (! $callbacks instanceof Collection || $callbacks->isEmpty()) {
+                return false;
+            }
+
+            foreach ($callbacks as $callback) {
+                if (! $callback instanceof \Closure) {
+                    return true;
+                }
+
+                $staticVars = (new \ReflectionFunction($callback))->getStaticVariables();
+                if (! array_key_exists('url', $staticVars)) {
+                    return true;
+                }
+
+                $pattern = (string) $staticVars['url'];
+                if ($pattern === '' || Str::is(Str::start($pattern, '*'), $url)) {
+                    return true;
+                }
+            }
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return false;
     }
 
     /**
@@ -3279,7 +3326,6 @@ class InstagramGraphService
 
         if (
             empty($toFetch)
-            || (app()->runningUnitTests() && ! Http::hasFakes())
             || ($startedAt !== null && $this->isTimeBudgetExceeded($startedAt, $budgetSeconds))
         ) {
             foreach ($toFetch as $prefix => $info) {
@@ -3287,6 +3333,35 @@ class InstagramGraphService
             }
 
             return $result;
+        }
+
+        if (app()->runningUnitTests()) {
+            $fakedFetch = [];
+            foreach ($toFetch as $prefix => $info) {
+                if ($this->hasHttpFakeForUrl($info['url'])) {
+                    $fakedFetch[$prefix] = $info;
+                } else {
+                    $result[$prefix] = $info['url'];
+                }
+            }
+            $toFetch = $fakedFetch;
+            if (empty($toFetch)) {
+                return $result;
+            }
+        } else {
+            $safeFetch = [];
+            $validator = app(UrlSafetyValidator::class);
+            foreach ($toFetch as $prefix => $info) {
+                if ($validator->validateExternalUrl($info['url'])['safe']) {
+                    $safeFetch[$prefix] = $info;
+                } else {
+                    $result[$prefix] = $info['url'];
+                }
+            }
+            $toFetch = $safeFetch;
+            if (empty($toFetch)) {
+                return $result;
+            }
         }
 
         $fetchSlice = array_slice($toFetch, 0, 25, true);

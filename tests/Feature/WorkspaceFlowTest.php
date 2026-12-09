@@ -138,7 +138,6 @@ class WorkspaceFlowTest extends TestCase
             '/analytics' => 'Analytics/Index',
             '/studio' => 'Studio/Index',
             '/studio/proj-1' => 'Studio/Show',
-            '/grid' => 'Grid/Index',
             '/assets' => 'Assets/Index',
             '/team' => 'Team/Index',
             '/settings' => 'Settings/Index',

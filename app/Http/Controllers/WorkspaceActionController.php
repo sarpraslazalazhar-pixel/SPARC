@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\HaloApuTicket;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -11,10 +12,31 @@ use Illuminate\Support\Str;
 class WorkspaceActionController extends Controller
 {
     /**
+     * Enforce RBAC permissions cleanly for quick-action endpoints.
+     *
+     * @param  list<string>  $permissions
+     */
+    private function authorizeAnyPermission(Request $request, array $permissions, string $message): User
+    {
+        $user = $request->user();
+        if (! $user instanceof User || ! $user->hasAnyPermission($permissions)) {
+            abort(403, $message);
+        }
+
+        return $user;
+    }
+
+    /**
      * Store a newly created content item in the workspace session and flash a notification.
      */
     public function storePlannerItem(Request $request): RedirectResponse
     {
+        $user = $this->authorizeAnyPermission(
+            $request,
+            ['content.create', 'content.edit'],
+            'Peran Anda tidak diizinkan membuat rencana konten baru.'
+        );
+
         $validated = $request->validate(
             [
                 'title' => ['required', 'string', 'min:3', 'max:160'],
@@ -36,6 +58,14 @@ class WorkspaceActionController extends Controller
                 'caption.max' => 'Draft caption maksimal 2000 karakter.',
             ]
         );
+
+        $requestedStatus = $validated['status'] ?? 'todo';
+        if ($requestedStatus === 'ready_to_publish' && ! $user->hasPermission('content.approve')) {
+            abort(403, 'Anda tidak diizinkan menetapkan status Siap Tayang.');
+        }
+        if ($requestedStatus === 'published' && ! $user->hasPermission('content.publish')) {
+            abort(403, 'Anda tidak diizinkan menandai konten telah tayang.');
+        }
 
         /** @var array<int, array<string, mixed>> $items */
         $items = $request->session()->get('sparc.planner_items', []);
@@ -75,6 +105,12 @@ class WorkspaceActionController extends Controller
      */
     public function updatePlannerItem(Request $request, string $id): RedirectResponse
     {
+        $user = $this->authorizeAnyPermission(
+            $request,
+            ['content.edit'],
+            'Peran Anda tidak diizinkan mengubah data konten.'
+        );
+
         $validated = $request->validate(
             [
                 'title' => ['required', 'string', 'min:3', 'max:160'],
@@ -82,7 +118,7 @@ class WorkspaceActionController extends Controller
                 'pillar' => ['nullable', 'string', 'max:50'],
                 'publish_date' => ['nullable', 'date'],
                 'caption' => ['nullable', 'string', 'max:2000'],
-                'published_url' => ['nullable', 'url', 'max:500'],
+                'published_url' => ['nullable', 'url:http,https', 'max:500'],
                 'status' => ['nullable', 'string', 'in:inbox,todo,in_progress,ready_to_publish,published,incoming'],
             ],
             [
@@ -92,6 +128,13 @@ class WorkspaceActionController extends Controller
                 'published_url.url' => 'Masukkan URL postingan yang valid (contoh: https://instagram.com/...).',
             ]
         );
+
+        if (($validated['status'] ?? null) === 'ready_to_publish' && ! $user->hasPermission('content.approve')) {
+            abort(403, 'Anda tidak diizinkan menyetujui konten ke tahap Siap Tayang.');
+        }
+        if (($validated['status'] ?? null) === 'published' && ! $user->hasPermission('content.publish')) {
+            abort(403, 'Anda tidak diizinkan menandai konten telah tayang.');
+        }
 
         /** @var array<string, array<string, mixed>> $updates */
         $updates = $request->session()->get('sparc.planner_updates', []);
@@ -130,10 +173,23 @@ class WorkspaceActionController extends Controller
      */
     public function updatePlannerStatus(Request $request, string $id): RedirectResponse
     {
+        $user = $this->authorizeAnyPermission(
+            $request,
+            ['content.edit', 'content.approve', 'content.publish'],
+            'Peran Anda tidak diizinkan mengubah status konten.'
+        );
+
         $validated = $request->validate([
             'status' => ['required', 'string', 'in:inbox,todo,in_progress,ready_to_publish,published,incoming'],
             'title' => ['nullable', 'string', 'max:160'],
         ]);
+
+        if ($validated['status'] === 'ready_to_publish' && ! $user->hasPermission('content.approve')) {
+            abort(403, 'Anda tidak diizinkan menyetujui konten ke tahap Siap Tayang.');
+        }
+        if ($validated['status'] === 'published' && ! $user->hasPermission('content.publish')) {
+            abort(403, 'Anda tidak diizinkan menandai konten telah tayang.');
+        }
 
         /** @var array<string, array<string, mixed>> $updates */
         $updates = $request->session()->get('sparc.planner_updates', []);
@@ -184,6 +240,12 @@ class WorkspaceActionController extends Controller
      */
     public function destroyPlannerItem(Request $request, string $id): RedirectResponse
     {
+        $this->authorizeAnyPermission(
+            $request,
+            ['content.delete', 'content.edit'],
+            'Peran Anda tidak diizinkan menghapus rencana konten.'
+        );
+
         $title = (string) $request->input('title', 'Item Konten');
 
         /** @var array<int, string> $deletedIds */
@@ -221,6 +283,12 @@ class WorkspaceActionController extends Controller
      */
     public function storeCalendarEvent(Request $request): RedirectResponse
     {
+        $this->authorizeAnyPermission(
+            $request,
+            ['content.edit', 'activities.manage'],
+            'Peran Anda tidak diizinkan menambah jadwal kalender.'
+        );
+
         $validated = $request->validate(
             [
                 'title' => ['required', 'string', 'min:3', 'max:160'],
@@ -270,6 +338,12 @@ class WorkspaceActionController extends Controller
      */
     public function convertIncomingTicket(Request $request, string $id): RedirectResponse
     {
+        $this->authorizeAnyPermission(
+            $request,
+            ['tickets.manage'],
+            'Peran Anda tidak diizinkan mengonversi tiket HALO APU.'
+        );
+
         $validated = $request->validate(
             [
                 'title' => ['required', 'string', 'min:3', 'max:160'],
@@ -348,11 +422,17 @@ class WorkspaceActionController extends Controller
      */
     public function storeAnalyticsMetric(Request $request): RedirectResponse
     {
+        $this->authorizeAnyPermission(
+            $request,
+            ['publishing.manage'],
+            'Peran Anda tidak diizinkan menginput metrik performa.'
+        );
+
         $validated = $request->validate(
             [
                 'title' => ['required', 'string', 'min:3', 'max:160'],
                 'platform' => ['required', 'string', 'in:instagram,youtube,tiktok'],
-                'published_url' => ['required', 'url', 'max:500'],
+                'published_url' => ['required', 'url:http,https', 'max:500'],
                 'views' => ['required', 'integer', 'min:1'],
                 'reach' => ['required', 'integer', 'min:1'],
                 'likes' => ['nullable', 'integer', 'min:0'],
@@ -411,6 +491,12 @@ class WorkspaceActionController extends Controller
      */
     public function storeStudioProject(Request $request): RedirectResponse
     {
+        $this->authorizeAnyPermission(
+            $request,
+            ['content.create', 'content.edit'],
+            'Peran Anda tidak diizinkan membuat proyek naskah Studio.'
+        );
+
         $validated = $request->validate(
             [
                 'title' => ['required', 'string', 'min:3', 'max:160'],

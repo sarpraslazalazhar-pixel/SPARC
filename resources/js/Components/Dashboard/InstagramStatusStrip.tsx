@@ -71,7 +71,7 @@ export const InstagramStatusStrip: React.FC<InstagramStatusStripProps> = ({
                             Instagram Graph API belum terhubung
                         </h2>
                         <p className="text-xs sm:text-sm text-[var(--md-sys-color-on-surface-muted)] mt-0.5 [overflow-wrap:anywhere]">
-                            Hubungkan akun Instagram Bisnis agar postingan, analitik, komentar, dan visual grid tersinkron otomatis ke Dashboard &amp; Laporan.
+                            Hubungkan akun Instagram Bisnis agar postingan, analitik, dan komentar tersinkron otomatis ke Dashboard &amp; Laporan.
                         </p>
                     </div>
                 </div>
@@ -211,21 +211,13 @@ export const InstagramStatusStrip: React.FC<InstagramStatusStripProps> = ({
                         </span>
                     )}
                 </Link>
-                <Link
-                    href="/grid"
-                    className={cn(
-                        'inline-flex items-center h-9 px-3 rounded-xl text-xs font-semibold border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] hover:bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] transition-colors active:scale-[0.98]',
-                        DASHBOARD_FOCUS_RING
-                    )}
-                >
-                    Visual Grid 3x3
-                </Link>
                 {canSync && (
                     <Button
                         type="button"
                         variant="outline"
                         size="md"
                         isLoading={isSyncing}
+                        className="disabled:opacity-55"
                         icon={
                             <RefreshCw
                                 className={cn('w-3.5 h-3.5', isSyncing && 'motion-safe:animate-spin')}

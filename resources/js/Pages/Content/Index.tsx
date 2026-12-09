@@ -1,16 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { router, useForm, usePage } from '@inertiajs/react';
-import {
-    DndContext,
-    DragOverlay,
-    closestCorners,
-    type DragEndEvent,
-    type DragStartEvent,
-} from '@dnd-kit/core';
-import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
     AlertCircle,
+    ArrowUpRight,
     Check,
     CheckSquare,
     ChevronDown,
@@ -19,28 +12,31 @@ import {
     Copy,
     ExternalLink,
     FolderKanban,
-    GripVertical,
+    Images,
     Kanban as KanbanIcon,
+    Link2,
     ListTodo,
-    MessageSquare,
     Plus,
     RefreshCw,
-    RotateCcw,
-    Search,
     TableProperties,
     Video,
 } from 'lucide-react';
 import { AppLayout, type SharedWorkspaceProps } from '@/Layouts/AppLayout';
+import { BulkPublishModal } from '@/Components/Content/BulkPublishModal';
 import { ContentDetailSheet } from '@/Components/ContentDetailSheet';
-import { MonthNavigator } from '@/Components/MonthNavigator';
-import { DroppableColumn, SortableCardItem, useKanbanSensors } from '@/Components/UI/KanbanDnd';
-import { Badge } from '@/Components/UI/Badge';
+import { ContentFilterPopover } from '@/Components/ContentFilterPopover';
+import {
+    ContentKanbanBoard,
+    KANBAN_WORKFLOW_ORDER,
+    sortColumnItems,
+    type KanbanMovePayload,
+} from '@/Components/ContentKanbanBoard';
+import { formatMonthLabel, shiftMonth } from '@/Components/MonthNavigator';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import { Modal } from '@/Components/UI/Modal';
-import { PageHeader } from '@/Components/UI/PageHeader';
-import { Select } from '@/Components/UI/Select';
 import { PillarSelect } from '@/Components/UI/PillarSelect';
+import { Select } from '@/Components/UI/Select';
 import {
     ContentIdBadge,
     DeadlineBadge,
@@ -58,7 +54,14 @@ import {
 import { Textarea } from '@/Components/UI/Textarea';
 import { useToast } from '@/Components/UI/Toast';
 import { cn } from '@/lib/utils';
+import { safeExternalHref } from '@/lib/urlSafety';
 import { runChunkedInstagramSync } from '@/lib/instagramSync';
+import {
+    applyKanbanPatchToItems,
+    applyPendingKanbanPatches,
+    enqueueKanbanMutation,
+    subscribeKanbanQueue,
+} from '@/lib/kanbanMutationQueue';
 import type { InstitutionalActivity, SparcContentItem, SparcTeamMember } from '@/types/sparc';
 
 interface ContentPlanPageProps {
@@ -79,14 +82,7 @@ interface ContentPlanPageProps {
     };
 }
 
-const WORKFLOW_ORDER: CanonicalWorkflowStatus[] = [
-    'inbox',
-    'briefing',
-    'in_progress',
-    'review_approval',
-    'ready_to_publish',
-    'published',
-];
+const WORKFLOW_ORDER = KANBAN_WORKFLOW_ORDER;
 
 function resolvePicAvatar(item: SparcContentItem, team: SparcTeamMember[] = []): string | null {
     if (item.picAvatar) {
@@ -156,13 +152,43 @@ export default function ContentPlanIndex({
     const month = monthProp ?? today.slice(0, 7);
     const currentMonth = currentMonthProp ?? today.slice(0, 7);
     const can = props.auth?.can;
-    const currentRole = props.auth?.user?.role ?? 'admin';
+    const canTransitionWorkflow = Boolean(
+        can?.editContent || can?.approveContent || can?.publishContent || can?.managePublishing
+    );
+    const canPublishStatus = Boolean(can?.publishContent || can?.managePublishing);
     const { success: toastSuccess, error: toastError } = useToast();
 
-    const [items, setItems] = useState<SparcContentItem[]>(contentItems);
+    const [items, setItems] = useState<SparcContentItem[]>(() =>
+        applyPendingKanbanPatches(contentItems)
+    );
+    const itemsRef = useRef<SparcContentItem[]>(items);
+    itemsRef.current = items;
+
+    const committedItemsRef = useRef<SparcContentItem[]>(contentItems);
+
     useEffect(() => {
-        setItems(contentItems);
+        committedItemsRef.current = contentItems;
+        const patched = applyPendingKanbanPatches(contentItems);
+        itemsRef.current = patched;
+        setItems(patched);
     }, [contentItems]);
+
+    useEffect(() => {
+        return subscribeKanbanQueue((event) => {
+            if (event.type === 'success') {
+                committedItemsRef.current = applyKanbanPatchToItems(
+                    committedItemsRef.current,
+                    event.patch
+                );
+                return;
+            }
+            if (event.type === 'error') {
+                const restored = applyPendingKanbanPatches(committedItemsRef.current);
+                itemsRef.current = restored;
+                setItems(restored);
+            }
+        });
+    }, []);
 
     // Filter state initialized from query params
     const [searchQuery, setSearchQuery] = useState(filters.q ?? '');
@@ -172,18 +198,51 @@ export default function ContentPlanIndex({
     const [priorityFilter, setPriorityFilter] = useState(filters.priority ?? 'all');
     const [picFilter, setPicFilter] = useState(filters.pic ?? 'all');
 
-    // Selection for Manager/Admin Bulk Actions
+    // Selection for Manager/Admin Bulk Actions (reset when navigating to another month)
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+    useEffect(() => {
+        setSelectedIds([]);
+    }, [month]);
     const [bulkStatus, setBulkStatus] = useState('');
     const [bulkPriority, setBulkPriority] = useState('');
     const [bulkPic, setBulkPic] = useState('');
     const [isBulkSubmitting, setIsBulkSubmitting] = useState(false);
 
-    // Detail Sheet & Create Modal
+    // Detail Sheet, Create Modal, Bulk Publish Modal, Sync & Month Loading State
     const [activeDetailId, setActiveDetailId] = useState<string | null>(null);
     const [createModalOpen, setCreateModalOpen] = useState(false);
+    const [publishModalItems, setPublishModalItems] = useState<SparcContentItem[]>([]);
+    const [publishOrderedIds, setPublishOrderedIds] = useState<string[] | undefined>(undefined);
+    const [publishExtraBulk, setPublishExtraBulk] = useState<
+        { priority?: string | null; pic_name?: string | null } | undefined
+    >(undefined);
+    const [isBulkPublishFlow, setIsBulkPublishFlow] = useState(false);
     const [isSyncingAll, setIsSyncingAll] = useState(false);
+
+    const openPublishModal = (
+        targetItems: SparcContentItem[],
+        orderedIds?: string[],
+        extraBulk?: { priority?: string | null; pic_name?: string | null },
+        fromBulkBar = false
+    ) => {
+        if (targetItems.length === 0) {
+            return;
+        }
+        setPublishModalItems(targetItems);
+        setPublishOrderedIds(orderedIds);
+        setPublishExtraBulk(extraBulk);
+        setIsBulkPublishFlow(fromBulkBar);
+    };
+
+    const closePublishModal = () => {
+        setPublishModalItems([]);
+        setPublishOrderedIds(undefined);
+        setPublishExtraBulk(undefined);
+        setIsBulkPublishFlow(false);
+    };
     const [syncProgressCount, setSyncProgressCount] = useState(0);
+    const [isNavigatingMonth, setIsNavigatingMonth] = useState(false);
 
     const handleSyncAllInstagram = async () => {
         setIsSyncingAll(true);
@@ -203,6 +262,7 @@ export default function ContentPlanIndex({
         );
         router.reload();
     };
+
     const [viewMode, setViewMode] = useState<'table' | 'kanban'>(
         filters.view === 'table' ? 'table' : 'kanban'
     );
@@ -215,32 +275,80 @@ export default function ContentPlanIndex({
 
     const handleSwitchView = (nextView: 'table' | 'kanban') => {
         setViewMode(nextView);
-        if (typeof window !== 'undefined') {
-            const url = new URL(window.location.href);
-            if (nextView === 'kanban') {
-                url.searchParams.set('view', 'kanban');
-            } else {
-                url.searchParams.delete('view');
-            }
-            window.history.replaceState({}, '', url.toString());
-        }
-    };
-    const sensors = useKanbanSensors();
-    const [activeDragId, setActiveDragId] = useState<string | null>(null);
-    const activeDragItem = useMemo(
-        () => (activeDragId ? items.find((i) => i.id === activeDragId) ?? null : null),
-        [activeDragId, items]
-    );
-    const boardScrollRef = useRef<HTMLDivElement | null>(null);
-    const [boardOverflowing, setBoardOverflowing] = useState(false);
-    const scrollBoardBy = (dx: number) => {
-        boardScrollRef.current?.scrollBy({ left: dx, behavior: 'smooth' });
     };
 
-    const scrollToColumn = (statusKey: CanonicalWorkflowStatus) => {
-        const col = document.getElementById(`content-col-${statusKey}`);
-        col?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
-    };
+    // Sync active filters and view mode to URL without overwriting `?month=`
+    const hasMountedUrlSyncRef = useRef(false);
+    useEffect(() => {
+        if (typeof window === 'undefined') {
+            return;
+        }
+        if (!hasMountedUrlSyncRef.current) {
+            hasMountedUrlSyncRef.current = true;
+            return;
+        }
+        const url = new URL(window.location.href);
+        const syncParam = (key: string, val: string, emptyVal = 'all') => {
+            if (val && val !== emptyVal) {
+                url.searchParams.set(key, val);
+            } else {
+                url.searchParams.delete(key);
+            }
+        };
+
+        syncParam('q', searchQuery.trim(), '');
+        syncParam('platform', platformFilter);
+        syncParam('pillar', pillarFilter);
+        syncParam('status', statusFilter);
+        syncParam('priority', priorityFilter);
+        syncParam('pic', picFilter);
+        url.searchParams.set('view', viewMode);
+
+        window.history.replaceState({}, '', url.toString());
+    }, [searchQuery, platformFilter, pillarFilter, statusFilter, priorityFilter, picFilter, viewMode]);
+
+    const goToMonth = useCallback(
+        (targetMonth: string) => {
+            const query: Record<string, string> = {
+                month: targetMonth,
+                view: viewMode,
+            };
+            if (searchQuery.trim() !== '') {
+                query.q = searchQuery.trim();
+            }
+            if (platformFilter !== 'all') {
+                query.platform = platformFilter;
+            }
+            if (pillarFilter !== 'all') {
+                query.pillar = pillarFilter;
+            }
+            if (statusFilter !== 'all') {
+                query.status = statusFilter;
+            }
+            if (priorityFilter !== 'all') {
+                query.priority = priorityFilter;
+            }
+            if (picFilter !== 'all') {
+                query.pic = picFilter;
+            }
+
+            router.get('/content', query, {
+                preserveState: true,
+                preserveScroll: true,
+                onStart: () => setIsNavigatingMonth(true),
+                onFinish: () => setIsNavigatingMonth(false),
+            });
+        },
+        [
+            viewMode,
+            searchQuery,
+            platformFilter,
+            pillarFilter,
+            statusFilter,
+            priorityFilter,
+            picFilter,
+        ]
+    );
 
     const activeDetailItem = useMemo(
         () => (activeDetailId ? items.find((i) => i.id === activeDetailId) ?? null : null),
@@ -293,25 +401,6 @@ export default function ContentPlanIndex({
         });
     }, [items, platformFilter, pillarFilter, statusFilter, priorityFilter, picFilter, searchQuery]);
 
-    useEffect(() => {
-        const el = boardScrollRef.current;
-        if (!el || viewMode !== 'kanban') {
-            setBoardOverflowing(false);
-            return;
-        }
-        const checkOverflow = () => {
-            setBoardOverflowing(el.scrollWidth > el.clientWidth + 4);
-        };
-        checkOverflow();
-        const ro = new ResizeObserver(checkOverflow);
-        ro.observe(el);
-        window.addEventListener('resize', checkOverflow);
-        return () => {
-            ro.disconnect();
-            window.removeEventListener('resize', checkOverflow);
-        };
-    }, [viewMode, filteredItems.length]);
-
     const hasActiveFilters =
         searchQuery.trim() !== '' ||
         platformFilter !== 'all' ||
@@ -329,22 +418,11 @@ export default function ContentPlanIndex({
         setPicFilter('all');
     };
 
-    // Quick summary counters for editorial context bar
-    const summaryCounts = useMemo(() => {
-        const overdue = items.filter(
-            (i) =>
-                normalizeWorkflowStatus(i.status) !== 'published' &&
-                Boolean(i.productionDeadline) &&
-                i.productionDeadline < today
-        ).length;
-        const waitingApproval = items.filter(
-            (i) => normalizeWorkflowStatus(i.status) === 'review_approval'
-        ).length;
-        const readyToPublish = items.filter(
-            (i) => normalizeWorkflowStatus(i.status) === 'ready_to_publish'
-        ).length;
-        return { overdue, waitingApproval, readyToPublish };
-    }, [items, today]);
+    const carryOverCount = useMemo(
+        () => items.filter((i) => i.isCarryOver).length,
+        [items]
+    );
+    const isCurrentMonth = month === currentMonth;
 
     // Create Content Form (`POST /content`)
     const createForm = useForm({
@@ -364,6 +442,12 @@ export default function ContentPlanIndex({
         status: 'briefing' as CanonicalWorkflowStatus,
     });
 
+    const openCreateModal = (defaultStatus: CanonicalWorkflowStatus = 'briefing') => {
+        createForm.clearErrors();
+        createForm.setData('status', defaultStatus);
+        setCreateModalOpen(true);
+    };
+
     const handleCreateSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         createForm.post('/content', {
@@ -378,36 +462,98 @@ export default function ContentPlanIndex({
         });
     };
 
-    // Inline Status Update with Optimistic State & RBAC Rollback
+    const applyOptimisticBoardMutation = ({
+        cardId,
+        toStatus,
+        targetColumnFullIds,
+        url,
+        errorTitle,
+        errorFallback,
+    }: {
+        cardId: string;
+        toStatus: CanonicalWorkflowStatus;
+        targetColumnFullIds: string[];
+        url: string;
+        errorTitle: string;
+        errorFallback: string;
+    }) => {
+        const patch = {
+            cardId,
+            toStatus,
+            orderedIds: targetColumnFullIds,
+        };
+        const nextItems = applyKanbanPatchToItems(itemsRef.current, patch);
+        itemsRef.current = nextItems;
+        setItems(nextItems);
+
+        enqueueKanbanMutation({
+            url,
+            method: 'PATCH',
+            payload: {
+                status: toStatus,
+                ordered_ids: targetColumnFullIds,
+            },
+            patch,
+            errorTitle,
+            errorFallback,
+        });
+    };
+
+    // Inline Status Update with Optimistic State, Ordered Tail Placement & Serialized Queue
     const handleInlineStatusChange = (item: SparcContentItem, nextStatus: CanonicalWorkflowStatus) => {
-        const prevSnapshot = items;
         if (normalizeWorkflowStatus(item.status) === nextStatus) {
             return;
         }
-
-        setItems((curr) =>
-            curr.map((row) => (row.id === item.id ? { ...row, status: nextStatus } : row))
+        const targetColItems = sortColumnItems(
+            itemsRef.current.filter(
+                (row) => row.id !== item.id && normalizeWorkflowStatus(row.status) === nextStatus
+            )
         );
+        const targetColumnFullIds = [...targetColItems.map((row) => row.id), item.id];
 
-        router.patch(
-            `/content/${item.id}/status`,
-            { status: nextStatus },
-            {
-                preserveScroll: true,
-                preserveState: true,
-                onError: (errors) => {
-                    setItems(prevSnapshot);
-                    toastError(
-                        'Perubahan Status Ditolak',
-                        errors.status || 'Peran Anda tidak memiliki izin untuk transisi alur kerja ini.'
-                    );
-                },
-            }
-        );
+        if (nextStatus === 'published' && !safeExternalHref(item.publishedUrl)) {
+            openPublishModal([item], targetColumnFullIds);
+            return;
+        }
+
+        applyOptimisticBoardMutation({
+            cardId: item.id,
+            toStatus: nextStatus,
+            targetColumnFullIds,
+            url: `/content/${item.id}/status`,
+            errorTitle: 'Gagal Memperbarui Status',
+            errorFallback:
+                'Perubahan status tidak dapat disimpan ke server. Periksa koneksi lalu coba lagi.',
+        });
     };
 
-    const handleQuickDuplicate = (e: React.MouseEvent, id: string) => {
-        e.stopPropagation();
+    // Cross-column Status + Order OR Intra-column Reorder via Serialized Queue
+    const handleKanbanMoveOrReorder = ({
+        cardId,
+        fromStatus,
+        toStatus,
+        targetColumnFullIds,
+    }: KanbanMovePayload) => {
+        const isCrossColumn = fromStatus !== toStatus;
+        if (isCrossColumn && toStatus === 'published') {
+            const movedItem = itemsRef.current.find((row) => row.id === cardId);
+            if (movedItem && !safeExternalHref(movedItem.publishedUrl)) {
+                openPublishModal([movedItem], targetColumnFullIds);
+                return;
+            }
+        }
+        applyOptimisticBoardMutation({
+            cardId,
+            toStatus,
+            targetColumnFullIds,
+            url: isCrossColumn ? `/content/${cardId}/status` : '/content/reorder',
+            errorTitle: isCrossColumn ? 'Gagal Memperbarui Status' : 'Gagal Menyimpan Urutan',
+            errorFallback:
+                'Perubahan papan tidak dapat disimpan ke server. Urutan kartu dikembalikan.',
+        });
+    };
+
+    const duplicateItemById = (id: string) => {
         router.post(
             `/content/${id}/duplicate`,
             {},
@@ -418,24 +564,9 @@ export default function ContentPlanIndex({
         );
     };
 
-    const handleDragStart = (event: DragStartEvent) => {
-        setActiveDragId(String(event.active.id));
-    };
-
-    const handleDragEnd = (event: DragEndEvent) => {
-        const { active, over } = event;
-        setActiveDragId(null);
-        if (!over) {
-            return;
-        }
-        const overId = String(over.id);
-        const targetStatus = overId.startsWith('content-col-')
-            ? (overId.replace('content-col-', '') as CanonicalWorkflowStatus)
-            : normalizeWorkflowStatus(items.find((i) => i.id === overId)?.status ?? '');
-        const card = items.find((i) => i.id === String(active.id));
-        if (card && targetStatus && normalizeWorkflowStatus(card.status) !== targetStatus) {
-            handleInlineStatusChange(card, targetStatus);
-        }
+    const handleQuickDuplicate = (e: React.MouseEvent, id: string) => {
+        e.stopPropagation();
+        duplicateItemById(id);
     };
 
     const allFilteredSelected =
@@ -459,6 +590,21 @@ export default function ContentPlanIndex({
         if (selectedIds.length === 0 || (!bulkStatus && !bulkPriority && !bulkPic)) {
             toastError('Pilih Aksi Massal', 'Tentukan minimal satu perubahan (Status, Prioritas, atau PIC).');
             return;
+        }
+        if (bulkStatus === 'published') {
+            const selectedItems = items.filter((item) => selectedIds.includes(item.id));
+            if (selectedItems.length > 0) {
+                openPublishModal(
+                    selectedItems,
+                    undefined,
+                    {
+                        priority: bulkPriority || null,
+                        pic_name: bulkPic || null,
+                    },
+                    true
+                );
+                return;
+            }
         }
         setIsBulkSubmitting(true);
         router.post(
@@ -485,518 +631,161 @@ export default function ContentPlanIndex({
         );
     };
 
-    const renderKanbanCard = (item: SparcContentItem, isOverlay = false) => {
-        const canonical = normalizeWorkflowStatus(item.status);
-        const isDone = canonical === 'published';
-        const doneTasks = item.tasks?.filter((t) => t.status === 'done').length ?? 0;
-        const totalTasks = item.tasks?.length ?? 0;
-        const revisionCount = item.comments?.filter((c) => c.isRevisionNote).length ?? 0;
-
-        return (
-            <div
-                className={`bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] p-3.5 space-y-2.5 transition-shadow duration-150 ${
-                    isOverlay
-                        ? 'md-drag-overlay cursor-grabbing'
-                        : 'shadow-[var(--md-elevation-1)] hover:shadow-[var(--md-elevation-2)] hover:border-[var(--md-sys-color-primary)]/50 cursor-grab active:cursor-grabbing'
-                }`}
-            >
-                {/* Row 1: Content ID + Priority + Drag Handle */}
-                <div className="flex items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                        <ContentIdBadge contentId={item.contentId} />
-                        {item.isCarryOver && (
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] whitespace-nowrap">
-                                Bulan lalu
-                            </span>
-                        )}
-                        {item.ticketId && (
-                            <span className="sparc-code-id text-[10px] font-semibold text-[var(--md-sys-color-primary)] truncate">
-                                {item.ticketId}
-                            </span>
-                        )}
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                        <PriorityBadge priority={item.priority} compact />
-                        <GripVertical className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)]" />
-                    </div>
-                </div>
-
-                {/* Row 2: Editorial Title */}
-                <div className="space-y-1">
-                    <h4 className="text-xs font-bold text-[var(--md-sys-color-on-surface)] leading-snug line-clamp-2">
-                        {item.title}
-                    </h4>
-                    {item.activityTitle && (
-                        <p className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] truncate">
-                            Agenda: {item.activityTitle}
-                        </p>
-                    )}
-                </div>
-
-                {/* Row 3: Distinct Platform vs Pillar Chips */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                    <PlatformChip platform={item.platform} format={item.format} compact />
-                    <PillarTag pillar={item.pillar} />
-                </div>
-                {/* Row 3.5: Video Review Link & Revision Indicators */}
-                {(item.resultDesignUrl || item.revisionNote) && (
-                    <div className="space-y-1.5 pt-0.5">
-                        {item.resultDesignUrl && (
-                            <div className="flex items-center">
-                                <a
-                                    href={item.resultDesignUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    onClick={(e) => e.stopPropagation()}
-                                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-primary)]/25 hover:opacity-90 transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
-                                    title={`Tonton & review materi: ${item.resultDesignUrl}`}
-                                >
-                                    <Video className="w-3 h-3 shrink-0" />
-                                    <span>Review Video / Desain</span>
-                                    <ExternalLink className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                                </a>
-                            </div>
-                        )}
-                        {item.revisionNote && (
-                            <div
-                                title={item.revisionNote}
-                                className="px-2 py-1 rounded-lg bg-[var(--md-sys-color-tertiary-container)]/60 border border-[var(--md-sys-color-tertiary)]/30 text-[10px] text-[var(--md-sys-color-on-tertiary-container)] flex items-center gap-1 line-clamp-1"
-                            >
-                                <AlertCircle className="w-3 h-3 text-[var(--md-sys-color-tertiary)] shrink-0" />
-                                <span className="truncate">Revisi: {item.revisionNote}</span>
-                            </div>
-                        )}
-                    </div>
-                )}
-
-                {/* Row 3.75: Pemohon HaloAPU & Yang Dipertugaskan (PIC) */}
-                {(item.requesterName || item.haloapuTicketId || item.ticketId) && (
-                    <div className="pt-2 border-t border-[var(--md-sys-color-outline-variant)]/60 space-y-1.5 text-[10px]">
-                        <div className="flex items-center justify-between gap-2 min-w-0">
-                            <span className="text-[var(--md-sys-color-on-surface-muted)] font-medium shrink-0">
-                                Diajukan:
-                            </span>
-                            <div className="inline-flex items-center gap-1.5 min-w-0">
-                                {item.requesterAvatar && (
-                                    <PersonAvatar
-                                        name={item.requesterName || 'Pemohon'}
-                                        src={item.requesterAvatar}
-                                        sizeClass="w-4 h-4 text-[8px]"
-                                    />
-                                )}
-                                <span
-                                    title={
-                                        item.requesterName
-                                            ? `${item.requesterName}${item.requesterUnit ? ` (${item.requesterUnit})` : ''}`
-                                            : 'Pemohon HaloAPU'
-                                    }
-                                    className="font-semibold text-[var(--md-sys-color-on-surface)] truncate"
-                                >
-                                    {item.requesterName || 'Pemohon HaloAPU'}
-                                    {item.requesterUnit ? ` (${item.requesterUnit})` : ''}
-                                </span>
-                            </div>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 min-w-0">
-                            <span className="text-[var(--md-sys-color-on-surface-muted)] font-medium shrink-0">
-                                Dipertugaskan:
-                            </span>
-                            {item.picName && item.picName !== 'Belum Ditugaskan' ? (
-                                <div
-                                    title={`Dipertugaskan ke: ${item.picName}`}
-                                    className="inline-flex items-center gap-1.5 min-w-0"
-                                >
-                                    <span className="font-semibold text-[var(--md-sys-color-primary)] truncate">
-                                        {item.picName}
-                                    </span>
-                                    <PersonAvatar
-                                        name={item.picName}
-                                        src={resolvePicAvatar(item, team)}
-                                        sizeClass="w-4 h-4 text-[8px]"
-                                    />
-                                </div>
-                            ) : (
-                                <span className="font-semibold text-[var(--md-sys-color-on-tertiary-container)] bg-[var(--md-sys-color-tertiary-container)] px-1.5 py-0.5 rounded text-[10px]">
-                                    Belum ditugaskan
-                                </span>
-                            )}
-                        </div>
-                    </div>
-                )}
-
-                {/* Row 4: Quiet Operational Footer (Subtasks, Deadline, PIC) */}
-                <div className="pt-2 border-t border-[var(--md-sys-color-outline-variant)]/70 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                        <DeadlineBadge
-                            date={
-                                canonical === 'ready_to_publish' || canonical === 'published'
-                                    ? item.publishDate
-                                    : item.productionDeadline
-                            }
-                            kind={
-                                canonical === 'ready_to_publish' || canonical === 'published'
-                                    ? 'publish'
-                                    : 'production'
-                            }
-                            isDone={isDone}
-                            todayStr={today}
-                        />
-                        {totalTasks > 0 && (
-                            <span
-                                title="Progres sub-tugas produksi"
-                                className="tabular-nums inline-flex items-center gap-0.5 text-[10px] font-medium text-[var(--md-sys-color-on-surface-muted)]"
-                            >
-                                <ListTodo className="w-3 h-3" />
-                                {doneTasks}/{totalTasks}
-                            </span>
-                        )}
-                        {revisionCount > 0 && (
-                            <span
-                                title={`${revisionCount} catatan revisi`}
-                                className="tabular-nums inline-flex items-center gap-0.5 text-[10px] font-semibold text-[var(--md-sys-color-tertiary)]"
-                            >
-                                <MessageSquare className="w-3 h-3" />
-                                {revisionCount}
-                            </span>
-                        )}
-                    </div>
-
-                    {!(item.requesterName || item.haloapuTicketId || item.ticketId) && (
-                        <div
-                            title={`Dipertugaskan (PIC): ${item.picName}`}
-                            className="inline-flex items-center gap-1.5 shrink-0"
-                        >
-                            {item.picName && item.picName !== 'Belum Ditugaskan' ? (
-                                <>
-                                    <span className="text-[10px] font-medium text-[var(--md-sys-color-on-surface-variant)] max-w-[68px] truncate">
-                                        {item.picName.split(' ')[0]}
-                                    </span>
-                                    <PersonAvatar
-                                        name={item.picName}
-                                        src={resolvePicAvatar(item, team)}
-                                        sizeClass="w-5 h-5 text-[9px]"
-                                    />
-                                </>
-                            ) : (
-                                <span className="text-[10px] font-semibold text-[var(--md-sys-color-tertiary)]">
-                                    Belum ada PIC
-                                </span>
-                            )}
-                        </div>
-                    )}
-                </div>
-
-                {/* Mobile Quick Move: native select avoids hard long-press drag between columns */}
-                {!isOverlay && currentRole !== 'viewer' && (
-                    <div className="md:hidden pt-2 border-t border-[var(--md-sys-color-outline-variant)]/70">
-                        <label className="flex items-center justify-between gap-2 text-[10px] font-semibold text-[var(--md-sys-color-on-surface-muted)]">
-                            <span>Pindah tahap</span>
-                            <select
-                                aria-label={`Pindah tahap kartu ${item.contentId}`}
-                                value={canonical}
-                                onChange={(e) =>
-                                    handleInlineStatusChange(
-                                        item,
-                                        e.target.value as CanonicalWorkflowStatus
-                                    )
-                                }
-                                onPointerDown={(e) => e.stopPropagation()}
-                                onClick={(e) => e.stopPropagation()}
-                                className="h-9 text-xs font-semibold bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-2 text-[var(--md-sys-color-on-surface)] focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] cursor-pointer disabled:opacity-50"
-                            >
-                                {WORKFLOW_ORDER.map((statusKey) => (
-                                    <option
-                                        key={statusKey}
-                                        value={statusKey}
-                                        disabled={
-                                            (statusKey === 'ready_to_publish' &&
-                                                !can?.approveContent) ||
-                                            (statusKey === 'published' &&
-                                                !['admin', 'manager', 'creator'].includes(currentRole))
-                                        }
-                                    >
-                                        {WORKFLOW_STATUS_META[statusKey].label}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                    </div>
-                )}
-            </div>
-        );
-    };
-
     return (
         <AppLayout title="Content Planner">
-            <PageHeader
-                title="Content Planner"
-                subtitle="Satu meja kerja terpadu perencanaan naskah, alur produksi visual, persetujuan, dan evaluasi performa konten HUMAS"
-                meta={
-                    <Badge variant="primary" className="tabular-nums">
-                        {items.length} rencana
-                    </Badge>
-                }
-                actions={
-                    can?.editContent ? (
-                        <>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="md"
-                                isLoading={isSyncingAll}
-                                icon={
-                                    <RefreshCw
-                                        className={`w-3.5 h-3.5 text-[var(--md-sys-color-primary)] ${isSyncingAll ? 'motion-safe:animate-spin' : ''}`}
-                                    />
-                                }
-                                onClick={handleSyncAllInstagram}
-                                title="Tarik pembaruan metrik dari Instagram untuk semua konten yang sudah tayang"
-                            >
-                                {isSyncingAll && syncProgressCount > 0
-                                    ? `Menarik IG (${syncProgressCount})…`
-                                    : 'Sync Metrik IG'}
-                            </Button>
-                            <Button
-                                variant="primary"
-                                size="md"
-                                icon={<Plus className="w-4 h-4" />}
-                                onClick={() => {
-                                    createForm.clearErrors();
-                                    setCreateModalOpen(true);
-                                }}
-                            >
-                                Buat Rencana
-                            </Button>
-                        </>
-                    ) : undefined
-                }
-                toolbar={
-                    <>
+            <div className="space-y-3 min-w-0">
+                {/* Row 1: Consolidated Command Bar (View Switcher + Month Switcher + Count | IG Link + Actions) */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <div
                             role="navigation"
                             aria-label="Alih tampilan alur konten"
-                            className="inline-flex h-9 items-center gap-1 p-1 rounded-lg bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]"
+                            className="inline-flex h-9 items-center gap-1 p-1 rounded-lg bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shrink-0"
                         >
                             <button
                                 type="button"
                                 onClick={() => handleSwitchView('kanban')}
-                                className={`h-7 px-3 rounded-md text-xs inline-flex items-center gap-1.5 transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 ${
+                                className={cn(
+                                    'h-7 px-3 rounded-md text-xs inline-flex items-center gap-1.5 whitespace-nowrap transition-colors focus-visible:transition-none cursor-pointer focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--md-sys-color-primary)] active:opacity-90',
                                     viewMode === 'kanban'
                                         ? 'font-semibold bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]/70'
                                         : 'font-medium text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
-                                }`}
+                                )}
                             >
-                                <KanbanIcon className="w-3.5 h-3.5" />
+                                <KanbanIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                 <span>Papan Kanban</span>
                             </button>
                             <button
                                 type="button"
                                 onClick={() => handleSwitchView('table')}
-                                className={`h-7 px-3 rounded-md text-xs inline-flex items-center gap-1.5 transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 ${
+                                className={cn(
+                                    'h-7 px-3 rounded-md text-xs inline-flex items-center gap-1.5 whitespace-nowrap transition-colors focus-visible:transition-none cursor-pointer focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--md-sys-color-primary)] active:opacity-90',
                                     viewMode === 'table'
                                         ? 'font-semibold bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]/70'
                                         : 'font-medium text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
-                                }`}
+                                )}
                             >
-                                <TableProperties className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
+                                <TableProperties className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)] shrink-0" aria-hidden="true" />
                                 <span>Tabel Spreadsheet</span>
                             </button>
                         </div>
 
-                        <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                            Menampilkan{' '}
-                            <strong className="font-semibold text-[var(--md-sys-color-on-surface)]">
-                                {filteredItems.length}
-                            </strong>{' '}
-                            dari {items.length} konten
-                        </span>
-                    </>
-                }
-            />
+                        <div className="inline-flex h-9 items-center gap-0.5 rounded-lg border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] px-1 shrink-0">
+                            <button
+                                type="button"
+                                aria-label="Bulan sebelumnya"
+                                disabled={isNavigatingMonth}
+                                onClick={() => goToMonth(shiftMonth(month, -1))}
+                                className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)] transition-colors focus-visible:transition-none cursor-pointer focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--md-sys-color-primary)] disabled:opacity-55 disabled:cursor-not-allowed"
+                            >
+                                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                            <span className="px-2 text-xs font-semibold text-[var(--md-sys-color-on-surface)] min-w-[112px] text-center capitalize whitespace-nowrap">
+                                {formatMonthLabel(month)}
+                            </span>
+                            <button
+                                type="button"
+                                aria-label="Bulan berikutnya"
+                                disabled={isNavigatingMonth}
+                                onClick={() => goToMonth(shiftMonth(month, 1))}
+                                className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)] transition-colors focus-visible:transition-none cursor-pointer focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--md-sys-color-primary)] disabled:opacity-55 disabled:cursor-not-allowed"
+                            >
+                                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                        </div>
 
-            <div className="space-y-5 min-w-0">
-                <MonthNavigator
-                    month={month}
-                    currentMonth={currentMonth}
-                    basePath="/content"
-                    extraQuery={{ view: viewMode }}
-                    carryOverCount={items.filter((i) => i.isCarryOver).length}
-                />
+                        {!isCurrentMonth && (
+                            <button
+                                type="button"
+                                disabled={isNavigatingMonth}
+                                onClick={() => goToMonth(currentMonth)}
+                                className="h-9 px-2.5 rounded-lg text-xs font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] hover:opacity-90 transition-opacity focus-visible:transition-none cursor-pointer focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)] whitespace-nowrap disabled:opacity-55 disabled:cursor-not-allowed"
+                            >
+                                Bulan Ini
+                            </button>
+                        )}
 
-                {/* Operational Summary Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <button
-                        type="button"
-                        onClick={() => setStatusFilter('all')}
-                        className={`text-left p-3.5 rounded-2xl border transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-95 ${
-                            statusFilter === 'all'
-                                ? 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border-[var(--md-sys-color-primary)]/50 shadow-[var(--md-elevation-1)]'
-                                : 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)]'
-                        }`}
-                    >
-                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
-                            Total rencana aktif
-                        </span>
-                        <span className="tabular-nums text-xl font-bold text-[var(--md-sys-color-on-surface)] mt-1 block">
-                            {items.length}
-                        </span>
-                    </button>
+                        {carryOverCount > 0 && (
+                            <span
+                                title={`${carryOverCount} konten belum terbit dari bulan lalu`}
+                                className="sparc-code-id tabular-nums h-7 px-2 rounded-md inline-flex items-center text-xs font-medium bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] whitespace-nowrap"
+                            >
+                                {carryOverCount} bulan lalu
+                            </span>
+                        )}
 
-                    <button
-                        type="button"
-                        onClick={() =>
-                            setStatusFilter(statusFilter === 'review_approval' ? 'all' : 'review_approval')
-                        }
-                        className={`text-left p-3.5 rounded-2xl border transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-95 ${
-                            statusFilter === 'review_approval'
-                                ? 'bg-[var(--md-sys-color-tertiary-container)]/45 border-[var(--md-sys-color-tertiary)]'
-                                : 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)]'
-                        }`}
-                    >
-                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
-                            Menunggu approval
-                        </span>
-                        <span className="tabular-nums text-xl font-bold text-[var(--md-sys-color-tertiary)] mt-1 block">
-                            {summaryCounts.waitingApproval}
-                        </span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() =>
-                            setStatusFilter(statusFilter === 'ready_to_publish' ? 'all' : 'ready_to_publish')
-                        }
-                        className={`text-left p-3.5 rounded-2xl border transition-colors focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-95 ${
-                            statusFilter === 'ready_to_publish'
-                                ? 'bg-[var(--md-sys-color-primary-container)]/40 border-[var(--md-sys-color-primary)]'
-                                : 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)]'
-                        }`}
-                    >
-                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
-                            Siap tayang
-                        </span>
-                        <span className="tabular-nums text-xl font-bold text-[var(--md-sys-color-primary)] mt-1 block">
-                            {summaryCounts.readyToPublish}
-                        </span>
-                    </button>
-
-                    <div className="p-3.5 rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)]">
-                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
-                            Melewati tenggat produksi
-                        </span>
-                        <span
-                            className={`tabular-nums text-xl font-bold mt-1 block ${
-                                summaryCounts.overdue > 0
-                                    ? 'text-[var(--md-sys-color-error)]'
-                                    : 'text-[var(--md-sys-color-secondary)]'
-                            }`}
-                        >
-                            {summaryCounts.overdue}
+                        <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums whitespace-nowrap px-1">
+                            {hasActiveFilters
+                                ? `${filteredItems.length} / ${items.length} rencana`
+                                : `${items.length} rencana`}
                         </span>
                     </div>
-                </div>
 
-                {/* Unified Responsive Single-Row Filter Toolbar */}
-                <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] p-3 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="relative min-w-[220px] flex-1">
-                            <Search className="w-4 h-4 absolute left-3 top-2.5 text-[var(--md-sys-color-on-surface-muted)] pointer-events-none" />
-                            <input
-                                type="search"
-                                aria-label="Cari ID SPARC, judul konten, kampanye, atau PIC"
-                                placeholder="Cari SPARC-2026-XXXX, judul, agenda, atau PIC…"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                className="w-full h-9 pl-9 pr-3 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-muted)] transition-colors focus-visible:transition-none focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:border-[var(--md-sys-color-primary)] disabled:opacity-50"
-                            />
-                        </div>
-
-                        <select
-                            aria-label="Filter status alur kerja"
-                            value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                            className="h-9 shrink-0 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:transition-none focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:border-[var(--md-sys-color-primary)] disabled:opacity-50"
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <Link
+                            href="/instagram/library"
+                            aria-label="Semua Konten Instagram & Statistik"
+                            className="h-9 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-surface-container)] transition-colors focus-visible:transition-none focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)] whitespace-nowrap"
                         >
-                            <option value="all">Status: Semua</option>
-                            {WORKFLOW_ORDER.map((st) => (
-                                <option key={st} value={st}>
-                                    {WORKFLOW_STATUS_META[st].label}
-                                </option>
-                            ))}
-                        </select>
+                            <Images className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>IG Library</span>
+                            <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        </Link>
 
-                        <select
-                            aria-label="Filter tingkat prioritas"
-                            value={priorityFilter}
-                            onChange={(e) => setPriorityFilter(e.target.value)}
-                            className="h-9 shrink-0 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:transition-none focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:border-[var(--md-sys-color-primary)] disabled:opacity-50"
-                        >
-                            <option value="all">Prioritas: Semua</option>
-                            <option value="critical">Kritis</option>
-                            <option value="tinggi">Tinggi</option>
-                            <option value="normal">Normal</option>
-                            <option value="rendah">Rendah</option>
-                        </select>
-
-                        <select
-                            aria-label="Filter kanal distribusi"
-                            value={platformFilter}
-                            onChange={(e) => setPlatformFilter(e.target.value)}
-                            className="h-9 shrink-0 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:transition-none focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:border-[var(--md-sys-color-primary)] disabled:opacity-50"
-                        >
-                            <option value="all">Kanal: Semua</option>
-                            <option value="instagram">Instagram</option>
-                            <option value="tiktok">TikTok</option>
-                            <option value="youtube">YouTube</option>
-                            <option value="website">Website</option>
-                            <option value="whatsapp">WhatsApp</option>
-                            <option value="facebook">Facebook</option>
-                        </select>
-
-                        <div className="w-fit shrink-0">
-                            <PillarSelect
-                                aria-label="Filter pilar komunikasi"
-                                value={pillarFilter}
-                                onChange={(e) => setPillarFilter(e.target.value)}
-                                className="w-auto h-9 rounded-lg"
-                            />
-                        </div>
-
-                        <select
-                            aria-label="Filter penanggung jawab"
-                            value={picFilter}
-                            onChange={(e) => setPicFilter(e.target.value)}
-                            className="h-9 shrink-0 max-w-[168px] text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] rounded-lg px-2.5 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer transition-colors focus-visible:transition-none focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:border-[var(--md-sys-color-primary)] disabled:opacity-50"
-                        >
-                            <option value="all">PIC: Semua</option>
-                            {picOptions.map((pic) => (
-                                <option key={pic} value={pic}>
-                                    {pic}
-                                </option>
-                            ))}
-                        </select>
-
-                        <div className="ml-auto flex items-center gap-2 shrink-0">
-                            <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                                <strong className="font-semibold text-[var(--md-sys-color-on-surface)]">
-                                    {filteredItems.length}
-                                </strong>
-                                /{items.length} hasil
-                            </span>
-                            {hasActiveFilters && (
+                        {can?.editContent && (
+                            <>
                                 <Button
                                     type="button"
-                                    variant="ghost"
+                                    variant="outline"
                                     size="md"
-                                    icon={<RotateCcw className="w-3.5 h-3.5" />}
-                                    onClick={resetFilters}
+                                    isLoading={isSyncingAll}
+                                    icon={
+                                        <RefreshCw
+                                            aria-hidden="true"
+                                            className={`w-3.5 h-3.5 text-[var(--md-sys-color-primary)] ${isSyncingAll ? 'motion-safe:animate-spin motion-reduce:animate-none' : ''}`}
+                                        />
+                                    }
+                                    onClick={handleSyncAllInstagram}
+                                    title="Tarik pembaruan metrik dari Instagram untuk semua konten yang sudah tayang"
+                                    className="whitespace-nowrap"
                                 >
-                                    Reset
+                                    {isSyncingAll && syncProgressCount > 0
+                                        ? `Menarik IG (${syncProgressCount})…`
+                                        : 'Sync Metrik IG'}
                                 </Button>
-                            )}
-                        </div>
+                                <Button
+                                    type="button"
+                                    variant="primary"
+                                    size="md"
+                                    icon={<Plus className="w-4 h-4" aria-hidden="true" />}
+                                    onClick={() => openCreateModal('briefing')}
+                                    className="whitespace-nowrap"
+                                >
+                                    Buat Rencana
+                                </Button>
+                            </>
+                        )}
                     </div>
                 </div>
+
+                {/* Row 2: Single-Line Search & Filter Strip */}
+                <ContentFilterPopover
+                    searchQuery={searchQuery}
+                    onSearchChange={setSearchQuery}
+                    statusFilter={statusFilter}
+                    onStatusChange={setStatusFilter}
+                    priorityFilter={priorityFilter}
+                    onPriorityChange={setPriorityFilter}
+                    platformFilter={platformFilter}
+                    onPlatformChange={setPlatformFilter}
+                    pillarFilter={pillarFilter}
+                    onPillarChange={setPillarFilter}
+                    picFilter={picFilter}
+                    onPicChange={setPicFilter}
+                    picOptions={picOptions}
+                    statusOrder={KANBAN_WORKFLOW_ORDER}
+                    onReset={resetFilters}
+                />
 
                 {/* Contextual Bulk Action Bar (Manager & Admin) */}
                 {can?.bulkEditContent && selectedIds.length > 0 && (
@@ -1019,6 +808,9 @@ export default function ContentPlanIndex({
                                 <option value="in_progress">Produksi</option>
                                 <option value="review_approval">Review</option>
                                 <option value="ready_to_publish">Siap Tayang</option>
+                                {canPublishStatus && (
+                                    <option value="published">Published (Tayang)</option>
+                                )}
                             </select>
 
                             <select
@@ -1082,16 +874,17 @@ export default function ContentPlanIndex({
                         </p>
                         <div className="pt-1 flex items-center justify-center gap-2">
                             {hasActiveFilters && (
-                                <Button variant="secondary" size="sm" onClick={resetFilters}>
-                                    Reset Filter
+                                <Button type="button" variant="secondary" size="sm" onClick={resetFilters}>
+                                    Reset filter
                                 </Button>
                             )}
                             {can?.editContent && (
                                 <Button
+                                    type="button"
                                     variant="primary"
                                     size="sm"
-                                    icon={<Plus className="w-3.5 h-3.5" />}
-                                    onClick={() => setCreateModalOpen(true)}
+                                    icon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
+                                    onClick={() => openCreateModal('briefing')}
                                 >
                                     Buat Rencana Konten
                                 </Button>
@@ -1111,22 +904,22 @@ export default function ContentPlanIndex({
                                                     aria-label="Pilih semua konten pada tabel"
                                                     checked={allFilteredSelected}
                                                     onChange={toggleSelectAll}
-                                                    className="rounded border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-primary)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1"
+                                                    className="rounded border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-primary)] cursor-pointer focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)]"
                                                 />
                                             </th>
                                         )}
-                                        <th className="py-3 px-3.5">Kode &amp; Judul Konten</th>
-                                        <th className="py-3 px-3">Status Alur</th>
-                                        <th className="py-3 px-3">Prioritas</th>
-                                        <th className="py-3 px-3">Kanal &amp; Format</th>
-                                        <th className="py-3 px-3">Pilar</th>
-                                        <th className="py-3 px-3">Dipertugaskan / Pemohon</th>
-                                        <th className="py-3 px-3">Tenggat Produksi</th>
-                                        <th className="py-3 px-3">Jadwal Tayang</th>
-                                        <th className="py-3 px-3">Hasil Video / Review</th>
-                                        <th className="py-3 px-3">Revisi</th>
-                                        <th className="py-3 px-3">Link Socmed</th>
-                                        <th className="py-3 pl-3 pr-4 text-right">Aksi</th>
+                                        <th className="py-3 px-3.5 whitespace-nowrap">Kode &amp; judul konten</th>
+                                        <th className="py-3 px-3 whitespace-nowrap">Status alur</th>
+                                        <th className="py-3 px-3 whitespace-nowrap">Prioritas</th>
+                                        <th className="py-3 px-3 whitespace-nowrap">Kanal &amp; format</th>
+                                        <th className="py-3 px-3 whitespace-nowrap">Pilar</th>
+                                        <th className="py-3 px-3 whitespace-nowrap">Dipertugaskan / pemohon</th>
+                                        <th className="py-3 px-3 whitespace-nowrap">Tenggat produksi</th>
+                                        <th className="py-3 px-3 whitespace-nowrap">Jadwal tayang</th>
+                                        <th className="py-3 px-3 whitespace-nowrap">Hasil video / review</th>
+                                        <th className="py-3 px-3 whitespace-nowrap">Revisi</th>
+                                        <th className="py-3 px-3 whitespace-nowrap">Link media sosial</th>
+                                        <th className="py-3 pl-3 pr-4 text-right whitespace-nowrap">Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-[var(--md-sys-color-outline-variant)]/60">
@@ -1135,6 +928,8 @@ export default function ContentPlanIndex({
                                         const doneTasks = item.tasks?.filter((t) => t.status === 'done').length ?? 0;
                                         const totalTasks = item.tasks?.length ?? 0;
                                         const isSelected = selectedIds.includes(item.id);
+                                        const safeResultDesignUrl = safeExternalHref(item.resultDesignUrl);
+                                        const safePublishedUrl = safeExternalHref(item.publishedUrl);
 
                                         return (
                                             <tr
@@ -1165,18 +960,18 @@ export default function ContentPlanIndex({
                                                     <div className="flex items-center gap-1.5 mb-1">
                                                         <ContentIdBadge contentId={item.contentId} />
                                                         {item.isCarryOver && (
-                                                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] whitespace-nowrap">
+                                                            <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] whitespace-nowrap">
                                                                 Bulan lalu
                                                             </span>
                                                         )}
                                                         {item.ticketId && (
-                                                            <span className="sparc-code-id text-[10px] font-semibold text-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)]/50 px-1.5 py-0.5 rounded">
+                                                            <span className="sparc-code-id text-[11px] font-semibold text-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)]/50 px-1.5 py-0.5 rounded">
                                                                 {item.ticketId}
                                                             </span>
                                                         )}
                                                         {totalTasks > 0 && (
-                                                            <span className="tabular-nums inline-flex items-center gap-1 text-[10px] text-[var(--md-sys-color-on-surface-muted)]">
-                                                                <ListTodo className="w-3 h-3" />
+                                                            <span className="tabular-nums inline-flex items-center gap-1 text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                                                <ListTodo className="w-3 h-3" aria-hidden="true" />
                                                                 {doneTasks}/{totalTasks}
                                                             </span>
                                                         )}
@@ -1195,14 +990,14 @@ export default function ContentPlanIndex({
                                                     className="py-3 px-3 whitespace-nowrap"
                                                     onClick={(e) => e.stopPropagation()}
                                                 >
-                                                    {currentRole !== 'viewer' ? (
+                                                    {canTransitionWorkflow ? (
                                                         <DropdownMenu.Root>
                                                             <DropdownMenu.Trigger asChild>
                                                                 <button
                                                                     type="button"
                                                                     aria-label={`Ubah status ${item.contentId}`}
                                                                     title="Klik untuk ubah status alur kerja"
-                                                                    className="group/status inline-flex items-center gap-1.5 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 rounded-full transition-opacity hover:opacity-85 active:opacity-75"
+                                                                    className="group/status inline-flex items-center gap-1.5 cursor-pointer focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)] focus-visible:transition-none rounded-full transition-opacity hover:opacity-85 active:opacity-75"
                                                                 >
                                                                     <StatusChip status={item.status} compact />
                                                                     <ChevronDown className="w-3 h-3 text-[var(--md-sys-color-on-surface-muted)] opacity-60 group-hover/status:opacity-100 transition-opacity shrink-0" />
@@ -1280,13 +1075,13 @@ export default function ContentPlanIndex({
                                                                     </span>
                                                                 </>
                                                             ) : (
-                                                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
+                                                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
                                                                     Belum ditugaskan
                                                                 </span>
                                                             )}
                                                         </div>
                                                         {(item.requesterName || item.haloapuTicketId || item.ticketId) && (
-                                                            <div className="flex items-center gap-1.5 text-[10px] text-[var(--md-sys-color-on-surface-muted)]">
+                                                            <div className="flex items-center gap-1.5 text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
                                                                 {item.requesterAvatar && (
                                                                     <PersonAvatar
                                                                         name={item.requesterName || 'Pemohon'}
@@ -1321,13 +1116,13 @@ export default function ContentPlanIndex({
                                                     />
                                                 </td>
                                                 <td className="py-3 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                                                    {item.resultDesignUrl ? (
+                                                    {safeResultDesignUrl ? (
                                                         <a
-                                                            href={item.resultDesignUrl}
+                                                            href={safeResultDesignUrl}
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-primary)]/25 hover:opacity-90 transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
-                                                            title={`Review materi: ${item.resultDesignUrl}`}
+                                                            title={`Review materi: ${safeResultDesignUrl}`}
                                                         >
                                                             <Video className="w-3 h-3 shrink-0" />
                                                             <span>Lihat Video</span>
@@ -1353,17 +1148,35 @@ export default function ContentPlanIndex({
                                                 </td>
 
                                                 <td className="py-3 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                                                    {item.publishedUrl ? (
+                                                    {safePublishedUrl ? (
                                                         <a
-                                                            href={item.publishedUrl}
+                                                            href={safePublishedUrl}
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                             className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--md-sys-color-secondary)] hover:underline rounded px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
-                                                            title={item.publishedUrl}
+                                                            title={safePublishedUrl}
                                                         >
                                                             <ExternalLink className="w-3 h-3" aria-hidden="true" />
                                                             <span>Postingan</span>
                                                         </a>
+                                                    ) : normalizeWorkflowStatus(item.status) === 'ready_to_publish' ||
+                                                      normalizeWorkflowStatus(item.status) === 'published' ? (
+                                                        canPublishStatus ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openPublishModal([item])}
+                                                                title="Klik untuk melampirkan tautan publikasi"
+                                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] hover:opacity-90 active:opacity-80 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+                                                            >
+                                                                <Link2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                                                <span>Menunggu Link</span>
+                                                            </button>
+                                                        ) : (
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
+                                                                <Link2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                                                <span>Menunggu Link</span>
+                                                            </span>
+                                                        )
                                                     ) : (
                                                         <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] tabular-nums">-</span>
                                                     )}
@@ -1404,121 +1217,24 @@ export default function ContentPlanIndex({
                     </div>
                     )
                 ) : (
-                    <div className="space-y-2.5 min-w-0">
-                        {/* Trello-style Stage Quick-Jump & Horizontal Scroll Bar (for mobile & smaller windows) */}
-                        {boardOverflowing && (
-                            <div className="flex items-center justify-between gap-2 bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] px-2.5 py-2 rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0 flex-1 py-0.5">
-                                    {WORKFLOW_ORDER.map((statusKey) => {
-                                        const meta = WORKFLOW_STATUS_META[statusKey];
-                                        const count = filteredItems.filter(
-                                            (item) => normalizeWorkflowStatus(item.status) === statusKey
-                                        ).length;
-                                        return (
-                                            <button
-                                                key={statusKey}
-                                                type="button"
-                                                onClick={() => scrollToColumn(statusKey)}
-                                                className="inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-semibold bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)]/80 text-[var(--md-sys-color-on-surface)] shrink-0 cursor-pointer transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-90"
-                                            >
-                                                <span className="truncate max-w-[120px]">{meta.label}</span>
-                                                <span
-                                                    style={meta.styleVars}
-                                                    className="tabular-nums px-1.5 py-0.5 leading-none rounded-full border text-[10px] font-bold"
-                                                >
-                                                    {count}
-                                                </span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                                <div className="hidden sm:flex items-center gap-1 shrink-0 pl-1 border-l border-[var(--md-sys-color-outline-variant)]">
-                                    <button
-                                        type="button"
-                                        onClick={() => scrollBoardBy(-300)}
-                                        aria-label="Geser papan ke kiri"
-                                        title="Geser ke kiri"
-                                        className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-80"
-                                    >
-                                        <ChevronLeft className="w-4 h-4" />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => scrollBoardBy(300)}
-                                        aria-label="Geser papan ke kanan"
-                                        title="Geser ke kanan"
-                                        className="p-1.5 rounded-lg text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-colors focus-visible:transition-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-80"
-                                    >
-                                        <ChevronRight className="w-4 h-4" />
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-
-                        <DndContext
-                            sensors={sensors}
-                            collisionDetection={closestCorners}
-                            onDragStart={handleDragStart}
-                            onDragEnd={handleDragEnd}
-                        >
-                            <div
-                                ref={boardScrollRef}
-                                className="sparc-kanban-scroll flex flex-nowrap gap-3.5 overflow-x-auto pb-4 items-start snap-x snap-proximity md:snap-none overscroll-x-contain"
-                            >
-                                {WORKFLOW_ORDER.map((statusKey) => {
-                                    const meta = WORKFLOW_STATUS_META[statusKey];
-                                    const StatusIcon = meta.icon;
-                                    const colItems = filteredItems.filter(
-                                        (item) => normalizeWorkflowStatus(item.status) === statusKey
-                                    );
-                                    return (
-                                        <DroppableColumn
-                                            key={statusKey}
-                                            id={`content-col-${statusKey}`}
-                                            className="w-[272px] sm:w-[288px] shrink-0 snap-start 2xl:w-auto 2xl:flex-1 2xl:min-w-[228px] bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-lowest)]/85 p-3 rounded-2xl border border-[var(--md-sys-color-outline-variant)]/85 space-y-2.5"
-                                        >
-                                            <div className="flex items-center justify-between gap-2 px-1">
-                                                <div className="inline-flex items-center gap-1.5 min-w-0">
-                                                    <StatusIcon className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-variant)] shrink-0" />
-                                                    <span className="text-xs font-bold text-[var(--md-sys-color-on-surface)] truncate">
-                                                        {meta.label}
-                                                    </span>
-                                                </div>
-                                                <span className="sparc-code-id text-[10px] font-semibold text-[var(--md-sys-color-on-surface-muted)]">
-                                                    {colItems.length}
-                                                </span>
-                                            </div>
-                                            <SortableContext
-                                                items={colItems.map((i) => i.id)}
-                                                strategy={verticalListSortingStrategy}
-                                            >
-                                                <div className="space-y-2.5 min-h-[340px]">
-                                                    {colItems.map((item) => (
-                                                        <SortableCardItem
-                                                            key={item.id}
-                                                            id={item.id}
-                                                            className="rounded-2xl"
-                                                            onClick={() => setActiveDetailId(item.id)}
-                                                        >
-                                                            {renderKanbanCard(item)}
-                                                        </SortableCardItem>
-                                                    ))}
-                                                    {colItems.length === 0 && (
-                                                        <div className="h-24 flex items-center justify-center border border-dashed border-[var(--md-sys-color-outline-variant)] rounded-xl text-[var(--md-sys-color-on-surface-muted)] text-[11px]">
-                                                            Tarik kartu ke tahap ini
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </SortableContext>
-                                        </DroppableColumn>
-                                    );
-                                })}
-                            </div>
-                            <DragOverlay dropAnimation={null}>
-                                {activeDragItem ? renderKanbanCard(activeDragItem, true) : null}
-                            </DragOverlay>
-                        </DndContext>
-                    </div>
+                    <ContentKanbanBoard
+                        allItems={items}
+                        filteredItems={filteredItems}
+                        today={today}
+                        team={team}
+                        canEdit={Boolean(can?.editContent)}
+                        canApprove={Boolean(can?.approveContent)}
+                        canPublish={canPublishStatus}
+                        hasActiveFilters={hasActiveFilters}
+                        isLoading={isNavigatingMonth}
+                        onOpenDetail={setActiveDetailId}
+                        onQuickCreate={(defaultStatus) => openCreateModal(defaultStatus)}
+                        onQuickDuplicate={duplicateItemById}
+                        onMoveOrReorder={handleKanbanMoveOrReorder}
+                        onQuickStatusChange={handleInlineStatusChange}
+                        onOpenPublishLink={(targetItem, targetIds) => openPublishModal([targetItem], targetIds)}
+                        onResetFilters={resetFilters}
+                    />
                 )}
             </div>
 
@@ -1528,6 +1244,23 @@ export default function ContentPlanIndex({
                 today={today}
                 team={team}
                 onClose={() => setActiveDetailId(null)}
+            />
+
+            {/* Single or Bulk Publish Link Modal */}
+            <BulkPublishModal
+                isOpen={publishModalItems.length > 0}
+                onClose={closePublishModal}
+                items={publishModalItems}
+                orderedIds={publishOrderedIds}
+                extraBulkPayload={publishExtraBulk}
+                onSubmitted={() => {
+                    if (isBulkPublishFlow) {
+                        setSelectedIds([]);
+                        setBulkStatus('');
+                        setBulkPriority('');
+                        setBulkPic('');
+                    }
+                }}
             />
 
             {/* Create New Content Plan Modal */}
@@ -1620,8 +1353,15 @@ export default function ContentPlanIndex({
                             }
                         >
                             <option value="inbox">Inbox Request</option>
-                            <option value="briefing">Briefing & Ide</option>
+                            <option value="briefing">Briefing &amp; Ide</option>
                             <option value="in_progress">Produksi</option>
+                            <option value="review_approval">Review</option>
+                            {can?.approveContent && (
+                                <option value="ready_to_publish">Siap Tayang</option>
+                            )}
+                            {canPublishStatus && (
+                                <option value="published">Published</option>
+                            )}
                         </Select>
                     </div>
 
@@ -1659,7 +1399,7 @@ export default function ContentPlanIndex({
                                     key={bh}
                                     type="button"
                                     onClick={() => createForm.setData('publish_time', bh.slice(0, 5))}
-                                    className="tabular-nums px-2 py-0.5 rounded-md bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] font-medium hover:bg-[var(--md-sys-color-primary-container)] hover:text-[var(--md-sys-color-on-primary-container)] cursor-pointer transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+                                    className="tabular-nums px-2 py-0.5 rounded-md bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] font-medium hover:bg-[var(--md-sys-color-primary-container)] hover:text-[var(--md-sys-color-on-primary-container)] cursor-pointer transition-colors focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)] focus-visible:transition-none"
                                 >
                                     {bh}
                                 </button>
@@ -1685,20 +1425,20 @@ export default function ContentPlanIndex({
                     <Textarea
                         label="Brief Kreatif & Pesan Utama"
                         rows={3}
-                        placeholder="Tuliskan pesan kunci, target audiens, atau rujukan data..."
+                        placeholder="Tuliskan pesan kunci, target audiens, atau rujukan data…"
                         value={createForm.data.brief}
                         onChange={(e) => createForm.setData('brief', e.target.value)}
                     />
                     <Input
                         label="Link Referensi Desain (Opsional)"
-                        placeholder="Canva, Pinterest, Google Drive..."
+                        placeholder="Canva, Pinterest, Google Drive…"
                         value={createForm.data.ref_design_url}
                         onChange={(e) => createForm.setData('ref_design_url', e.target.value)}
                     />
                     <Textarea
                         label="Caption / Copywriting"
                         rows={3}
-                        placeholder="Draft caption untuk postingan..."
+                        placeholder="Draft caption untuk postingan…"
                         value={createForm.data.caption}
                         onChange={(e) => createForm.setData('caption', e.target.value)}
                     />

@@ -51,6 +51,9 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         resolveEffectiveTheme(getInitialPreference())
     );
     const transitionTimerRef = useRef<number | null>(null);
+    const activeViewTransitionRef = useRef<{
+        skipTransition?: () => void;
+    } | null>(null);
     const lastCoordsRef = useRef<ThemeCoordinates | null>(null);
 
     // Track pointerdown coordinates globally as a fallback origin for circular reveals
@@ -111,6 +114,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 startViewTransition?: (callback: () => void) => {
                     ready: Promise<void>;
                     finished: Promise<void>;
+                    skipTransition?: () => void;
                 };
             };
 
@@ -135,15 +139,27 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 root.style.setProperty('--theme-origin-r', `${maxRadius}px`);
 
                 try {
+                    activeViewTransitionRef.current?.skipTransition?.();
+                    root.dataset.themeTransitioning = 'true';
                     const transition = doc.startViewTransition(() => {
                         updateDomState();
                     });
+                    activeViewTransitionRef.current = transition;
 
-                    transition.finished.catch(() => {
-                        // Suppress transition abort errors if user rapidly switches
-                    });
+                    transition.finished
+                        .catch(() => {
+                            // Suppress transition abort errors if user rapidly switches
+                        })
+                        .finally(() => {
+                            if (activeViewTransitionRef.current === transition) {
+                                activeViewTransitionRef.current = null;
+                                delete root.dataset.themeTransitioning;
+                            }
+                        });
                     return;
                 } catch {
+                    activeViewTransitionRef.current = null;
+                    delete root.dataset.themeTransitioning;
                     // Fall back to CSS transition if startViewTransition throws
                 }
             }
@@ -228,6 +244,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 };
+
+export function useOptionalTheme(): ThemeContextValue | null {
+    return useContext(ThemeContext);
+}
 
 export function useTheme(): ThemeContextValue {
     const context = useContext(ThemeContext);

@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { AnimatePresence, LayoutGroup, motion, PresenceContext, useReducedMotion } from 'framer-motion';
@@ -15,7 +15,6 @@ import {
     ChevronLeft,
     ChevronRight,
     FileText,
-    Grid3x3,
     Image as ImageIcon,
     Images,
     Info,
@@ -23,10 +22,12 @@ import {
     LogOut,
     Menu,
     MessageCircle,
+    Plug,
     RefreshCw,
     Search,
     Send,
     Settings,
+    ShieldCheck,
     Sparkles,
     TableProperties,
     Trash2,
@@ -36,28 +37,48 @@ import {
     X,
 } from 'lucide-react';
 import { CommandPalette, type CommandPaletteItem } from '@/Components/CommandPalette';
+import { ProfileModal } from '@/Components/ProfileModal';
 import { SparcLogo } from '@/Components/SparcLogo';
 import { InertiaFlashListener } from '@/Components/InertiaFlashListener';
 import { Button } from '@/Components/UI/Button';
 import { Sheet } from '@/Components/UI/Sheet';
-import { RoleBadge } from '@/Components/UI/Semantics';
+import { RoleBadge, type UserRoleKey } from '@/Components/UI/Semantics';
 import { ThemeSwitcher } from '@/Components/UI/ThemeSwitcher';
 import { useToast } from '@/Components/UI/Toast';
 import {
-    backdropVariants,
     MD3_EASING,
     MD3_SPRING,
+    backdropVariants,
     pageTransitionVariants,
 } from '@/lib/motion';
+import {
+    clearCompletedKanbanPatches,
+    hasPendingKanbanMutations,
+    markKanbanOverlapGetFinished,
+    markKanbanOverlapGetStarted,
+    pruneCompletedKanbanPatchesBefore,
+    setKanbanReconciliationPending,
+    subscribeKanbanQueue,
+} from '@/lib/kanbanMutationQueue';
 import { cn } from '@/lib/utils';
+import type { RoleRef } from '@/types/sparc';
 
 export interface WorkspaceUser {
     id: string;
     name: string;
+    username?: string;
     email: string;
-    role: 'admin' | 'manager' | 'planner' | 'creator' | 'viewer';
+    no_wa?: string | null;
+    role: UserRoleKey;
     roleLabel: string;
+    roles?: RoleRef[];
+    isSuperAdmin?: boolean;
     avatar: string;
+    hasCustomAvatar?: boolean;
+    notify_browser?: boolean;
+    notify_inapp?: boolean;
+    notify_sound?: boolean;
+    createdAt?: string;
 }
 
 export interface WorkspacePermissions {
@@ -72,7 +93,53 @@ export interface WorkspacePermissions {
     managePublishing: boolean;
     manageAssets: boolean;
     manageSettings: boolean;
+    viewRoles?: boolean;
+    manageRoles?: boolean;
+    assignRoles?: boolean;
+    viewTeams?: boolean;
+    manageTeams?: boolean;
+    viewIntegrations?: boolean;
+    manageIntegrations?: boolean;
+    createContent?: boolean;
+    deleteContent?: boolean;
+    publishContent?: boolean;
+    manageTickets?: boolean;
+    moderateComments?: boolean;
+    managePillars?: boolean;
+    useAi?: boolean;
+    configureAi?: boolean;
+    viewReports?: boolean;
 }
+
+export const DEFAULT_DENIED_PERMISSIONS: WorkspacePermissions = {
+    manageUsers: false,
+    inviteTeam: false,
+    approveContent: false,
+    bulkEditContent: false,
+    viewTeamWorkload: false,
+    manageActivities: false,
+    editContent: false,
+    updateTasks: false,
+    managePublishing: false,
+    manageAssets: false,
+    manageSettings: false,
+    viewRoles: false,
+    manageRoles: false,
+    assignRoles: false,
+    viewTeams: false,
+    manageTeams: false,
+    viewIntegrations: false,
+    manageIntegrations: false,
+    createContent: false,
+    deleteContent: false,
+    publishContent: false,
+    manageTickets: false,
+    moderateComments: false,
+    managePillars: false,
+    useAi: false,
+    configureAi: false,
+    viewReports: false,
+};
 
 export interface PersistentNotificationItem {
     id: string;
@@ -87,9 +154,10 @@ export interface PersistentNotificationItem {
 
 export interface SharedWorkspaceProps {
     auth?: {
-        user: WorkspaceUser;
+        user: WorkspaceUser | null;
+        permissions?: string[];
         can: WorkspacePermissions;
-        personas: WorkspaceUser[];
+        personas?: WorkspaceUser[];
     };
     workspaceNotifications?: {
         unreadCount: number;
@@ -270,30 +338,26 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
 
     const currentUser: WorkspaceUser = props.auth?.user ?? {
         id: '0',
-        name: 'Tim HUMAS',
+        name: 'Tamu',
         email: '',
         role: 'viewer',
-        roleLabel: 'Pemantau Eksekutif',
+        roleLabel: 'Tidak Terautentikasi',
+        isSuperAdmin: false,
         avatar: '',
     };
 
-    const can: WorkspacePermissions = props.auth?.can ?? {
-        manageUsers: true,
-        inviteTeam: true,
-        approveContent: true,
-        bulkEditContent: true,
-        viewTeamWorkload: true,
-        manageActivities: true,
-        editContent: true,
-        updateTasks: true,
-        managePublishing: true,
-        manageAssets: true,
-        manageSettings: true,
-    };
+    const can: WorkspacePermissions = props.auth?.can
+        ? { ...DEFAULT_DENIED_PERMISSIONS, ...props.auth.can }
+        : DEFAULT_DENIED_PERMISSIONS;
 
     const shouldReduceMotion = useReducedMotion();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+    const [profileModalOpen, setProfileModalOpen] = useState(false);
+    const [desktopAccountMenuOpen, setDesktopAccountMenuOpen] = useState(false);
+    const [mobileAccountMenuOpen, setMobileAccountMenuOpen] = useState(false);
+    const suppressDropdownFocusRestoreRef = useRef(false);
+    const mainScrollRef = useRef<HTMLElement | null>(null);
     const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
         if (typeof window === 'undefined') {
             return true;
@@ -307,6 +371,18 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
     });
     const [notifSheetOpen, setNotifSheetOpen] = useState(false);
     const [activePageTitle, setActivePageTitle] = useState<string | null>(null);
+
+    const openProfilePopup = useCallback((fromDropdown = false) => {
+        if (fromDropdown) {
+            suppressDropdownFocusRestoreRef.current = true;
+            setDesktopAccountMenuOpen(false);
+            setMobileAccountMenuOpen(false);
+        }
+        setMobileMenuOpen(false);
+        window.requestAnimationFrame(() => {
+            setProfileModalOpen(true);
+        });
+    }, []);
 
     const toggleSidebarCollapsed = useCallback(() => {
         setSidebarCollapsed((prev) => {
@@ -397,13 +473,15 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                     for (const item of data.new_notifications) {
                         if (!seenNotifIdsRef.current.has(item.id)) {
                             seenNotifIdsRef.current.add(item.id);
-                            showToast(
-                                item.type || 'info',
-                                item.title,
-                                item.message,
-                                4500,
-                                `poll-${item.id}`
-                            );
+                            if (currentUser.notify_inapp !== false) {
+                                showToast(
+                                    item.type || 'info',
+                                    item.title,
+                                    item.message,
+                                    4500,
+                                    `poll-${item.id}`
+                                );
+                            }
                         }
                     }
                     saveSeenPollIds(seenNotifIdsRef.current);
@@ -429,6 +507,136 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
 
         return () => window.clearInterval(intervalId);
     }, [runShortPoll]);
+
+    // Live sidebar badges synchronized with Inertia props + background Kanban saves
+    const [liveBadges, setLiveBadges] = useState<SharedWorkspaceProps['workspaceBadges']>(
+        () => props.workspaceBadges
+    );
+    useEffect(() => {
+        setLiveBadges(props.workspaceBadges);
+    }, [props.workspaceBadges]);
+
+    const inFlightGetVisitIdsRef = useRef<Set<string>>(new Set());
+    const navigationNeedsReconcileRef = useRef(false);
+
+    const maybeTriggerKanbanReconcile = useCallback(() => {
+        if (
+            !navigationNeedsReconcileRef.current ||
+            inFlightGetVisitIdsRef.current.size > 0 ||
+            hasPendingKanbanMutations()
+        ) {
+            return;
+        }
+        navigationNeedsReconcileRef.current = false;
+        const reconcileStartedAt = Date.now();
+        router.reload({
+            headers: { 'X-Sparc-Reconcile': '1' },
+            async: true,
+            showProgress: false,
+            onSuccess: () => {
+                pruneCompletedKanbanPatchesBefore(reconcileStartedAt);
+                if (!navigationNeedsReconcileRef.current) {
+                    setKanbanReconciliationPending(false);
+                }
+            },
+            onCancel: () => {
+                if (!navigationNeedsReconcileRef.current && !hasPendingKanbanMutations()) {
+                    setKanbanReconciliationPending(false);
+                }
+            },
+            onError: () => {
+                setKanbanReconciliationPending(false);
+            },
+        });
+    }, []);
+
+    // Reconcile background Kanban mutations with Inertia page navigations & global error toasts
+    useEffect(() => {
+        const unsubscribeQueue = subscribeKanbanQueue((event) => {
+            if (event.type === 'success') {
+                if (event.workspaceBadges) {
+                    setLiveBadges(event.workspaceBadges);
+                }
+                if (event.workspaceNotifications) {
+                    setNotifications(event.workspaceNotifications.items);
+                    setUnreadCount(event.workspaceNotifications.unreadCount);
+                    if (event.workspaceNotifications.serverTime) {
+                        lastSinceRef.current = event.workspaceNotifications.serverTime;
+                    }
+                    event.workspaceNotifications.items.forEach((n) =>
+                        seenNotifIdsRef.current.add(n.id)
+                    );
+                    saveSeenPollIds(seenNotifIdsRef.current);
+                }
+                return;
+            }
+
+            if (event.type === 'error') {
+                toastError(event.title, event.message);
+                const currentPath = window.location.pathname;
+                if (
+                    currentPath.startsWith('/content') ||
+                    currentPath.startsWith('/planner') ||
+                    currentPath.startsWith('/calendar')
+                ) {
+                    router.reload({
+                        headers: { 'X-Sparc-Reconcile': '1' },
+                        async: true,
+                        showProgress: false,
+                    });
+                }
+                return;
+            }
+
+            if (event.type === 'drained') {
+                maybeTriggerKanbanReconcile();
+            }
+        });
+
+        const removeStartListener = router.on('start', (event) => {
+            const visit = event.detail.visit;
+            if (visit.prefetch || visit.headers?.['X-Sparc-Reconcile'] === '1') {
+                return;
+            }
+            if (visit.method !== 'get') {
+                clearCompletedKanbanPatches();
+                return;
+            }
+            const overlappedPending = hasPendingKanbanMutations();
+            inFlightGetVisitIdsRef.current.add(visit.id);
+            if (overlappedPending) {
+                navigationNeedsReconcileRef.current = true;
+            }
+            markKanbanOverlapGetStarted(overlappedPending);
+        });
+
+        const removeFinishListener = router.on('finish', (event) => {
+            const visit = event.detail.visit;
+            if (
+                visit.prefetch ||
+                visit.headers?.['X-Sparc-Reconcile'] === '1' ||
+                visit.method !== 'get'
+            ) {
+                return;
+            }
+            inFlightGetVisitIdsRef.current.delete(visit.id);
+            markKanbanOverlapGetFinished();
+            if (
+                inFlightGetVisitIdsRef.current.size === 0 &&
+                visit.completed &&
+                !visit.cancelled &&
+                !visit.interrupted
+            ) {
+                maybeTriggerKanbanReconcile();
+            }
+        });
+
+        return () => {
+            unsubscribeQueue();
+            removeStartListener();
+            removeFinishListener();
+        };
+    }, [maybeTriggerKanbanReconcile, toastError]);
 
     const handleMarkSingleRead = async (id: string) => {
         setMarkingReadId(id);
@@ -494,6 +702,10 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
 
     const pathname = url.split('?')[0] || '/';
 
+    useEffect(() => {
+        mainScrollRef.current?.scrollTo({ top: 0 });
+    }, [pathname]);
+
     // Track seen incoming tickets count so badge clears once /incoming is viewed
     const [seenIncomingCount, setSeenIncomingCount] = useState<number>(() => {
         if (typeof window === 'undefined') {
@@ -505,7 +717,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
 
     useEffect(() => {
         if (pathname.startsWith('/incoming')) {
-            const currentCount = props.workspaceBadges?.incoming ?? 0;
+            const currentCount = liveBadges?.incoming ?? 0;
             setSeenIncomingCount(currentCount);
             try {
                 window.sessionStorage.setItem('sparc_seen_incoming_count', String(currentCount));
@@ -513,16 +725,16 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                 // ignore storage quota errors
             }
         }
-    }, [pathname, props.workspaceBadges?.incoming]);
+    }, [pathname, liveBadges?.incoming]);
 
     const incomingBadgeCount = useMemo(() => {
         if (pathname.startsWith('/incoming')) {
             return undefined;
         }
-        const total = props.workspaceBadges?.incoming ?? 0;
+        const total = liveBadges?.incoming ?? 0;
         const unread = Math.max(0, total - seenIncomingCount);
         return unread > 0 ? unread : undefined;
-    }, [pathname, props.workspaceBadges?.incoming, seenIncomingCount]);
+    }, [pathname, liveBadges?.incoming, seenIncomingCount]);
 
     const navGroups: NavGroupConfig[] = useMemo(
         () => [
@@ -555,7 +767,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                         matchHref: ['/content', '/planner'],
                         label: 'Content Planner',
                         icon: TableProperties,
-                        badge: props.workspaceBadges?.reviewApproval || undefined,
+                        badge: liveBadges?.reviewApproval || undefined,
                         badgeTone: 'primary',
                     },
                     {
@@ -575,7 +787,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                         matchHref: ['/publishing'],
                         label: 'Publishing & Opt.',
                         icon: Send,
-                        badge: props.workspaceBadges?.readyToPublish || undefined,
+                        badge: liveBadges?.readyToPublish || undefined,
                         badgeTone: 'teal',
                     },
                     {
@@ -583,7 +795,7 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                         matchHref: ['/instagram/comments'],
                         label: 'IG Comments',
                         icon: MessageCircle,
-                        badge: props.workspaceBadges?.unrepliedComments || undefined,
+                        badge: liveBadges?.unrepliedComments || undefined,
                         badgeTone: 'amber',
                     },
                     {
@@ -617,12 +829,6 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                         icon: Sparkles,
                     },
                     {
-                        href: '/grid',
-                        matchHref: ['/grid'],
-                        label: 'Grid Instagram',
-                        icon: Grid3x3,
-                    },
-                    {
                         href: '/assets',
                         matchHref: ['/assets'],
                         label: 'Visual Assets',
@@ -632,13 +838,23 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
             },
             {
                 id: 'collaboration',
-                label: 'Collaboration',
+                label: 'Tim & Akses',
                 items: [
                     {
                         href: '/team',
-                        matchHref: ['/team'],
-                        label: 'Team & Integration',
+                        matchHref: ['/team', '/teams'],
+                        label: 'Tim',
                         icon: Users,
+                        visible: Boolean(
+                            can.viewTeams || can.manageTeams || can.inviteTeam || can.viewTeamWorkload
+                        ),
+                    },
+                    {
+                        href: '/roles',
+                        matchHref: ['/roles'],
+                        label: 'Peran & Akses',
+                        icon: ShieldCheck,
+                        visible: Boolean(can.viewRoles || can.manageRoles),
                     },
                 ],
             },
@@ -647,11 +863,20 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                 label: 'System',
                 items: [
                     {
+                        href: '/integrations',
+                        matchHref: ['/integrations'],
+                        label: 'Integrasi',
+                        icon: Plug,
+                        visible: Boolean(
+                            can.viewIntegrations || can.manageIntegrations || can.manageSettings
+                        ),
+                    },
+                    {
                         href: '/settings',
                         matchHref: ['/settings'],
                         label: 'Settings',
                         icon: Settings,
-                        visible: can.manageSettings,
+                        visible: Boolean(can.manageSettings),
                     },
                     {
                         href: '/trash',
@@ -662,7 +887,19 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                 ],
             },
         ],
-        [can.manageSettings, props.workspaceBadges, incomingBadgeCount]
+        [
+            can.manageSettings,
+            can.viewTeams,
+            can.manageTeams,
+            can.inviteTeam,
+            can.viewTeamWorkload,
+            can.viewRoles,
+            can.manageRoles,
+            can.viewIntegrations,
+            can.manageIntegrations,
+            liveBadges,
+            incomingBadgeCount,
+        ]
     );
 
     const isCurrentActive = useCallback(
@@ -676,8 +913,8 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
     );
 
     const commandPaletteItems: CommandPaletteItem[] = useMemo(
-        () =>
-            navGroups.flatMap((group) =>
+        () => [
+            ...navGroups.flatMap((group) =>
                 group.items
                     .filter((item) => item.visible !== false)
                     .map((item) => ({
@@ -689,7 +926,20 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                         active: isCurrentActive(item.matchHref),
                     }))
             ),
-        [navGroups, isCurrentActive]
+            ...(props.auth?.user
+                ? [
+                      {
+                          href: '#profile-modal',
+                          label: 'Profil & Pengaturan Akun',
+                          groupLabel: 'Akun',
+                          icon: User,
+                          active: profileModalOpen,
+                          onSelect: () => openProfilePopup(false),
+                      },
+                  ]
+                : []),
+        ],
+        [navGroups, isCurrentActive, props.auth?.user, profileModalOpen, openProfilePopup]
     );
 
     useEffect(() => {
@@ -993,13 +1243,14 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                 {isCollapsed ? (
                     <Tooltip.Root>
                         <Tooltip.Trigger asChild>
-                            <Link
-                                href="/profile"
-                                aria-label={`Profil ${currentUser.name}`}
-                                className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-opacity hover:opacity-85"
+                            <button
+                                type="button"
+                                onClick={() => openProfilePopup(false)}
+                                aria-label={`Buka profil ${currentUser.name}`}
+                                className="rounded-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-transform duration-150 hover:scale-105 active:scale-95"
                             >
                                 <UserAvatar user={currentUser} size="md" />
-                            </Link>
+                            </button>
                         </Tooltip.Trigger>
                         <Tooltip.Portal>
                             <Tooltip.Content side="right" sideOffset={10} className={tooltipContentClass}>
@@ -1011,13 +1262,14 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                     </Tooltip.Root>
                 ) : (
                     <>
-                        <Link
-                            href="/profile"
-                            onClick={() => isMobile && setMobileMenuOpen(false)}
-                            className="flex items-center gap-3 min-w-0 flex-1 px-3 py-1.5 rounded-lg hover:bg-[var(--md-sys-color-surface-container)] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:transition-none"
+                        <button
+                            type="button"
+                            onClick={() => openProfilePopup(false)}
+                            aria-label={`Buka profil & pengaturan akun ${currentUser.name}`}
+                            className="flex items-center gap-3 min-w-0 flex-1 px-3 py-1.5 rounded-lg text-left hover:bg-[var(--md-sys-color-surface-container)] transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:transition-none"
                         >
                             <UserAvatar user={currentUser} size="md" />
-                            <div className="min-w-0 truncate">
+                            <div className="min-w-0 flex-1 truncate">
                                 <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] truncate leading-tight">
                                     {currentUser.name}
                                 </p>
@@ -1025,9 +1277,12 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                     {currentUser.roleLabel}
                                 </p>
                             </div>
-                        </Link>
+                        </button>
                         {isMobile && (
-                            <DropdownMenu.Root>
+                            <DropdownMenu.Root
+                                open={mobileAccountMenuOpen}
+                                onOpenChange={setMobileAccountMenuOpen}
+                            >
                                 <DropdownMenu.Trigger asChild>
                                     <button
                                         type="button"
@@ -1044,49 +1299,79 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                         side="top"
                                         align="end"
                                         sideOffset={8}
-                                        className="z-[90] w-64 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] p-2 shadow-[var(--md-elevation-3)] outline-none"
+                                        onCloseAutoFocus={(e) => {
+                                            if (suppressDropdownFocusRestoreRef.current) {
+                                                e.preventDefault();
+                                                suppressDropdownFocusRestoreRef.current = false;
+                                            }
+                                        }}
+                                        asChild
                                     >
-                                        <div className="px-2.5 py-2 border-b border-[var(--md-sys-color-outline-variant)] mb-1">
-                                            <div className="flex items-center justify-between gap-2">
-                                                <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
-                                                    {currentUser.name}
-                                                </span>
-                                                <RoleBadge role={currentUser.role} />
+                                        <motion.div
+                                            initial={
+                                                shouldReduceMotion
+                                                    ? false
+                                                    : { opacity: 0, scale: 0.96, y: 6 }
+                                            }
+                                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                                            transition={
+                                                shouldReduceMotion
+                                                    ? { duration: 0 }
+                                                    : { duration: 0.16, ease: MD3_EASING.decelerate }
+                                            }
+                                            className="z-[90] w-64 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] p-2 shadow-[var(--md-elevation-3)] outline-none"
+                                        >
+                                            <div className="px-2.5 py-2 border-b border-[var(--md-sys-color-outline-variant)] mb-1">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
+                                                        {currentUser.name}
+                                                    </span>
+                                                    <RoleBadge
+                                                        role={currentUser.role}
+                                                        label={currentUser.roleLabel}
+                                                        isSuperAdmin={currentUser.isSuperAdmin}
+                                                    />
+                                                </div>
+                                                {currentUser.username && (
+                                                    <p className="sparc-code-id text-[11px] font-medium text-[var(--md-sys-color-primary)] truncate mt-0.5">
+                                                        @{currentUser.username}
+                                                    </p>
+                                                )}
+                                                {currentUser.email && (
+                                                    <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate mt-0.5">
+                                                        {currentUser.email}
+                                                    </p>
+                                                )}
                                             </div>
-                                            {currentUser.email && (
-                                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate mt-0.5">
-                                                    {currentUser.email}
-                                                </p>
-                                            )}
-                                        </div>
 
-                                        <div className="space-y-0.5">
-                                            <DropdownMenu.Item asChild>
-                                                <Link
-                                                    href="/profile"
-                                                    onClick={() => setMobileMenuOpen(false)}
+                                            <div className="space-y-0.5">
+                                                <DropdownMenu.Item
+                                                    onSelect={(e) => {
+                                                        e.preventDefault();
+                                                        openProfilePopup(true);
+                                                    }}
                                                     className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] focus:bg-[var(--md-sys-color-surface-container)] cursor-pointer select-none outline-none font-medium transition-colors"
                                                 >
                                                     <User className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)]" />
                                                     <span>Profil &amp; Pengaturan Akun</span>
-                                                </Link>
-                                            </DropdownMenu.Item>
-                                        </div>
+                                                </DropdownMenu.Item>
+                                            </div>
 
-                                        <div className="pt-1 mt-1 border-t border-[var(--md-sys-color-outline-variant)]">
-                                            <DropdownMenu.Item asChild>
-                                                <Link
-                                                    method="post"
-                                                    href="/logout"
-                                                    as="button"
-                                                    onClick={() => setMobileMenuOpen(false)}
-                                                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/40 focus:bg-[var(--md-sys-color-error-container)]/40 cursor-pointer select-none outline-none font-semibold transition-colors"
-                                                >
-                                                    <LogOut className="w-3.5 h-3.5 shrink-0" />
-                                                    <span>Keluar dari Akun</span>
-                                                </Link>
-                                            </DropdownMenu.Item>
-                                        </div>
+                                            <div className="pt-1 mt-1 border-t border-[var(--md-sys-color-outline-variant)]">
+                                                <DropdownMenu.Item asChild>
+                                                    <Link
+                                                        method="post"
+                                                        href="/logout"
+                                                        as="button"
+                                                        onClick={() => setMobileMenuOpen(false)}
+                                                        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/40 focus:bg-[var(--md-sys-color-error-container)]/40 cursor-pointer select-none outline-none font-semibold transition-colors"
+                                                    >
+                                                        <LogOut className="w-3.5 h-3.5 shrink-0" />
+                                                        <span>Keluar dari Akun</span>
+                                                    </Link>
+                                                </DropdownMenu.Item>
+                                            </div>
+                                        </motion.div>
                                     </DropdownMenu.Content>
                                 </DropdownMenu.Portal>
                             </DropdownMenu.Root>
@@ -1108,9 +1393,9 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
         >
             <InertiaFlashListener />
 
-            <div className="min-h-screen bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] font-sans antialiased flex flex-col md:flex-row">
-                {/* Mobile Sticky Global Topbar */}
-                <div className="md:hidden flex items-center justify-between px-4 h-16 bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-low)] border-b border-[var(--md-sys-color-outline-variant)]/70 sticky top-0 z-30 shrink-0">
+            <div className="h-dvh overflow-hidden bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] font-sans antialiased flex flex-col md:flex-row">
+                {/* Mobile Fixed Global Topbar */}
+                <div className="md:hidden flex items-center justify-between px-4 h-16 bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-low)] border-b border-[var(--md-sys-color-outline-variant)]/70 z-30 shrink-0">
                     <Link
                         href="/"
                         aria-label="SPARC Dashboard"
@@ -1153,10 +1438,10 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                     </div>
                 </div>
 
-                {/* Desktop Sticky Sidebar (Collapsible Icon-Rail <-> Full 6-Group Sidebar) */}
+                {/* Desktop Sidebar (Collapsible Icon-Rail <-> Full 6-Group Sidebar) */}
                 <aside
                     className={cn(
-                        'hidden md:flex md:flex-col md:shrink-0 md:sticky md:top-0 md:h-dvh bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-low)] border-r border-[var(--md-sys-color-outline-variant)]/70 z-30',
+                        'hidden md:flex md:flex-col md:shrink-0 md:h-full bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-low)] border-r border-[var(--md-sys-color-outline-variant)]/70 z-30',
                         sidebarCollapsed ? 'md:w-[72px]' : 'md:w-60 lg:w-64'
                     )}
                 >
@@ -1191,9 +1476,9 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                 </AnimatePresence>
 
                 {/* Main Operational Column */}
-                <div className="flex-1 flex flex-col min-w-0">
+                <div className="flex-1 flex flex-col min-w-0 min-h-0">
                     {/* Calm Global Desktop Topbar */}
-                    <header className="hidden md:flex items-center justify-between gap-4 h-16 px-6 lg:px-8 bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-low)] border-b border-[var(--md-sys-color-outline-variant)]/70 sticky top-0 z-20 shrink-0">
+                    <header className="hidden md:flex items-center justify-between gap-4 h-16 px-6 lg:px-8 bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-low)] border-b border-[var(--md-sys-color-outline-variant)]/70 z-20 shrink-0">
                         <div className="min-w-0 flex-1 flex items-center gap-3">
                             <nav
                                 aria-label="Breadcrumb modul"
@@ -1218,11 +1503,11 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                 type="button"
                                 onClick={() => setCommandPaletteOpen(true)}
                                 aria-label="Cari modul atau halaman (Ctrl+K)"
-                                className="h-9 w-56 lg:w-72 px-3 rounded-xl flex items-center justify-between gap-2 whitespace-nowrap bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/80 text-sm text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors focus-visible:transition-none"
+                                className="h-9 w-56 lg:w-64 px-3 rounded-xl flex items-center justify-between gap-2 whitespace-nowrap bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/80 text-sm text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)] transition-colors focus-visible:transition-none"
                             >
                                 <span className="flex items-center gap-2 min-w-0 whitespace-nowrap">
                                     <Search className="w-4 h-4 shrink-0" aria-hidden="true" />
-                                    <span className="truncate whitespace-nowrap text-[13px]">Cari modul atau halaman…</span>
+                                    <span className="truncate whitespace-nowrap text-[13px]">Cari modul…</span>
                                 </span>
                                 <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] text-[11px] font-medium text-[var(--md-sys-color-on-surface-muted)] shrink-0">
                                     Ctrl K
@@ -1254,7 +1539,10 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                             </div>
 
                             {/* 4. User Profile Dropdown (Brand Navy Initials Circle + Chevron) */}
-                            <DropdownMenu.Root>
+                            <DropdownMenu.Root
+                                open={desktopAccountMenuOpen}
+                                onOpenChange={setDesktopAccountMenuOpen}
+                            >
                                 <DropdownMenu.Trigger asChild>
                                     <button
                                         type="button"
@@ -1267,11 +1555,29 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                 </DropdownMenu.Trigger>
 
                                 <DropdownMenu.Portal>
-                                    <DropdownMenu.Content align="end" sideOffset={8} asChild>
+                                    <DropdownMenu.Content
+                                        align="end"
+                                        sideOffset={8}
+                                        onCloseAutoFocus={(e) => {
+                                            if (suppressDropdownFocusRestoreRef.current) {
+                                                e.preventDefault();
+                                                suppressDropdownFocusRestoreRef.current = false;
+                                            }
+                                        }}
+                                        asChild
+                                    >
                                         <motion.div
-                                            initial={{ opacity: 0, scale: 0.97, y: -4 }}
+                                            initial={
+                                                shouldReduceMotion
+                                                    ? false
+                                                    : { opacity: 0, scale: 0.96, y: -4 }
+                                            }
                                             animate={{ opacity: 1, scale: 1, y: 0 }}
-                                            transition={{ duration: 0.15, ease: MD3_EASING.decelerate }}
+                                            transition={
+                                                shouldReduceMotion
+                                                    ? { duration: 0 }
+                                                    : { duration: 0.16, ease: MD3_EASING.decelerate }
+                                            }
                                             className="z-[70] w-64 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] p-2 shadow-[var(--md-elevation-3)] outline-none"
                                         >
                                             <div className="px-2.5 py-2 border-b border-[var(--md-sys-color-outline-variant)] mb-1">
@@ -1279,8 +1585,17 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                                     <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
                                                         {currentUser.name}
                                                     </span>
-                                                    <RoleBadge role={currentUser.role} />
+                                                    <RoleBadge
+                                                        role={currentUser.role}
+                                                        label={currentUser.roleLabel}
+                                                        isSuperAdmin={currentUser.isSuperAdmin}
+                                                    />
                                                 </div>
+                                                {currentUser.username && (
+                                                    <p className="sparc-code-id text-[11px] font-medium text-[var(--md-sys-color-primary)] truncate mt-0.5">
+                                                        @{currentUser.username}
+                                                    </p>
+                                                )}
                                                 {currentUser.email && (
                                                     <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] truncate mt-0.5">
                                                         {currentUser.email}
@@ -1289,14 +1604,15 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                                             </div>
 
                                             <div className="space-y-0.5">
-                                                <DropdownMenu.Item asChild>
-                                                    <Link
-                                                        href="/profile"
-                                                        className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] focus:bg-[var(--md-sys-color-surface-container)] cursor-pointer select-none outline-none font-medium transition-colors"
-                                                    >
-                                                        <User className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)]" />
-                                                        <span>Profil &amp; Pengaturan Akun</span>
-                                                    </Link>
+                                                <DropdownMenu.Item
+                                                    onSelect={(e) => {
+                                                        e.preventDefault();
+                                                        openProfilePopup(true);
+                                                    }}
+                                                    className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] focus:bg-[var(--md-sys-color-surface-container)] cursor-pointer select-none outline-none font-medium transition-colors"
+                                                >
+                                                    <User className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)]" />
+                                                    <span>Profil &amp; Pengaturan Akun</span>
                                                 </DropdownMenu.Item>
                                             </div>
 
@@ -1320,8 +1636,11 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                         </div>
                     </header>
 
-                    {/* Page Canvas with Isolated MD3 Exit + Enter Transitions */}
-                    <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-7">
+                    {/* Scrollable Page Canvas with Isolated MD3 Exit + Enter Transitions */}
+                    <main
+                        ref={mainScrollRef}
+                        className="flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-clip p-4 sm:p-6 lg:p-7"
+                    >
                         <AnimatePresence mode="wait" initial={false}>
                             <motion.div
                                 key={pathname}
@@ -1518,6 +1837,13 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                     onOpenChange={setCommandPaletteOpen}
                     items={commandPaletteItems}
                 />
+                {props.auth?.user && (
+                    <ProfileModal
+                        isOpen={profileModalOpen}
+                        onClose={() => setProfileModalOpen(false)}
+                        user={currentUser}
+                    />
+                )}
             </div>
         </LayoutSlotContext.Provider>
     );

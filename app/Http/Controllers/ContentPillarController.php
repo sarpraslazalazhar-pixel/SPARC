@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ContentPillar;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -79,14 +80,12 @@ class ContentPillarController extends Controller
     }
 
     /**
-     * Validasi langsung terhadap peran login, bukan peran sesi yang bisa dialihkan dari UI.
+     * Enforce `pillars.manage` capability via dynamic RBAC Gate.
      */
     private function authorizeManager(Request $request, string $action): void
     {
-        $role = (string) ($request->user()->role ?: $request->user()->primary_role ?: 'viewer');
-
-        if ($role !== 'admin') {
-            abort(403, "Hanya Administrator yang memiliki izin {$action}.");
+        if (! Gate::forUser($request->user())->allows('pillars.manage')) {
+            abort(403, "Anda tidak memiliki izin {$action}.");
         }
     }
 

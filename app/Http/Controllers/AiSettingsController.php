@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Integration\UpdateAiProviderRequest;
 use App\Models\AiSetting;
+use App\Models\User;
+use App\Policies\TeamPolicy;
+use App\Services\UrlSafetyValidator;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Validation\Rule;
 use Throwable;
 
 /**
@@ -18,19 +21,13 @@ class AiSettingsController extends Controller
     /**
      * Persist endpoint/key/model and refresh the Prism config immediately.
      */
-    public function update(Request $request): JsonResponse
+    public function update(UpdateAiProviderRequest $request): JsonResponse
     {
-        $data = $request->validate([
-            'provider' => ['nullable', Rule::in(AiSetting::PROVIDERS)],
-            'base_url' => ['nullable', 'url', 'max:255'],
-            'api_key' => ['nullable', 'string', 'max:255'],
-            'model' => ['nullable', 'string', 'max:120'],
-            'embedding_model' => ['nullable', 'string', 'max:120'],
-        ]);
+        $data = $request->validated();
 
         $setting = AiSetting::store([
             'provider' => $data['provider'] ?? AiSetting::provider(),
-            'base_url' => $data['base_url'] ? rtrim($data['base_url'], '/') : null,
+            'base_url' => ! empty($data['base_url']) ? rtrim((string) $data['base_url'], '/') : null,
             'api_key' => $data['api_key'] ?? null,
             'model' => $data['model'] ?? null,
             'embedding_model' => $data['embedding_model'] ?? null,
@@ -45,8 +42,10 @@ class AiSettingsController extends Controller
     /**
      * Probe the endpoint for the models this API key can actually use.
      */
-    public function models(): JsonResponse
+    public function models(Request $request, UrlSafetyValidator $urlValidator): JsonResponse
     {
+        $this->authorizeConfiguration($request);
+
         $setting = AiSetting::current();
         $apiKey = $setting->resolvedApiKey();
 
@@ -57,8 +56,18 @@ class AiSettingsController extends Controller
             ], 422);
         }
 
+        $baseUrl = $setting->resolvedBaseUrl();
         try {
-            $response = $this->client($apiKey, $setting->resolvedBaseUrl())
+            $urlValidator->assertSafeOrFail($baseUrl);
+        } catch (Throwable $exception) {
+            return response()->json([
+                'message' => $exception->getMessage(),
+                'models' => [],
+            ], 422);
+        }
+
+        try {
+            $response = $this->client($apiKey, $baseUrl)
                 ->get('models', ['pageSize' => 200]);
 
             if ($response->failed()) {
@@ -95,14 +104,29 @@ class AiSettingsController extends Controller
             report($exception);
 
             return response()->json([
-                'message' => 'Tidak bisa menghubungi endpoint: '.$exception->getMessage(),
+                'message' => 'Tidak bisa menghubungi endpoint AI. Periksa URL endpoint dan koneksi jaringan.',
                 'models' => [],
             ], 422);
         }
     }
 
+    private function authorizeConfiguration(Request $request): void
+    {
+        /** @var User|null $user */
+        $user = $request->user();
+        $allowed = $user !== null && (
+            TeamPolicy::userHasPermission($user, 'ai.configure')
+            || TeamPolicy::userHasPermission($user, 'integrations.manage')
+            || TeamPolicy::userHasPermission($user, 'settings.manage')
+        );
+
+        if (! $allowed) {
+            abort(403, 'Hanya Administrator yang memiliki izin mengelola konfigurasi AI.');
+        }
+    }
+
     /**
-     * @return array{base_url: string, resolved_base_url: string, model: string, embedding_model: string, has_api_key: bool, key_source: string, configured: bool, timeout: int}
+     * @return array{provider: string, base_url: string, resolved_base_url: string, model: string, embedding_model: string, has_api_key: bool, key_source: string, configured: bool, timeout: int}
      */
     private function payload(AiSetting $setting): array
     {
@@ -121,7 +145,10 @@ class AiSettingsController extends Controller
 
     private function client(string $apiKey, string $baseUrl): PendingRequest
     {
-        $client = Http::baseUrl(rtrim($baseUrl, '/').'/')->timeout(20)->acceptJson();
+        $client = Http::baseUrl(rtrim($baseUrl, '/').'/')
+            ->timeout(20)
+            ->withoutRedirecting()
+            ->acceptJson();
 
         // Gemini reads `x-goog-api-key`; OpenAI-compatible gateways only honor Bearer.
         return AiSetting::provider() === AiSetting::PROVIDER_OPENAI
@@ -157,10 +184,10 @@ class AiSettingsController extends Controller
     private function errorMessage(?string $message, int $status): string
     {
         return match ($status) {
-            400 => 'API key tidak valid atau endpoint menolak permintaan. '.($message ?? ''),
+            400 => 'API key tidak valid atau endpoint menolak permintaan.',
             401, 403 => 'API key ditolak. Periksa kembali kuncinya.',
             404 => 'Endpoint tidak ditemukan. Pastikan URL berakhir di versi API, misalnya .../v1beta/.',
-            default => $message ?? 'Permintaan ditolak (HTTP '.$status.').',
+            default => is_string($message) && $message !== '' ? 'Permintaan ditolak (HTTP '.$status.').' : 'Permintaan ditolak (HTTP '.$status.').',
         };
     }
 }

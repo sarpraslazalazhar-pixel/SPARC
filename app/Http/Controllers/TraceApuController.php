@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use App\Services\TraceApuCorpusService;
 use App\Services\TraceApuService;
 use App\Services\TrendFinderService;
@@ -12,11 +13,25 @@ use Throwable;
 
 class TraceApuController extends Controller
 {
+    private function denyUnlessPermitted(Request $request, string $permission, string $message): ?JsonResponse
+    {
+        $user = $request->user();
+        if (! $user instanceof User || ! $user->hasPermission($permission)) {
+            return response()->json(['message' => $message], 403);
+        }
+
+        return null;
+    }
+
     /**
      * Stream one TRACE APU agent turn as NDJSON.
      */
     public function chat(Request $request, TraceApuService $traceApu): StreamedResponse|JsonResponse
     {
+        if ($denied = $this->denyUnlessPermitted($request, 'ai.use', 'Peran Anda tidak diizinkan menggunakan asisten AI TRACE APU.')) {
+            return $denied;
+        }
+
         if (! $traceApu->isConfigured()) {
             return $this->notConfigured();
         }
@@ -37,6 +52,11 @@ class TraceApuController extends Controller
      */
     public function panel(Request $request, TraceApuService $traceApu, TraceApuCorpusService $corpus): JsonResponse
     {
+        $user = $request->user();
+        if (! $user instanceof User || ! $user->hasAnyPermission(['content.view', 'ai.use'])) {
+            return response()->json(['message' => 'Akses panel TRACE APU ditolak.'], 403);
+        }
+
         $scope = $traceApu->scopeFor((string) $request->query('scope', 'global'), $request->user());
         $trends = $corpus->activeTrends(3);
         $lastRefresh = $corpus->lastRefreshed($corpus->activeTrends(50));
@@ -63,6 +83,10 @@ class TraceApuController extends Controller
      */
     public function updateInstructions(Request $request, TraceApuService $traceApu): JsonResponse
     {
+        if ($denied = $this->denyUnlessPermitted($request, 'ai.use', 'Peran Anda tidak diizinkan mengubah instruksi TRACE APU.')) {
+            return $denied;
+        }
+
         $data = $request->validate([
             'scope' => ['nullable', 'string', 'max:60', 'regex:/^(global|studio:[A-Za-z0-9_-]{1,40})$/'],
             'persona' => ['nullable', 'string', 'max:500'],
@@ -82,6 +106,10 @@ class TraceApuController extends Controller
 
     public function forget(Request $request, TraceApuService $traceApu): JsonResponse
     {
+        if ($denied = $this->denyUnlessPermitted($request, 'ai.use', 'Peran Anda tidak diizinkan menghapus riwayat TRACE APU.')) {
+            return $denied;
+        }
+
         $scope = $traceApu->scopeFor((string) $request->input('scope', 'global'), $request->user());
         $traceApu->forget($scope);
 
@@ -91,8 +119,12 @@ class TraceApuController extends Controller
     /**
      * Grounded trend search exposed to the Trends page and the Hook Bank.
      */
-    public function refreshTrends(TrendFinderService $trends): JsonResponse
+    public function refreshTrends(Request $request, TrendFinderService $trends): JsonResponse
     {
+        if ($denied = $this->denyUnlessPermitted($request, 'ai.use', 'Peran Anda tidak diizinkan menyegarkan riset tren.')) {
+            return $denied;
+        }
+
         if (! $trends->isConfigured()) {
             return $this->notConfigured();
         }
@@ -108,6 +140,10 @@ class TraceApuController extends Controller
      */
     public function draft(Request $request, TraceApuService $traceApu): JsonResponse
     {
+        if ($denied = $this->denyUnlessPermitted($request, 'ai.use', 'Peran Anda tidak diizinkan membuat draf naskah AI.')) {
+            return $denied;
+        }
+
         if (! $traceApu->isConfigured()) {
             return $this->notConfigured();
         }
@@ -151,8 +187,8 @@ class TraceApuController extends Controller
      */
     public function applyCaption(Request $request, TraceApuCorpusService $corpus): JsonResponse
     {
-        if (! WorkspaceV3Controller::resolveAuthContextData($request)['can']['editContent']) {
-            return response()->json(['message' => 'Peran Anda tidak diizinkan mengubah caption konten.'], 403);
+        if ($denied = $this->denyUnlessPermitted($request, 'content.edit', 'Peran Anda tidak diizinkan mengubah caption konten.')) {
+            return $denied;
         }
 
         $data = $request->validate([

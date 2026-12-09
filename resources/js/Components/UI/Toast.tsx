@@ -111,43 +111,43 @@ const IndividualToastCard: React.FC<IndividualToastProps> = ({ toast, onDismiss 
         switch (toast.type) {
             case 'success':
                 return {
-                    icon: <CheckCircle2 className="w-4 h-4 text-[#00A870] dark:text-emerald-400" />,
-                    iconBg: 'bg-emerald-50 dark:bg-emerald-950/80 border-emerald-200/80 dark:border-emerald-800/70',
-                    accentBar: 'bg-[#00A870] dark:bg-emerald-400',
-                    border: 'border-emerald-200/90 dark:border-emerald-800/70',
+                    icon: <CheckCircle2 className="w-4 h-4 text-[var(--md-sys-color-secondary)]" aria-hidden="true" />,
+                    iconBg: 'bg-[var(--md-sys-color-secondary-container)] border-[var(--md-sys-color-secondary)]/25',
+                    accentBar: 'bg-[var(--md-sys-color-secondary)]',
+                    border: 'border-[var(--md-sys-color-secondary)]/30',
                     badgeText: 'Berhasil',
                 };
             case 'error':
                 return {
-                    icon: <AlertCircle className="w-4 h-4 text-[#D61F45] dark:text-rose-400" />,
-                    iconBg: 'bg-rose-50 dark:bg-rose-950/80 border-rose-200/80 dark:border-rose-800/70',
-                    accentBar: 'bg-[#D61F45] dark:bg-rose-400',
-                    border: 'border-rose-200/90 dark:border-rose-800/70',
+                    icon: <AlertCircle className="w-4 h-4 text-[var(--md-sys-color-error)]" aria-hidden="true" />,
+                    iconBg: 'bg-[var(--md-sys-color-error-container)] border-[var(--md-sys-color-error)]/25',
+                    accentBar: 'bg-[var(--md-sys-color-error)]',
+                    border: 'border-[var(--md-sys-color-error)]/30',
                     badgeText: 'Kesalahan',
                 };
             case 'warning':
                 return {
-                    icon: <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />,
-                    iconBg: 'bg-amber-50 dark:bg-amber-950/80 border-amber-200/80 dark:border-amber-800/70',
-                    accentBar: 'bg-[#F59E0B] dark:bg-amber-400',
-                    border: 'border-amber-200/90 dark:border-amber-800/70',
+                    icon: <AlertTriangle className="w-4 h-4 text-[var(--md-sys-color-tertiary)]" aria-hidden="true" />,
+                    iconBg: 'bg-[var(--md-sys-color-tertiary-container)] border-[var(--md-sys-color-tertiary)]/25',
+                    accentBar: 'bg-[var(--md-sys-color-tertiary)]',
+                    border: 'border-[var(--md-sys-color-tertiary)]/30',
                     badgeText: 'Perhatian',
                 };
             case 'loading':
                 return {
-                    icon: <Loader2 className="w-4 h-4 text-[#1546D8] dark:text-blue-400 animate-spin" />,
-                    iconBg: 'bg-blue-50 dark:bg-blue-950/80 border-blue-200/80 dark:border-blue-800/70',
-                    accentBar: 'bg-[#1546D8] dark:bg-blue-400',
-                    border: 'border-blue-200/90 dark:border-blue-800/70',
+                    icon: <Loader2 className="w-4 h-4 text-[var(--md-sys-color-primary)] animate-spin motion-reduce:animate-none" aria-hidden="true" />,
+                    iconBg: 'bg-[var(--md-sys-color-primary-container)] border-[var(--md-sys-color-primary)]/25',
+                    accentBar: 'bg-[var(--md-sys-color-primary-filled)]',
+                    border: 'border-[var(--md-sys-color-primary)]/30',
                     badgeText: 'Memproses',
                 };
             case 'info':
             default:
                 return {
-                    icon: <Info className="w-4 h-4 text-[#1546D8] dark:text-blue-400" />,
-                    iconBg: 'bg-blue-50 dark:bg-blue-950/80 border-blue-200/80 dark:border-blue-800/70',
-                    accentBar: 'bg-[#1546D8] dark:bg-blue-400',
-                    border: 'border-blue-200/90 dark:border-blue-800/70',
+                    icon: <Info className="w-4 h-4 text-[var(--md-sys-color-primary)]" aria-hidden="true" />,
+                    iconBg: 'bg-[var(--md-sys-color-primary-container)] border-[var(--md-sys-color-primary)]/25',
+                    accentBar: 'bg-[var(--md-sys-color-primary-filled)]',
+                    border: 'border-[var(--md-sys-color-primary)]/30',
                     badgeText: 'Informasi',
                 };
         }

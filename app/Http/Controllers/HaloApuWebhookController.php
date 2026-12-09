@@ -9,6 +9,7 @@ use App\Models\HaloApuConnection;
 use App\Models\HaloApuSyncLog;
 use App\Models\HaloApuTicket;
 use App\Services\HaloApuClientService;
+use App\Services\UrlSafetyValidator;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -91,6 +92,11 @@ class HaloApuWebhookController extends Controller
             return null;
         }
 
+        $existingTicket = HaloApuTicket::where('haloapu_ticket_id', $hatId)->first();
+        $incomingDeliverable = trim((string) ($data['deliverableUrl'] ?? $data['deliverable_url'] ?? ''));
+        $hasSafeDeliverable = $incomingDeliverable !== ''
+            && app(UrlSafetyValidator::class)->validateExternalUrl($incomingDeliverable)['safe'];
+
         /** @var HaloApuTicket $ticket */
         $ticket = HaloApuTicket::updateOrCreate(
             ['haloapu_ticket_id' => $hatId],
@@ -108,6 +114,7 @@ class HaloApuWebhookController extends Controller
                 'priority' => $data['priority'] ?? 'Sedang',
                 'target_date' => $data['targetDate'] ?? null,
                 'haloapu_status' => $data['haloapuStatus'] ?? 'open',
+                'deliverable_url' => $hasSafeDeliverable ? $incomingDeliverable : $existingTicket?->deliverable_url,
                 'revision_count' => (int) ($data['revisionCount'] ?? 0),
                 'is_result_accepted' => (bool) ($data['isResultAccepted'] ?? false),
                 'is_sla_breached' => (bool) ($data['isSlaBreached'] ?? false),
@@ -120,6 +127,45 @@ class HaloApuWebhookController extends Controller
                 'last_synced_at' => now(),
             ]
         );
+
+        if ($ticket->haloapu_status === 'solve') {
+            $effectiveUrl = $hasSafeDeliverable
+                ? $incomingDeliverable
+                : (trim((string) ($ticket->deliverable_url ?? '')) !== ''
+                    && app(UrlSafetyValidator::class)->validateExternalUrl((string) $ticket->deliverable_url)['safe']
+                    ? trim((string) $ticket->deliverable_url)
+                    : '');
+
+            if ($effectiveUrl !== '') {
+                $this->haloApuService->deliverTicketToContentItem(
+                    $ticket,
+                    $effectiveUrl,
+                    $ticket->assigned_operator_name ?: 'HaloAPU Webhook'
+                );
+
+                return $ticket->fresh() ?? $ticket;
+            }
+
+            if (! $ticket->content_item_id && $ticket->sync_status !== 'ignored') {
+                $this->haloApuService->autoConvertToInbox($ticket, keepPendingSyncStatus: true);
+            }
+
+            $linked = $ticket->content_item_id ? ContentItem::find($ticket->content_item_id) : null;
+            if (! $linked || trim((string) ($linked->published_url ?? '')) === '') {
+                $notifTitle = 'Link Publikasi IG Belum Diisi';
+                $notifMessage = sprintf(
+                    'Tiket #%s (%s) berstatus selesai (solve) di HaloAPU tanpa tautan IG. Mohon HUMAS segera melengkapi Link Upload Instagram di SPARC.',
+                    $ticket->haloapu_ticket_id,
+                    $ticket->title
+                );
+                WorkspaceV3Controller::pushSystemNotification('warning', $notifTitle, $notifMessage, '/content');
+                if (request()?->hasSession()) {
+                    WorkspaceV3Controller::pushNotification(request(), 'warning', $notifTitle, $notifMessage, '/content');
+                }
+            }
+
+            return $ticket;
+        }
 
         if (! $ticket->content_item_id && $ticket->sync_status !== 'ignored') {
             $this->haloApuService->autoConvertToInbox($ticket, keepPendingSyncStatus: true);

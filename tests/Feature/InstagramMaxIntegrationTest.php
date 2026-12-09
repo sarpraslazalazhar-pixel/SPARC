@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\ContentItem;
 use App\Models\InstagramComment;
 use App\Models\InstagramConnection;
-use App\Models\InstagramGridSlot;
 use App\Models\InstagramSchedule;
 use App\Models\User;
 use App\Services\InstagramGraphService;
@@ -502,65 +501,13 @@ class InstagramMaxIntegrationTest extends TestCase
         $this->assertDatabaseMissing('instagram_comments', ['id' => $comment->id]);
     }
 
-    public function test_hybrid_3x3_visual_grid_persists_custom_slots_and_drag_reorder(): void
+    public function test_instagram_grid_routes_are_removed_and_return_404(): void
     {
-        $plannedItem = ContentItem::factory()->create([
-            'title' => 'Konten Rencana IG #1',
-            'platform' => 'instagram',
-            'status' => 'in_progress',
-        ]);
-
-        $liveItem = ContentItem::factory()->create([
-            'title' => 'Konten IG Sudah Tayang',
-            'platform' => 'instagram',
-            'status' => 'published',
-            'ig_thumbnail_url' => 'https://cdn.example.com/live-grid.jpg',
-        ]);
-
-        // Create two custom visual slots
-        $this->post('/grid/slots', [
-            'title' => 'Teaser Kampanye A',
-            'format' => 'single',
-            'status' => 'in_design',
-            'image_url' => 'https://cdn.example.com/teaser-a.jpg',
-        ])->assertRedirect();
-
-        $this->post('/grid/slots', [
-            'title' => 'Teaser Kampanye B',
-            'format' => 'carousel',
-            'status' => 'draft',
-            'image_url' => 'https://cdn.example.com/teaser-b.jpg',
-        ])->assertRedirect();
-
-        $slotA = InstagramGridSlot::where('title', 'Teaser Kampanye A')->firstOrFail();
-        $slotB = InstagramGridSlot::where('title', 'Teaser Kampanye B')->firstOrFail();
-
-        // Reorder: put planned ContentItem first, then Slot A, then Slot B
-        $orderedKeys = [
-            'ci-'.$plannedItem->id,
-            'slot-'.$slotA->id,
-            'slot-'.$slotB->id,
-        ];
-
-        $this->patch('/grid/reorder', ['ordered_keys' => $orderedKeys])->assertRedirect();
-
-        $this->assertSame(0, $plannedItem->fresh()->grid_position);
-        $this->assertSame(1, $slotA->fresh()->position);
-        $this->assertSame(2, $slotB->fresh()->position);
-
-        $this->get('/grid')
-            ->assertOk()
-            ->assertInertia(fn (AssertableInertia $page) => $page
-                ->component('Grid/Index')
-                ->where('plannedSlots.0.slotKey', 'ci-'.$plannedItem->id)
-                ->where('plannedSlots.1.slotKey', 'slot-'.$slotA->id)
-                ->where('plannedSlots.2.slotKey', 'slot-'.$slotB->id)
-                ->where('livePosts', fn ($live): bool => collect($live)->contains('id', 'live-'.$liveItem->id))
-            );
-
-        // Delete custom slot B
-        $this->delete("/grid/slots/{$slotB->id}")->assertRedirect();
-        $this->assertDatabaseMissing('instagram_grid_slots', ['id' => $slotB->id]);
+        $this->get('/grid')->assertNotFound();
+        $this->post('/grid/slots', [])->assertNotFound();
+        $this->patch('/grid/reorder', [])->assertNotFound();
+        $this->delete('/grid/slots/1')->assertNotFound();
+        $this->post('/grid/sync-live-feed')->assertNotFound();
     }
 
     public function test_scheduled_token_auto_refresh_renews_expiring_long_lived_token(): void
@@ -1695,5 +1642,112 @@ class InstagramMaxIntegrationTest extends TestCase
         $this->assertEquals(125.0, $conn->ads_data['active_account']['amount_spent_amount']);
         $this->assertEquals(50.0, $conn->ads_data['campaigns'][0]['daily_budget_amount']);
         $this->assertEquals(25.0, $conn->ads_data['campaigns'][0]['budget_remaining_amount']);
+    }
+
+    public function test_report_summary_aggregates_timeline_interactions_breakdown_formats_and_respects_date_filter_without_secret_leaks(): void
+    {
+        ContentItem::factory()->create([
+            'title' => 'Reels Nov Awal',
+            'status' => 'published',
+            'platform' => 'instagram',
+            'format' => 'Reels',
+            'publish_date' => '2026-11-05',
+            'reach' => 1000,
+            'views' => 1600,
+            'likes' => 80,
+            'comments_count' => 10,
+            'shares' => 5,
+            'saves' => 5,
+        ]);
+
+        ContentItem::factory()->create([
+            'title' => 'Carousel Nov Tengah',
+            'status' => 'published',
+            'platform' => 'instagram',
+            'format' => 'Carousel',
+            'publish_date' => '2026-11-10',
+            'reach' => 2000,
+            'views' => 2500,
+            'likes' => 120,
+            'comments_count' => 20,
+            'shares' => 30,
+            'saves' => 30,
+        ]);
+
+        ContentItem::factory()->create([
+            'title' => 'Feed YouTube Akhir',
+            'status' => 'published',
+            'platform' => 'youtube',
+            'format' => 'Feed IG',
+            'publish_date' => '2026-11-20',
+            'reach' => 500,
+            'views' => 900,
+            'likes' => 25,
+            'comments_count' => 5,
+            'shares' => 10,
+            'saves' => 10,
+        ]);
+
+        $response = $this->get('/report');
+        $response->assertOk()
+            ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+                ->component('Report/Index')
+                ->where('reportSummary.kpi.totalReach', 3500)
+                ->where('reportSummary.kpi.totalViews', 5000)
+                ->where('reportSummary.kpi.totalInteractions', 350)
+                ->where('reportSummary.kpi.avgEr', 10)
+                ->where('reportSummary.interactionsBreakdown', [
+                    'likes' => 225,
+                    'comments' => 35,
+                    'shares' => 45,
+                    'saves' => 45,
+                ])
+                ->has('reportSummary.timeline', 3)
+                ->where('reportSummary.timeline.0.date', '2026-11-05')
+                ->where('reportSummary.timeline.0.reach', 1000)
+                ->where('reportSummary.timeline.0.views', 1600)
+                ->where('reportSummary.timeline.0.interactions', 100)
+                ->where('reportSummary.timeline.0.er', 10)
+                ->where('reportSummary.timeline.1.date', '2026-11-10')
+                ->where('reportSummary.timeline.2.date', '2026-11-20')
+                ->where('reportSummary.channels', fn ($channels): bool => collect($channels)->contains(
+                    fn (array $ch): bool => ($ch['platform'] ?? '') === 'instagram'
+                        && (int) ($ch['reach'] ?? 0) === 3000
+                        && (int) ($ch['views'] ?? 0) === 4100
+                        && (int) ($ch['interactions'] ?? 0) === 300
+                        && (int) ($ch['measuredPosts'] ?? 0) === 2
+                ))
+                ->where('reportSummary.formats', fn ($formats): bool => collect($formats)->contains(
+                    fn (array $fmt): bool => ($fmt['format'] ?? '') === 'reels'
+                        && (int) ($fmt['posts'] ?? 0) === 1
+                        && (int) ($fmt['reach'] ?? 0) === 1000
+                        && (int) ($fmt['views'] ?? 0) === 1600
+                        && (int) ($fmt['interactions'] ?? 0) === 100
+                ))
+            );
+
+        $html = $response->getContent() ?: '';
+        $this->assertStringNotContainsString('secret_meta_key_xyz', $html);
+        $this->assertStringNotContainsString('EAAPageToken999', $html);
+        $this->assertStringNotContainsString('EAAUserLongToken999', $html);
+
+        // Date range filter excludes 2026-11-20 from timeline, formats, and breakdown.
+        $this->get('/report?date_from=2026-11-01&date_to=2026-11-15')
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+                ->component('Report/Index')
+                ->where('reportSummary.kpi.totalReach', 3000)
+                ->where('reportSummary.kpi.totalViews', 4100)
+                ->where('reportSummary.kpi.totalInteractions', 300)
+                ->where('reportSummary.interactionsBreakdown', [
+                    'likes' => 200,
+                    'comments' => 30,
+                    'shares' => 35,
+                    'saves' => 35,
+                ])
+                ->has('reportSummary.timeline', 2)
+                ->where('reportSummary.timeline.0.date', '2026-11-05')
+                ->where('reportSummary.timeline.1.date', '2026-11-10')
+            );
     }
 }

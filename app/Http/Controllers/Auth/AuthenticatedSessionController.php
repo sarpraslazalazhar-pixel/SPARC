@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -30,46 +31,83 @@ class AuthenticatedSessionController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        $request->validate([
-            'email' => ['required', 'string'],
-            'password' => ['required', 'string'],
-        ]);
+        $hasUsernameField = $request->has('username');
+        $errorKey = $hasUsernameField ? 'username' : 'email';
 
-        $loginInput = trim($request->string('email'));
-        $password = (string) $request->string('password');
-        $remember = $request->boolean('remember');
-
-        $user = match (strtolower($loginInput)) {
-            'test', 'demo' => User::where('email', 'test@example.com')->orWhere('email', 'admin@sparc.go.id')->first(),
-            'admin' => User::where('email', 'admin@sparc.go.id')->orWhere('email', 'test@example.com')->first(),
-            default => User::where('email', $loginInput)->orWhere('name', $loginInput)->first(),
-        };
-
-        $attemptSuccessful = false;
-        if ($user && Auth::attempt(['email' => $user->email, 'password' => $password], $remember)) {
-            $attemptSuccessful = true;
-        } elseif (Auth::attempt(['email' => $loginInput, 'password' => $password], $remember)) {
-            $attemptSuccessful = true;
+        if ($hasUsernameField) {
+            $request->validate([
+                'username' => ['required', 'string', 'max:150'],
+                'password' => ['required', 'string'],
+            ], [
+                'username.required' => 'Username wajib diisi.',
+                'password.required' => 'Kata sandi wajib diisi.',
+            ]);
+            $loginInput = trim((string) $request->input('username', ''));
+        } else {
+            $request->validate([
+                'email' => ['required', 'string', 'max:150'],
+                'password' => ['required', 'string'],
+            ], [
+                'email.required' => 'Username wajib diisi.',
+                'password.required' => 'Kata sandi wajib diisi.',
+            ]);
+            $loginInput = trim((string) $request->input('email', ''));
         }
 
-        if (! $attemptSuccessful) {
+        $password = (string) $request->input('password', '');
+        $remember = $request->boolean('remember');
+        $normalizedLogin = strtolower($loginInput);
+
+        $user = User::query()
+            ->whereRaw('LOWER(username) = ?', [$normalizedLogin])
+            ->first();
+
+        if (! $user && str_contains($normalizedLogin, '@')) {
+            $user = User::query()
+                ->whereRaw('LOWER(email) = ?', [$normalizedLogin])
+                ->first();
+        }
+
+        if (! $user && in_array($normalizedLogin, ['test', 'demo', 'admin'], true)) {
+            $user = match ($normalizedLogin) {
+                'test', 'demo' => User::query()
+                    ->whereRaw('LOWER(email) IN (?, ?)', ['test@example.com', 'admin@sparc.go.id'])
+                    ->orderByRaw("CASE WHEN LOWER(email) = 'test@example.com' THEN 0 ELSE 1 END")
+                    ->first(),
+                'admin' => User::query()
+                    ->whereRaw('LOWER(email) IN (?, ?)', ['admin@sparc.go.id', 'test@example.com'])
+                    ->orderByRaw("CASE WHEN LOWER(email) = 'admin@sparc.go.id' THEN 0 ELSE 1 END")
+                    ->first(),
+            };
+        }
+
+        if (! $user || ! Hash::check($password, (string) $user->password)) {
             throw ValidationException::withMessages([
-                'email' => trans('auth.failed'),
+                $errorKey => trans('auth.failed'),
             ]);
         }
 
+        if ($user->is_active === false) {
+            throw ValidationException::withMessages([
+                $errorKey => 'Akun Anda sedang dinonaktifkan. Hubungi administrator untuk mengaktifkan kembali.',
+            ]);
+        }
+
+        Auth::login($user, $remember);
+
         $request->session()->regenerate();
 
-        $user = Auth::user();
-        if ($user && ! empty($user->role)) {
-            $request->session()->put('sparc_v3.active_role', $user->role);
+        $authenticatedUser = Auth::user();
+        $activeRole = $authenticatedUser?->role ?: ($authenticatedUser instanceof User ? $authenticatedUser->primaryRoleSlug() : 'viewer');
+        if ($authenticatedUser && $activeRole !== '') {
+            $request->session()->put('sparc_v3.active_role', $activeRole);
         }
 
         WorkspaceV3Controller::flashToast(
             $request,
             'success',
             'Selamat Datang Kembali',
-            sprintf('Masuk sebagai %s (%s).', $user->name, strtoupper($user->role ?? 'admin'))
+            sprintf('Masuk sebagai %s (%s).', $authenticatedUser?->name ?? 'Pengguna', strtoupper($activeRole))
         );
 
         return redirect()->route('dashboard');

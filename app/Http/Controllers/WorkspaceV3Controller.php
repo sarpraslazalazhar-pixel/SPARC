@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Integration\UpdateHaloApuSettingsRequest;
 use App\Http\Resources\ContentItemResource;
 use App\Models\AiSetting;
 use App\Models\ContentItem;
@@ -13,9 +14,12 @@ use App\Models\HaloApuTicket;
 use App\Models\InstagramComment;
 use App\Models\InstagramConnection;
 use App\Models\InstagramSchedule;
+use App\Models\Role;
 use App\Models\User;
+use App\Rules\SafeExternalUrl;
 use App\Services\HaloApuClientService;
 use App\Services\InstagramGraphService;
+use App\Services\RbacService;
 use App\Services\SparcExcelReportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -24,10 +28,12 @@ use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -58,6 +64,10 @@ class WorkspaceV3Controller extends Controller
      */
     public static function resolveAuthContextData(Request $request): array
     {
+        if ($request->hasSession()) {
+            self::syncGlobalNotificationsIntoSession($request);
+        }
+
         if ($request->isMethodSafe() && $request->attributes->has('_sparc_auth_context')) {
             /** @var array<string, mixed> $cachedAuth */
             $cachedAuth = $request->attributes->get('_sparc_auth_context');
@@ -69,9 +79,11 @@ class WorkspaceV3Controller extends Controller
             $seed = self::defaultSeed();
 
             return [
-                'currentUser' => self::rolePersonas()['admin'],
-                'activeRole' => 'admin',
-                'can' => self::permissionsForRole('admin'),
+                'currentUser' => null,
+                'activeRole' => 'viewer',
+                'isSuperAdmin' => false,
+                'permissions' => [],
+                'can' => RbacService::canFlagsForUser(null),
                 'personas' => array_values(self::rolePersonas()),
                 'session' => null,
                 'seedNotifications' => $seed['notifications'] ?? [],
@@ -89,36 +101,62 @@ class WorkspaceV3Controller extends Controller
             $session->put('sparc_v3.seed_version', 2);
         }
 
-        $roleLabels = [
-            'admin' => 'Administrator',
-            'manager' => 'Kepala HUMAS',
-            'planner' => 'Content Planner',
-            'creator' => 'Creator / Designer',
-            'viewer' => 'Pemantau Eksekutif',
-        ];
-
         $personas = self::rolePersonas();
+        $authUser = $request->user();
 
-        if ($authUser = $request->user()) {
-            $userRole = (string) ($authUser->role ?: $authUser->primary_role ?: 'admin');
-            $activeRole = $userRole;
-            $currentUser = [
-                'id' => (string) $authUser->id,
-                'name' => $authUser->name,
-                'email' => $authUser->email,
-                'role' => $userRole,
-                'roleLabel' => $roleLabels[$userRole] ?? ucfirst($userRole),
-                'avatar' => $authUser->avatar ?: 'https://ui-avatars.com/api/?name='.urlencode($authUser->name).'&background=1546D8&color=fff&size=128&bold=true',
+        if (! $authUser instanceof User) {
+            return [
+                'currentUser' => null,
+                'activeRole' => 'viewer',
+                'isSuperAdmin' => false,
+                'permissions' => [],
+                'can' => RbacService::canFlagsForUser(null),
+                'personas' => array_values($personas),
             ];
-        } else {
-            $activeRole = (string) $session->get('sparc_v3.active_role', 'admin');
-            $currentUser = $personas[$activeRole] ?? $personas['admin'];
         }
+
+        RbacService::ensureSeeded();
+
+        $resolvedRoles = RbacService::resolveUserRoles($authUser);
+        $primaryRole = RbacService::primaryRoleForUser($authUser);
+        $isSuperAdmin = RbacService::userIsSuperAdmin($authUser);
+        $permissions = RbacService::userPermissionKeys($authUser);
+        $can = RbacService::canFlagsForUser($authUser);
+
+        $activeRole = $primaryRole['slug'] ?? 'viewer';
+        $roleLabel = $primaryRole['name'] ?? ($isSuperAdmin ? 'Administrator' : 'Tanpa Peran');
+
+        $currentUser = [
+            'id' => (string) $authUser->id,
+            'name' => $authUser->name,
+            'username' => (string) ($authUser->username ?? ''),
+            'email' => $authUser->email,
+            'no_wa' => $authUser->no_wa ?? '',
+            'role' => $activeRole,
+            'roleLabel' => $roleLabel,
+            'roles' => array_map(static fn (array $role): array => [
+                'id' => $role['id'],
+                'slug' => $role['slug'],
+                'name' => $role['name'],
+                'isSystem' => $role['isSystem'],
+                'isSuperAdmin' => $role['isSuperAdmin'],
+                'level' => $role['level'],
+            ], $resolvedRoles),
+            'isSuperAdmin' => $isSuperAdmin,
+            'avatar' => $authUser->avatar ?: 'https://ui-avatars.com/api/?name='.urlencode($authUser->name).'&background=1546D8&color=fff&size=128&bold=true',
+            'hasCustomAvatar' => ! empty($authUser->avatar),
+            'notify_browser' => (bool) ($authUser->notify_browser ?? true),
+            'notify_inapp' => (bool) ($authUser->notify_inapp ?? true),
+            'notify_sound' => (bool) ($authUser->notify_sound ?? true),
+            'createdAt' => $authUser->created_at?->format('d M Y') ?? '',
+        ];
 
         $result = [
             'currentUser' => $currentUser,
             'activeRole' => $activeRole,
-            'can' => self::permissionsForRole($activeRole),
+            'isSuperAdmin' => $isSuperAdmin,
+            'permissions' => $permissions,
+            'can' => $can,
             'personas' => array_values($personas),
         ];
 
@@ -745,7 +783,7 @@ class WorkspaceV3Controller extends Controller
                             'ref_design_url', 'result_design_url', 'revision_note', 'performance_notes',
                             'reach', 'views', 'likes', 'comments_count', 'shares', 'saves',
                             'reels_watch_time', 'reels_avg_watch_time', 'is_ad_boosted', 'ad_spend',
-                            'metrics_synced_at', 'grid_position', 'created_by',
+                            'metrics_synced_at', 'grid_position', 'kanban_order', 'created_by',
                         ]);
 
                     if ($scopeMonth !== null && $scopeCurrentMonth !== null) {
@@ -1000,6 +1038,7 @@ class WorkspaceV3Controller extends Controller
                             if ($row->grid_position !== null) {
                                 $entry['gridPosition'] = (int) $row->grid_position;
                             }
+                            $entry['kanbanOrder'] = $row->kanban_order !== null ? (int) $row->kanban_order : null;
                             if ($row->created_by) {
                                 $entry['createdBy'] = (string) $row->created_by;
                             }
@@ -1283,7 +1322,9 @@ class WorkspaceV3Controller extends Controller
         $state = [
             'currentUser' => $currentUser,
             'activeRole' => $activeRole,
-            'can' => self::permissionsForRole($activeRole),
+            'isSuperAdmin' => $authCtx['isSuperAdmin'] ?? false,
+            'permissions' => $authCtx['permissions'] ?? [],
+            'can' => $authCtx['can'] ?? RbacService::canFlagsForUser(null),
             'personas' => array_values($personas),
             'contentItems' => $contentItems,
             'activities' => $session->get('sparc_v3.activities', []),
@@ -1300,9 +1341,12 @@ class WorkspaceV3Controller extends Controller
             'team' => self::loadRealTeam(),
             'settings' => (function () use ($session, $request) {
                 $s = $session->get('sparc_v3.settings', []);
-                $s['instagram'] = self::resolveInstagramSettingsPayload($request);
-                $s['haloApu'] = self::resolveHaloApuSettingsPayload();
-                $s['ai'] = self::resolveAiSettingsPayload();
+                $s['instagram'] = self::resolveOperationalInstagramPayload($request);
+                $aiPayload = self::resolveAiSettingsPayload();
+                $s['ai'] = [
+                    'has_api_key' => (bool) ($aiPayload['has_api_key'] ?? false),
+                    'configured' => (bool) ($aiPayload['has_api_key'] ?? false),
+                ];
 
                 return $s;
             })(),
@@ -1387,19 +1431,7 @@ class WorkspaceV3Controller extends Controller
      */
     public static function permissionsForRole(string $role): array
     {
-        return [
-            'manageUsers' => $role === 'admin',
-            'inviteTeam' => in_array($role, ['admin', 'manager'], true),
-            'approveContent' => in_array($role, ['admin', 'manager'], true),
-            'bulkEditContent' => in_array($role, ['admin', 'manager'], true),
-            'viewTeamWorkload' => in_array($role, ['admin', 'manager'], true),
-            'manageActivities' => in_array($role, ['admin', 'manager', 'planner'], true),
-            'editContent' => in_array($role, ['admin', 'manager', 'planner', 'creator'], true),
-            'updateTasks' => in_array($role, ['admin', 'manager', 'planner', 'creator'], true),
-            'managePublishing' => in_array($role, ['admin', 'manager', 'planner', 'creator'], true),
-            'manageAssets' => in_array($role, ['admin', 'manager', 'planner', 'creator'], true),
-            'manageSettings' => $role === 'admin',
-        ];
+        return RbacService::canFlagsForRoleSlug($role);
     }
 
     /**
@@ -1413,6 +1445,7 @@ class WorkspaceV3Controller extends Controller
             'admin' => [
                 'id' => 'u-1',
                 'name' => 'Test User',
+                'username' => 'test',
                 'email' => 'test@example.com',
                 'role' => 'admin',
                 'roleLabel' => 'Administrator',
@@ -1421,6 +1454,7 @@ class WorkspaceV3Controller extends Controller
             'manager' => [
                 'id' => 'u-2',
                 'name' => 'Bayu Juni Setiawan',
+                'username' => 'bayu',
                 'email' => 'bayu@alazharpeduli.or.id',
                 'role' => 'manager',
                 'roleLabel' => 'Kepala HUMAS',
@@ -1429,6 +1463,7 @@ class WorkspaceV3Controller extends Controller
             'planner' => [
                 'id' => 'u-3',
                 'name' => 'Risdawati',
+                'username' => 'risda',
                 'email' => 'risda@alazharpeduli.or.id',
                 'role' => 'planner',
                 'roleLabel' => 'Content Planner',
@@ -1437,6 +1472,7 @@ class WorkspaceV3Controller extends Controller
             'creator' => [
                 'id' => 'u-4',
                 'name' => 'Fitri Ana Wulandari',
+                'username' => 'ana',
                 'email' => 'ana@alazharpeduli.or.id',
                 'role' => 'creator',
                 'roleLabel' => 'Creator / Designer',
@@ -1445,6 +1481,7 @@ class WorkspaceV3Controller extends Controller
             'viewer' => [
                 'id' => 'u-6',
                 'name' => 'Nadhilah Amalia Sifa',
+                'username' => 'nadhila',
                 'email' => 'nadhila@alazharpeduli.or.id',
                 'role' => 'viewer',
                 'roleLabel' => 'Viewer Pimpinan',
@@ -1468,7 +1505,14 @@ class WorkspaceV3Controller extends Controller
             'activities' => $state['activities'],
             'publications' => $publications,
             'team' => $state['team'],
-            'settings' => $state['settings'],
+            'settings' => [
+                'monthlyContentTarget' => (int) ($state['settings']['monthlyContentTarget'] ?? 24),
+                'workingHoursStart' => (string) ($state['settings']['workingHoursStart'] ?? '08:00'),
+                'workingHoursEnd' => (string) ($state['settings']['workingHoursEnd'] ?? '17:00'),
+                'pollingIntervalSeconds' => (int) ($state['settings']['pollingIntervalSeconds'] ?? 30),
+                'ai' => $state['settings']['ai'] ?? ['has_api_key' => false, 'configured' => false],
+                'instagram' => self::resolveLightweightInstagramStatus($request),
+            ],
             'incomingTickets' => self::defaultIncomingTickets($request),
             'performanceTrend' => self::buildPerformanceTrendFromDb($request->hasSession() ? $request->session()->get('sparc_v3.publications', []) : []),
             'dashboardStats' => self::buildDashboardStatsFromDb($state['contentItems'], $publications),
@@ -1838,6 +1882,47 @@ class WorkspaceV3Controller extends Controller
     }
 
     /**
+     * Sort planner items so explicitly ordered cards (`kanbanOrder`) appear first ascending,
+     * followed by unordered cards sorted by `publishDate` ascending, then `id` ascending.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     */
+    private static function sortContentItemsForPlanner(array &$items): void
+    {
+        usort($items, static function (array $a, array $b): int {
+            $orderA = $a['kanbanOrder'] ?? null;
+            $orderB = $b['kanbanOrder'] ?? null;
+
+            $hasOrderA = $orderA !== null;
+            $hasOrderB = $orderB !== null;
+
+            if ($hasOrderA !== $hasOrderB) {
+                return $hasOrderA ? -1 : 1;
+            }
+
+            if ($hasOrderA && $hasOrderB) {
+                $orderCmp = (int) $orderA <=> (int) $orderB;
+                if ($orderCmp !== 0) {
+                    return $orderCmp;
+                }
+            }
+
+            $dateCmp = strcmp((string) ($a['publishDate'] ?? ''), (string) ($b['publishDate'] ?? ''));
+            if ($dateCmp !== 0) {
+                return $dateCmp;
+            }
+
+            $idA = (string) ($a['id'] ?? '');
+            $idB = (string) ($b['id'] ?? '');
+            if (ctype_digit($idA) && ctype_digit($idB)) {
+                return (int) $idA <=> (int) $idB;
+            }
+
+            return strcmp($idA, $idB);
+        });
+    }
+
+    /**
      * Render SPARC v3 Content Plan database table (`GET /content`).
      */
     public function contentPlan(Request $request): Response
@@ -1850,7 +1935,7 @@ class WorkspaceV3Controller extends Controller
             'currentMonth' => $currentMonth,
         ]);
         $items = $state['contentItems'];
-        usort($items, static fn (array $a, array $b): int => strcmp((string) ($a['publishDate'] ?? ''), (string) ($b['publishDate'] ?? '')));
+        self::sortContentItemsForPlanner($items);
         $items = self::scopeItemsToMonth($items, $month, $currentMonth);
 
         return Inertia::render('Content/Index', [
@@ -1884,7 +1969,7 @@ class WorkspaceV3Controller extends Controller
             'currentMonth' => $currentMonth,
         ]);
         $items = $state['contentItems'];
-        usort($items, static fn (array $a, array $b): int => strcmp((string) ($a['publishDate'] ?? ''), (string) ($b['publishDate'] ?? '')));
+        self::sortContentItemsForPlanner($items);
         $items = self::scopeItemsToMonth($items, $month, $currentMonth);
 
         return Inertia::render('Planner/Index', [
@@ -2061,7 +2146,58 @@ class WorkspaceV3Controller extends Controller
         $totalReach = 0;
         $totalViews = 0;
         $totalInteractions = 0;
+        $interactionsBreakdown = [
+            'likes' => 0,
+            'comments' => 0,
+            'shares' => 0,
+            'saves' => 0,
+        ];
         $channelMap = [];
+        $formatMap = [];
+        $timelineMap = [];
+
+        $formatLabels = [
+            'reels' => 'Reels / Video',
+            'carousel' => 'Carousel',
+            'feed' => 'Single Feed',
+            'other' => 'Lainnya',
+        ];
+        $resolveCanonicalFormat = static function (string $rawFormat) use ($formatGroups): string {
+            $normalized = strtolower(trim($rawFormat));
+            foreach ($formatGroups as $canonical => $aliases) {
+                if (in_array($normalized, $aliases, true)) {
+                    return $canonical;
+                }
+            }
+
+            return 'other';
+        };
+        $accumulateBucket = static function (
+            array &$bucketMap,
+            string $key,
+            array $baseMeta,
+            int $posts,
+            int $measured,
+            int $reach,
+            int $views,
+            int $interactions
+        ): void {
+            if (! isset($bucketMap[$key])) {
+                $bucketMap[$key] = array_merge($baseMeta, [
+                    'posts' => 0,
+                    'measuredPosts' => 0,
+                    'reach' => 0,
+                    'views' => 0,
+                    'interactions' => 0,
+                ]);
+            }
+
+            $bucketMap[$key]['posts'] += $posts;
+            $bucketMap[$key]['measuredPosts'] += $measured;
+            $bucketMap[$key]['reach'] += $reach;
+            $bucketMap[$key]['views'] += $views;
+            $bucketMap[$key]['interactions'] += $interactions;
+        };
 
         $byStage = [
             'inbox' => 0,
@@ -2090,32 +2226,99 @@ class WorkspaceV3Controller extends Controller
                 $pubBase->whereIn(DB::raw('LOWER(format)'), $formatGroups[$formatFilter]);
             }
 
+            $metricSelectSql = '
+                COUNT(*) as cnt,
+                SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN 1 ELSE 0 END) as measured_cnt,
+                COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN reach ELSE 0 END), 0) as sum_reach,
+                COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN COALESCE(views, 0) ELSE 0 END), 0) as sum_views,
+                COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN (COALESCE(likes, 0) + COALESCE(comments_count, 0) + COALESCE(shares, 0) + COALESCE(saves, 0)) ELSE 0 END), 0) as sum_interactions
+            ';
+            $publishedBindings = ['published', 'published', 'published', 'published'];
+
             $kpiRow = (clone $pubBase)->selectRaw('
                 COUNT(*) as total_slots,
                 SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN 1 ELSE 0 END) as measured_cnt,
                 COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN reach ELSE 0 END), 0) as sum_reach,
                 COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN COALESCE(views, 0) ELSE 0 END), 0) as sum_views,
+                COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN COALESCE(likes, 0) ELSE 0 END), 0) as sum_likes,
+                COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN COALESCE(comments_count, 0) ELSE 0 END), 0) as sum_comments,
+                COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN COALESCE(shares, 0) ELSE 0 END), 0) as sum_shares,
+                COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN COALESCE(saves, 0) ELSE 0 END), 0) as sum_saves,
                 COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN (COALESCE(likes, 0) + COALESCE(comments_count, 0) + COALESCE(shares, 0) + COALESCE(saves, 0)) ELSE 0 END), 0) as sum_interactions
-            ', ['published', 'published', 'published', 'published'])->toBase()->first();
+            ', array_fill(0, 8, 'published'))->toBase()->first();
 
             $totalSlots = (int) ($kpiRow->total_slots ?? 0);
             $measuredCount = (int) ($kpiRow->measured_cnt ?? 0);
             $totalReach = (int) ($kpiRow->sum_reach ?? 0);
             $totalViews = (int) ($kpiRow->sum_views ?? 0);
             $totalInteractions = (int) ($kpiRow->sum_interactions ?? 0);
+            $interactionsBreakdown = [
+                'likes' => (int) ($kpiRow->sum_likes ?? 0),
+                'comments' => (int) ($kpiRow->sum_comments ?? 0),
+                'shares' => (int) ($kpiRow->sum_shares ?? 0),
+                'saves' => (int) ($kpiRow->sum_saves ?? 0),
+            ];
 
             $chanRows = (clone $pubBase)
-                ->selectRaw('LOWER(platform) as plat, COUNT(*) as cnt, COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN reach ELSE 0 END), 0) as sum_reach', ['published'])
+                ->selectRaw("LOWER(platform) as plat, {$metricSelectSql}", $publishedBindings)
                 ->groupBy(DB::raw('LOWER(platform)'))
                 ->toBase()
                 ->get();
             foreach ($chanRows as $cr) {
                 $plat = (string) ($cr->plat ?: 'instagram');
-                $channelMap[$plat] = [
-                    'platform' => $plat,
-                    'posts' => (int) $cr->cnt,
-                    'reach' => (int) ($cr->sum_reach ?? 0),
-                ];
+                $accumulateBucket(
+                    $channelMap,
+                    $plat,
+                    ['platform' => $plat],
+                    (int) $cr->cnt,
+                    (int) ($cr->measured_cnt ?? 0),
+                    (int) ($cr->sum_reach ?? 0),
+                    (int) ($cr->sum_views ?? 0),
+                    (int) ($cr->sum_interactions ?? 0)
+                );
+            }
+
+            $fmtRows = (clone $pubBase)
+                ->selectRaw("LOWER(format) as fmt, {$metricSelectSql}", $publishedBindings)
+                ->groupBy(DB::raw('LOWER(format)'))
+                ->toBase()
+                ->get();
+            foreach ($fmtRows as $fr) {
+                $canonical = $resolveCanonicalFormat((string) ($fr->fmt ?? ''));
+                $accumulateBucket(
+                    $formatMap,
+                    $canonical,
+                    ['format' => $canonical, 'label' => $formatLabels[$canonical] ?? ucfirst($canonical)],
+                    (int) $fr->cnt,
+                    (int) ($fr->measured_cnt ?? 0),
+                    (int) ($fr->sum_reach ?? 0),
+                    (int) ($fr->sum_views ?? 0),
+                    (int) ($fr->sum_interactions ?? 0)
+                );
+            }
+
+            $timeRows = (clone $pubBase)
+                ->whereNotNull('publish_date')
+                ->selectRaw("publish_date as pub_date, {$metricSelectSql}", $publishedBindings)
+                ->groupBy('publish_date')
+                ->orderBy('publish_date')
+                ->toBase()
+                ->get();
+            foreach ($timeRows as $tr) {
+                $dateKey = substr((string) ($tr->pub_date ?? ''), 0, 10);
+                if ($dateKey === '') {
+                    continue;
+                }
+                $accumulateBucket(
+                    $timelineMap,
+                    $dateKey,
+                    ['date' => $dateKey],
+                    (int) $tr->cnt,
+                    (int) ($tr->measured_cnt ?? 0),
+                    (int) ($tr->sum_reach ?? 0),
+                    (int) ($tr->sum_views ?? 0),
+                    (int) ($tr->sum_interactions ?? 0)
+                );
             }
 
             $stageRows = ContentItem::query()
@@ -2156,11 +2359,9 @@ class WorkspaceV3Controller extends Controller
             if ($platformFilter !== 'all' && $plat !== strtolower($platformFilter)) {
                 continue;
             }
-            if (isset($formatGroups[$formatFilter])) {
-                $fmt = strtolower((string) ($pub['format'] ?? ''));
-                if (! in_array($fmt, $formatGroups[$formatFilter], true)) {
-                    continue;
-                }
+            $fmt = strtolower((string) ($pub['format'] ?? ''));
+            if (isset($formatGroups[$formatFilter]) && ! in_array($fmt, $formatGroups[$formatFilter], true)) {
+                continue;
             }
             $pubDate = substr((string) ($pub['publishedActualAt'] ?: ($pub['scheduledAt'] ?? '')), 0, 10);
             if ($dateFrom !== null && ($pubDate === '' || $pubDate < $dateFrom)) {
@@ -2169,18 +2370,63 @@ class WorkspaceV3Controller extends Controller
             if ($dateTo !== null && ($pubDate === '' || $pubDate > $dateTo)) {
                 continue;
             }
+
             $totalSlots += 1;
-            if (! isset($channelMap[$plat])) {
-                $channelMap[$plat] = ['platform' => $plat, 'posts' => 0, 'reach' => 0];
-            }
-            $channelMap[$plat]['posts'] += 1;
             $m = is_array($pub['metrics'] ?? null) ? $pub['metrics'] : null;
-            if ($m !== null && isset($m['reach']) && $m['reach'] !== null) {
+            $hasMeasured = $m !== null && isset($m['reach']) && $m['reach'] !== null;
+            $pubReach = $hasMeasured ? (int) $m['reach'] : 0;
+            $pubViews = $hasMeasured ? (int) ($m['views'] ?? 0) : 0;
+            $pubLikes = $hasMeasured ? (int) ($m['likes'] ?? 0) : 0;
+            $pubComments = $hasMeasured ? (int) ($m['comments'] ?? 0) : 0;
+            $pubShares = $hasMeasured ? (int) ($m['shares'] ?? 0) : 0;
+            $pubSaves = $hasMeasured ? (int) ($m['saves'] ?? 0) : 0;
+            $pubInteractions = $pubLikes + $pubComments + $pubShares + $pubSaves;
+
+            if ($hasMeasured) {
                 $measuredCount += 1;
-                $totalReach += (int) $m['reach'];
-                $totalViews += (int) ($m['views'] ?? 0);
-                $totalInteractions += (int) ($m['likes'] ?? 0) + (int) ($m['comments'] ?? 0) + (int) ($m['shares'] ?? 0) + (int) ($m['saves'] ?? 0);
-                $channelMap[$plat]['reach'] += (int) $m['reach'];
+                $totalReach += $pubReach;
+                $totalViews += $pubViews;
+                $totalInteractions += $pubInteractions;
+                $interactionsBreakdown['likes'] += $pubLikes;
+                $interactionsBreakdown['comments'] += $pubComments;
+                $interactionsBreakdown['shares'] += $pubShares;
+                $interactionsBreakdown['saves'] += $pubSaves;
+            }
+
+            $accumulateBucket(
+                $channelMap,
+                $plat,
+                ['platform' => $plat],
+                1,
+                $hasMeasured ? 1 : 0,
+                $pubReach,
+                $pubViews,
+                $pubInteractions
+            );
+
+            $canonical = $resolveCanonicalFormat($fmt);
+            $accumulateBucket(
+                $formatMap,
+                $canonical,
+                ['format' => $canonical, 'label' => $formatLabels[$canonical] ?? ucfirst($canonical)],
+                1,
+                $hasMeasured ? 1 : 0,
+                $pubReach,
+                $pubViews,
+                $pubInteractions
+            );
+
+            if ($pubDate !== '') {
+                $accumulateBucket(
+                    $timelineMap,
+                    $pubDate,
+                    ['date' => $pubDate],
+                    1,
+                    $hasMeasured ? 1 : 0,
+                    $pubReach,
+                    $pubViews,
+                    $pubInteractions
+                );
             }
         }
 
@@ -2203,6 +2449,15 @@ class WorkspaceV3Controller extends Controller
 
         $channelList = array_values($channelMap);
         usort($channelList, static fn (array $a, array $b): int => $b['reach'] <=> $a['reach']);
+
+        $formatList = array_values($formatMap);
+        usort($formatList, static fn (array $a, array $b): int => ($b['reach'] <=> $a['reach']) ?: ($b['posts'] <=> $a['posts']));
+
+        ksort($timelineMap);
+        $timelineList = array_map(static fn (array $row): array => array_merge($row, [
+            'er' => $row['reach'] > 0 ? round(($row['interactions'] / $row['reach']) * 100, 1) : null,
+        ]), array_values($timelineMap));
+
         arsort($pillars);
 
         return [
@@ -2216,6 +2471,9 @@ class WorkspaceV3Controller extends Controller
                 'avgEr' => $totalReach > 0 ? round(($totalInteractions / $totalReach) * 100, 1) : null,
             ],
             'channels' => $channelList,
+            'interactionsBreakdown' => $interactionsBreakdown,
+            'formats' => $formatList,
+            'timeline' => $timelineList,
             'operational' => [
                 'byStage' => $byStage,
                 'pillars' => $pillars,
@@ -2237,22 +2495,35 @@ class WorkspaceV3Controller extends Controller
             return [];
         }
 
-        return User::orderBy('id')->get()->map(function (User $u): array {
-            $role = (string) ($u->role ?: $u->primary_role ?: 'creator');
+        RbacService::ensureSeeded();
+
+        $query = User::query()->orderBy('id');
+        if (Schema::hasTable('roles') && Schema::hasTable('role_user')) {
+            $query->with(['roles:id,slug,name,is_system,is_super_admin,level']);
+        }
+
+        return $query->get()->map(function (User $u): array {
+            $resolvedRoles = RbacService::resolveUserRoles($u);
+            $primary = RbacService::primaryRoleForUser($u);
+            $primarySlug = $primary['slug'] ?? (string) ($u->primary_role ?: $u->role ?: 'viewer');
+            $roleSlugs = ! empty($resolvedRoles)
+                ? array_values(array_map(static fn (array $r): string => $r['slug'], $resolvedRoles))
+                : [$primarySlug];
 
             return [
                 'id' => (string) $u->id,
                 'name' => $u->name,
                 'email' => $u->email,
-                'roles' => [$role],
-                'primaryRole' => $role,
+                'roles' => $roleSlugs,
+                'primaryRole' => $primarySlug,
+                'roleLabel' => $primary['name'] ?? ucfirst($primarySlug),
                 'avatar' => $u->avatar ?: 'https://ui-avatars.com/api/?name='.urlencode($u->name).'&background=1546D8&color=fff&size=128&bold=true',
                 'activeTasks' => 0,
                 'dueThisWeek' => 0,
                 'overdueTasks' => 0,
                 'effortHours' => 0,
                 'capacityHours' => (int) ($u->capacity_hours ?: 30),
-                'status' => 'Aktif',
+                'status' => RbacService::isUserActive($u) ? 'Aktif' : 'Nonaktif',
             ];
         })->all();
     }
@@ -2389,6 +2660,7 @@ class WorkspaceV3Controller extends Controller
      */
     public function pollUpdates(Request $request): JsonResponse
     {
+        self::syncGlobalNotificationsIntoSession($request);
         $since = $request->query('since');
         $sinceTs = is_string($since) && $since !== '' ? strtotime($since) : false;
 
@@ -2587,7 +2859,7 @@ class WorkspaceV3Controller extends Controller
     public function storeContent(Request $request): RedirectResponse
     {
         $state = self::hydrateWorkspace($request);
-        if (! $state['can']['editContent']) {
+        if (! (($state['can']['createContent'] ?? false) || ($state['can']['editContent'] ?? false))) {
             abort(403, 'Peran Anda tidak diizinkan membuat rencana konten baru.');
         }
 
@@ -2602,15 +2874,23 @@ class WorkspaceV3Controller extends Controller
             'publish_date' => ['required', 'date'],
             'publish_time' => ['nullable', 'string'],
             'brief' => ['nullable', 'string'],
-            'ref_design_url' => ['nullable', 'string', 'max:500'],
+            'ref_design_url' => ['nullable', 'url:http,https', 'max:500'],
             'caption' => ['nullable', 'string'],
             'activity_title' => ['nullable', 'string'],
             'campaign_title' => ['nullable', 'string'],
             'status' => ['nullable', 'string'],
         ]);
 
+        $targetStatus = self::normalizeStatus((string) ($validated['status'] ?? 'inbox'));
+        if ($targetStatus === 'ready_to_publish' && ! ($state['can']['approveContent'] ?? false)) {
+            abort(403, 'Anda tidak diizinkan menetapkan tahap awal ke Siap Tayang.');
+        }
+        if ($targetStatus === 'published' && ! ($state['can']['publishContent'] ?? false)) {
+            abort(403, 'Anda tidak diizinkan menandai konten telah tayang.');
+        }
+
         $item = ContentItem::create(array_merge($validated, [
-            'status' => self::normalizeStatus((string) ($validated['status'] ?? 'inbox')),
+            'status' => $targetStatus,
             'pic_avatar' => '',
             'created_by' => auth()->id(),
         ]));
@@ -2664,9 +2944,9 @@ class WorkspaceV3Controller extends Controller
             'caption' => ['nullable', 'string'],
             'activity_title' => ['nullable', 'string'],
             'campaign_title' => ['nullable', 'string'],
-            'published_url' => ['nullable', 'url'],
-            'ref_design_url' => ['nullable', 'string', 'max:500'],
-            'result_design_url' => ['nullable', 'string', 'max:500'],
+            'published_url' => ['nullable', 'url:http,https', 'max:500'],
+            'ref_design_url' => ['nullable', 'url:http,https', 'max:500'],
+            'result_design_url' => ['nullable', 'url:http,https', 'max:500'],
             'revision_note' => ['nullable', 'string', 'max:1000'],
             'performance_notes' => ['nullable', 'string'],
             'views' => ['nullable', 'integer', 'min:0'],
@@ -2691,51 +2971,77 @@ class WorkspaceV3Controller extends Controller
     /**
      * Transition a content item's workflow status with SPARC v3 business rules & audit history (`PATCH /content/{id}/status`).
      */
-    public function updateContentStatus(Request $request, string $id): RedirectResponse
+    public function updateContentStatus(Request $request, string $id): RedirectResponse|JsonResponse
     {
-        $state = self::hydrateWorkspace($request);
-        $role = (string) ($state['currentUser']['role'] ?? (auth()->user()->role ?? 'viewer'));
+        $auth = self::resolveAuthContextData($request);
+        $canAnyStatusMove = ($auth['can']['editContent'] ?? false)
+            || ($auth['can']['approveContent'] ?? false)
+            || ($auth['can']['publishContent'] ?? false);
 
-        if ($role === 'viewer') {
+        if (! $canAnyStatusMove) {
             if (! $request->header('X-Inertia')) {
-                abort(403, 'Viewer tidak dapat mengubah status konten.');
+                abort(403, 'Peran Anda tidak diizinkan mengubah status konten.');
             }
             throw ValidationException::withMessages([
-                'status' => 'Peran Viewer hanya memiliki akses baca dan tidak dapat memindahkan status konten.',
+                'status' => 'Peran Anda hanya memiliki akses baca dan tidak dapat memindahkan status konten.',
             ]);
         }
 
         $validated = $request->validate([
             'status' => ['required', 'string'],
             'note' => ['nullable', 'string'],
-            'result_design_url' => ['nullable', 'string', 'max:500'],
+            'result_design_url' => ['nullable', 'url:http,https', 'max:500'],
             'revision_note' => ['nullable', 'string', 'max:1000'],
-            'published_url' => ['nullable', 'string', 'max:500'],
+            'published_url' => ['nullable', 'url:http,https', 'max:500', new SafeExternalUrl],
+            'defer_link' => ['sometimes', 'boolean'],
+            'ordered_ids' => ['sometimes', 'array'],
+            'ordered_ids.*' => ['required'],
         ]);
 
         $targetStatus = self::normalizeStatus($validated['status']);
 
-        if ($targetStatus === 'ready_to_publish' && ! ($state['can']['approveContent'] ?? false)) {
+        if ($targetStatus === 'ready_to_publish' && ! ($auth['can']['approveContent'] ?? false)) {
             if (! $request->header('X-Inertia')) {
                 abort(403, 'Hanya Kepala HUMAS atau Administrator yang dapat menyetujui konten ke tahap Siap Tayang.');
             }
             throw ValidationException::withMessages([
-                'status' => 'Persetujuan ke tahap "Siap Tayang" hanya dapat dilakukan oleh Kepala HUMAS atau Administrator.',
+                'status' => 'Persetujuan ke tahap "Siap Tayang" hanya dapat dilakukan oleh peran yang memiliki izin persetujuan konten.',
             ]);
         }
 
-        if ($targetStatus === 'published' && ! in_array($role, ['admin', 'manager', 'creator'], true)) {
+        if ($targetStatus === 'published' && ! ($auth['can']['publishContent'] ?? false)) {
             if (! $request->header('X-Inertia')) {
-                abort(403, 'Hanya Creator, Kepala HUMAS, atau Admin yang dapat menandai tayang.');
+                abort(403, 'Peran Anda tidak memiliki izin menandai konten tayang.');
             }
             throw ValidationException::withMessages([
-                'status' => 'Status "Published" wajib diselesaikan melalui checklist pra-publikasi oleh Creator.',
+                'status' => 'Status "Published" hanya dapat ditetapkan oleh peran yang memiliki izin publikasi konten.',
+            ]);
+        }
+
+        if (! in_array($targetStatus, ['ready_to_publish', 'published'], true) && ! ($auth['can']['editContent'] ?? false)) {
+            if (! $request->header('X-Inertia')) {
+                abort(403, 'Peran Anda tidak diizinkan memindahkan konten ke tahap tersebut.');
+            }
+            throw ValidationException::withMessages([
+                'status' => 'Peran Anda tidak memiliki izin mengubah tahap produksi konten.',
             ]);
         }
 
         $item = $this->resolveContentItem($id);
         if (! $item) {
             abort(404, 'Konten tidak ditemukan.');
+        }
+
+        if (
+            $targetStatus === 'published'
+            && $request->has('defer_link')
+            && ! $request->boolean('defer_link')
+            && trim((string) ($validated['published_url'] ?? '')) === ''
+            && trim((string) ($item->published_url ?? '')) === ''
+        ) {
+            throw ValidationException::withMessages([
+                'published_url' => 'Tautan publikasi Instagram wajib diisi kecuali Anda mengizinkan terbit tanpa link terlebih dahulu.',
+            ]);
         }
 
         $old = $item->status;
@@ -2746,15 +3052,19 @@ class WorkspaceV3Controller extends Controller
         if ($request->has('revision_note')) {
             $updates['revision_note'] = $validated['revision_note'];
         }
-        if ($request->has('published_url')) {
-            $updates['published_url'] = $validated['published_url'];
+        if (array_key_exists('published_url', $validated) && trim((string) ($validated['published_url'] ?? '')) !== '') {
+            $updates['published_url'] = trim((string) $validated['published_url']);
         }
         $item->update($updates);
 
+        if (! empty($validated['ordered_ids'])) {
+            $this->persistKanbanColumnOrder($targetStatus, $validated['ordered_ids'], $item);
+        }
+
         if (! empty($validated['revision_note'])) {
             $item->comments()->create([
-                'author' => auth()->user()->name ?? ($state['currentUser']['name'] ?? 'System'),
-                'role_label' => auth()->user()->role ?? ($state['currentUser']['roleLabel'] ?? 'reviewer'),
+                'author' => auth()->user()->name ?? ($auth['currentUser']['name'] ?? 'System'),
+                'role_label' => $auth['currentUser']['roleLabel'] ?? 'Pengguna',
                 'comment' => $validated['revision_note'],
                 'is_revision_note' => true,
             ]);
@@ -2763,12 +3073,12 @@ class WorkspaceV3Controller extends Controller
         $item->history()->create([
             'from_status' => $old,
             'to_status' => $targetStatus,
-            'actor' => auth()->user()->name ?? ($state['currentUser']['name'] ?? 'System'),
+            'actor' => auth()->user()->name ?? ($auth['currentUser']['name'] ?? 'System'),
             'note' => (string) $request->input('note', sprintf('Status diubah dari %s ke %s.', $old, $targetStatus)),
         ]);
 
-        if ($targetStatus === 'published') {
-            app(HaloApuClientService::class)->handlePublishedContent($item, $item->published_url);
+        if (in_array($targetStatus, ['ready_to_publish', 'published'], true)) {
+            $this->handlePostTransitionEffects($request, $item, $targetStatus, $item->published_url);
         }
 
         /** @var array<int, array<string, mixed>> $sItems */
@@ -2776,6 +3086,9 @@ class WorkspaceV3Controller extends Controller
         foreach ($sItems as $idx => $sItem) {
             if (($sItem['id'] ?? '') === $id || ($sItem['contentId'] ?? '') === $item->content_id) {
                 $sItems[$idx]['status'] = $targetStatus;
+                if (! empty($item->published_url)) {
+                    $sItems[$idx]['publishedUrl'] = $item->published_url;
+                }
             }
         }
         $request->session()->put('sparc_v3.content_items', $sItems);
@@ -2789,9 +3102,239 @@ class WorkspaceV3Controller extends Controller
         }
         $request->session()->put('sparc.planner_items', $pItems);
 
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            /** @var array<int, array<string, mixed>> $notifications */
+            $notifications = $request->hasSession()
+                ? (array) $request->session()->get('sparc_v3.notifications', [])
+                : [];
+            $unreadCount = count(array_filter(
+                $notifications,
+                static fn (array $n): bool => empty($n['readAt'])
+            ));
+
+            return response()->json([
+                'ok' => true,
+                'id' => (string) $item->id,
+                'status' => $targetStatus,
+                'publishedUrl' => $item->published_url,
+                'workspaceBadges' => self::resolveLightweightNavigationBadges($request),
+                'workspaceNotifications' => [
+                    'unreadCount' => $unreadCount,
+                    'items' => array_slice($notifications, 0, 30),
+                    'serverTime' => now()->toIso8601String(),
+                ],
+            ]);
+        }
+
         self::flashToast($request, 'success', 'Status diperbarui');
 
         return redirect()->back(fallback: route('content.index'));
+    }
+
+    /**
+     * Apply shared HaloAPU auto-solve, IG link deduplication, deliverable sync, and reminder effects after status transitions.
+     */
+    private function handlePostTransitionEffects(
+        Request $request,
+        ContentItem $item,
+        string $targetStatus,
+        ?string $explicitPublishedUrl = null
+    ): void {
+        $haloService = app(HaloApuClientService::class);
+
+        if ($targetStatus === 'ready_to_publish') {
+            $haloService->handleReadyToPublishContent($item);
+            $item->refresh();
+
+            if (trim((string) ($item->published_url ?? '')) === '') {
+                self::pushNotification(
+                    $request,
+                    'warning',
+                    'Lengkapi Link Publikasi IG',
+                    sprintf(
+                        'Konten "%s" (%s) berstatus Siap Tayang. Lengkapi Link Upload Instagram saat sudah tayang agar HaloAPU menerima tautan akhir.',
+                        $item->title,
+                        $item->content_id
+                    ),
+                    '/content'
+                );
+            }
+
+            return;
+        }
+
+        if ($targetStatus === 'published') {
+            $url = trim((string) ($explicitPublishedUrl ?? $item->published_url ?? ''));
+            if ($url !== '') {
+                $haloService->linkPublishedUrlAndDeduplicate($item, $url);
+                $item->refresh();
+            }
+
+            $haloService->handlePublishedContent($item, $item->published_url);
+
+            if (trim((string) ($item->published_url ?? '')) === '') {
+                self::pushNotification(
+                    $request,
+                    'warning',
+                    'Link Publikasi Belum Diisi',
+                    sprintf(
+                        'Konten "%s" (%s) ditandai Published tanpa Link Upload Instagram. Mohon HUMAS segera melengkapi tautan postingan.',
+                        $item->title,
+                        $item->content_id
+                    ),
+                    '/content'
+                );
+            }
+        }
+    }
+
+    /**
+     * Silently persist intra-column Kanban card order (`PATCH /content/reorder`).
+     */
+    public function reorderContent(Request $request): RedirectResponse|JsonResponse
+    {
+        $auth = self::resolveAuthContextData($request);
+
+        if (! ($auth['can']['editContent'] ?? false)) {
+            if (! $request->header('X-Inertia')) {
+                abort(403, 'Peran Anda tidak dapat mengubah urutan kartu konten.');
+            }
+
+            throw ValidationException::withMessages([
+                'status' => 'Peran Anda tidak memiliki izin untuk mengubah urutan kartu konten.',
+            ]);
+        }
+
+        $validated = $request->validate([
+            'status' => ['required', 'string'],
+            'ordered_ids' => ['required', 'array', 'min:1'],
+            'ordered_ids.*' => ['required'],
+        ]);
+
+        $targetStatus = self::normalizeStatus($validated['status']);
+        $this->persistKanbanColumnOrder($targetStatus, $validated['ordered_ids']);
+
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return response()->json([
+                'ok' => true,
+                'status' => $targetStatus,
+                'ordered_ids' => array_values(array_map('strval', $validated['ordered_ids'])),
+            ]);
+        }
+
+        return redirect()->back(fallback: route('content.index'));
+    }
+
+    /**
+     * Persist sequential 0-based `kanban_order` values for items belonging to `$targetStatus`.
+     *
+     * @param  array<int, int|string>  $orderedIds
+     */
+    private function persistKanbanColumnOrder(string $targetStatus, array $orderedIds, ?ContentItem $movedItem = null): void
+    {
+        $numericIds = [];
+        $stringKeys = [];
+        $parsedEntries = [];
+
+        foreach ($orderedIds as $rawId) {
+            $rawStr = trim((string) $rawId);
+            if ($rawStr === '') {
+                continue;
+            }
+            if (ctype_digit($rawStr)) {
+                $num = (int) $rawStr;
+                $numericIds[$num] = $num;
+                $parsedEntries[] = ['raw' => $rawStr, 'num' => $num];
+
+                continue;
+            }
+            $clean = str_replace(['ci-', 'p-'], '', $rawStr);
+            if (ctype_digit($clean)) {
+                $num = (int) $clean;
+                $numericIds[$num] = $num;
+                $stringKeys[$rawStr] = $rawStr;
+                $parsedEntries[] = ['raw' => $rawStr, 'num' => $num];
+
+                continue;
+            }
+            $stringKeys[$rawStr] = $rawStr;
+            $parsedEntries[] = ['raw' => $rawStr, 'num' => null];
+        }
+
+        if (empty($parsedEntries) && $movedItem === null) {
+            return;
+        }
+
+        $candidates = empty($parsedEntries)
+            ? collect()
+            : ContentItem::query()
+                ->where(function ($q) use ($numericIds, $stringKeys): void {
+                    if (! empty($numericIds)) {
+                        $q->whereIn('id', array_values($numericIds));
+                    }
+                    if (! empty($stringKeys)) {
+                        $stringList = array_values($stringKeys);
+                        $method = empty($numericIds) ? 'where' : 'orWhere';
+                        $q->{$method}(function ($sq) use ($stringList): void {
+                            $sq->whereIn('content_id', $stringList)
+                                ->orWhereIn('ticket_id', $stringList);
+                        });
+                    }
+                })
+                ->get(['id', 'content_id', 'ticket_id', 'status', 'kanban_order']);
+
+        $byId = [];
+        $byContentId = [];
+        $byTicketId = [];
+        foreach ($candidates as $candidate) {
+            $byId[(int) $candidate->id] = $candidate;
+            if (! empty($candidate->content_id)) {
+                $byContentId[(string) $candidate->content_id] = $candidate;
+            }
+            if (! empty($candidate->ticket_id)) {
+                $byTicketId[(string) $candidate->ticket_id] = $candidate;
+            }
+        }
+
+        $orderedModels = [];
+        $seenIds = [];
+        foreach ($parsedEntries as $entry) {
+            $resolved = null;
+            if ($entry['num'] !== null && isset($byId[$entry['num']])) {
+                $resolved = $byId[$entry['num']];
+            } elseif (isset($byContentId[$entry['raw']])) {
+                $resolved = $byContentId[$entry['raw']];
+            } elseif (isset($byTicketId[$entry['raw']])) {
+                $resolved = $byTicketId[$entry['raw']];
+            }
+
+            if (! $resolved || isset($seenIds[(int) $resolved->id])) {
+                continue;
+            }
+
+            if (self::normalizeStatus((string) $resolved->status) !== $targetStatus) {
+                continue;
+            }
+
+            $seenIds[(int) $resolved->id] = true;
+            $orderedModels[] = $resolved;
+        }
+
+        if ($movedItem !== null && ! isset($seenIds[(int) $movedItem->id]) && self::normalizeStatus((string) $movedItem->status) === $targetStatus) {
+            $orderedModels[] = $movedItem;
+        }
+
+        if (empty($orderedModels)) {
+            return;
+        }
+
+        DB::transaction(function () use ($orderedModels): void {
+            foreach ($orderedModels as $position => $model) {
+                if ($model->kanban_order === null || (int) $model->kanban_order !== $position) {
+                    ContentItem::whereKey($model->id)->update(['kanban_order' => $position]);
+                }
+            }
+        });
     }
 
     /**
@@ -2800,36 +3343,155 @@ class WorkspaceV3Controller extends Controller
     public function bulkUpdateContent(Request $request): RedirectResponse
     {
         $state = self::hydrateWorkspace($request);
-        if (! $state['can']['bulkEditContent']) {
-            abort(403, 'Aksi massal hanya diizinkan untuk Kepala HUMAS dan Administrator.');
+        if (! ($state['can']['bulkEditContent'] ?? false)) {
+            abort(403, 'Aksi massal hanya diizinkan untuk peran yang memiliki izin edit massal.');
         }
 
-        $request->validate([
+        $validated = $request->validate([
             'ids' => ['required', 'array', 'min:1'],
-            'status' => ['nullable', 'string'],
-            'priority' => ['nullable', 'string'],
-            'pic_name' => ['nullable', 'string'],
+            'ids.*' => ['required'],
+            'status' => ['nullable', 'string', 'max:40'],
+            'priority' => ['nullable', 'string', 'max:40'],
+            'pic_name' => ['nullable', 'string', 'max:120'],
             'publish_date' => ['nullable', 'date'],
+            'published_urls' => ['nullable', 'array'],
+            'published_urls.*' => ['nullable', 'url:http,https', 'max:500', new SafeExternalUrl],
+            'defer_missing_links' => ['sometimes', 'boolean'],
             'fields' => ['nullable', 'array'],
+            'fields.status' => ['nullable', 'string', 'max:40'],
+            'fields.priority' => ['nullable', 'string', 'max:40'],
+            'fields.pic_name' => ['nullable', 'string', 'max:120'],
+            'fields.publish_date' => ['nullable', 'date'],
         ]);
 
         $allowed = ['status', 'priority', 'pic_name', 'publish_date'];
         $updates = [];
 
-        if (is_array($request->input('fields'))) {
-            $updates = array_intersect_key($request->input('fields'), array_flip($allowed));
-        }
-
-        foreach ($allowed as $field) {
-            if ($request->filled($field)) {
-                $updates[$field] = $request->input($field);
+        if (is_array($validated['fields'] ?? null)) {
+            foreach ($allowed as $field) {
+                if (array_key_exists($field, $validated['fields']) && $validated['fields'][$field] !== null && $validated['fields'][$field] !== '') {
+                    $updates[$field] = $validated['fields'][$field];
+                }
             }
         }
 
-        if (! empty($updates)) {
-            ContentItem::whereIn('id', $request->ids)
-                ->orWhereIn('content_id', $request->ids)
-                ->update($updates);
+        foreach ($allowed as $field) {
+            if (array_key_exists($field, $validated) && $validated[$field] !== null && $validated[$field] !== '') {
+                $updates[$field] = $validated[$field];
+            }
+        }
+
+        if (isset($updates['status'])) {
+            $normalizedStatus = self::normalizeStatus((string) $updates['status']);
+            if ($normalizedStatus === 'ready_to_publish' && ! ($state['can']['approveContent'] ?? false)) {
+                abort(403, 'Anda tidak diizinkan menyetujui konten ke tahap Siap Tayang.');
+            }
+            if ($normalizedStatus === 'published' && ! ($state['can']['publishContent'] ?? false)) {
+                abort(403, 'Anda tidak diizinkan menandai konten telah tayang.');
+            }
+            $updates['status'] = $normalizedStatus;
+        }
+
+        /** @var array<string, string|null> $publishedUrls */
+        $publishedUrls = is_array($validated['published_urls'] ?? null) ? $validated['published_urls'] : [];
+        $targetStatus = $updates['status'] ?? null;
+
+        if (! empty($updates) || ! empty($publishedUrls)) {
+            $targetIds = array_values(array_map('strval', $validated['ids']));
+            $numericIds = [];
+            $codes = [];
+            foreach ($targetIds as $tid) {
+                $clean = str_replace(['ci-', 'p-'], '', $tid);
+                if (ctype_digit($clean)) {
+                    $numericIds[] = (int) $clean;
+                }
+                $codes[] = $tid;
+            }
+
+            $items = ContentItem::query()
+                ->where(function ($q) use ($numericIds, $codes): void {
+                    $q->whereIn('content_id', $codes);
+                    if (! empty($numericIds)) {
+                        $q->orWhereIn('id', $numericIds);
+                    }
+                })
+                ->with('haloApuTicket')
+                ->get();
+
+            $resolveItemUrl = static function (ContentItem $item) use ($publishedUrls): string {
+                $raw = $publishedUrls[(string) $item->id]
+                    ?? $publishedUrls[(string) $item->content_id]
+                    ?? $publishedUrls['ci-'.$item->id]
+                    ?? $publishedUrls['p-'.$item->id]
+                    ?? null;
+
+                return trim((string) ($raw ?? ''));
+            };
+
+            if (
+                $targetStatus === 'published'
+                && $request->has('defer_missing_links')
+                && ! $request->boolean('defer_missing_links')
+            ) {
+                foreach ($items as $item) {
+                    if ($resolveItemUrl($item) === '' && trim((string) ($item->published_url ?? '')) === '') {
+                        throw ValidationException::withMessages([
+                            'published_urls' => sprintf(
+                                'Tautan publikasi untuk "%s" (%s) wajib diisi atau aktifkan opsi tunda tautan.',
+                                $item->title,
+                                $item->content_id
+                            ),
+                        ]);
+                    }
+                }
+            }
+
+            $actorName = auth()->user()->name ?? ($state['currentUser']['name'] ?? 'System');
+
+            DB::transaction(function () use ($items, $updates, $resolveItemUrl, $actorName, $request): void {
+                foreach ($items as $item) {
+                    $itemUpdates = $updates;
+                    $perItemUrl = $resolveItemUrl($item);
+                    if ($perItemUrl !== '') {
+                        $itemUpdates['published_url'] = $perItemUrl;
+                    }
+
+                    if (empty($itemUpdates)) {
+                        continue;
+                    }
+
+                    $oldStatus = $item->status;
+                    $item->update($itemUpdates);
+
+                    if (! empty($itemUpdates['pic_name']) && $itemUpdates['pic_name'] !== 'Belum Ditugaskan' && $item->haloApuTicket) {
+                        $item->haloApuTicket->update([
+                            'assigned_operator_name' => $itemUpdates['pic_name'],
+                        ]);
+                    }
+
+                    if (isset($itemUpdates['status'])) {
+                        if ($oldStatus !== $itemUpdates['status']) {
+                            $item->history()->create([
+                                'from_status' => $oldStatus,
+                                'to_status' => $itemUpdates['status'],
+                                'actor' => $actorName,
+                                'note' => sprintf('Bulk update status dari %s ke %s.', $oldStatus, $itemUpdates['status']),
+                            ]);
+                        }
+
+                        if (in_array($itemUpdates['status'], ['ready_to_publish', 'published'], true)) {
+                            $this->handlePostTransitionEffects(
+                                $request,
+                                $item,
+                                $itemUpdates['status'],
+                                $perItemUrl !== '' ? $perItemUrl : $item->published_url
+                            );
+                        }
+                    } elseif ($perItemUrl !== '' && $item->status === 'published') {
+                        $this->handlePostTransitionEffects($request, $item, 'published', $perItemUrl);
+                    }
+                }
+            });
         }
 
         self::flashToast($request, 'success', 'Bulk update berhasil');
@@ -2857,9 +3519,10 @@ class WorkspaceV3Controller extends Controller
             return redirect()->route('content.index');
         }
 
-        $clone = $original->replicate(['content_id', 'published_url', 'created_at', 'updated_at']);
+        $clone = $original->replicate(['content_id', 'published_url', 'kanban_order', 'created_at', 'updated_at']);
         $clone->title = '[Duplikat] '.$original->title;
         $clone->status = 'inbox';
+        $clone->kanban_order = null;
         $clone->save();
 
         foreach ($original->tasks as $task) {
@@ -2884,7 +3547,7 @@ class WorkspaceV3Controller extends Controller
     public function destroyContent(Request $request, string $id): RedirectResponse
     {
         $state = self::hydrateWorkspace($request);
-        if (! $state['can']['editContent']) {
+        if (! (($state['can']['deleteContent'] ?? false) || ($state['can']['editContent'] ?? false))) {
             abort(403, 'Peran Anda tidak diizinkan menghapus rencana konten.');
         }
 
@@ -3022,7 +3685,7 @@ class WorkspaceV3Controller extends Controller
         if ($item) {
             $item->comments()->create([
                 'author' => auth()->user()->name ?? ($state['currentUser']['name'] ?? 'Sistem'),
-                'role_label' => auth()->user()->role ?? ($state['currentUser']['roleLabel'] ?? 'viewer'),
+                'role_label' => $state['currentUser']['roleLabel'] ?? 'Pengguna',
                 'comment' => $request->input('comment'),
                 'is_revision_note' => $isRevision,
             ]);
@@ -3071,12 +3734,26 @@ class WorkspaceV3Controller extends Controller
             abort(403, 'Peran Anda tidak diizinkan mengubah metrik konten.');
         }
 
+        $validated = $request->validate([
+            'published_url' => ['nullable', 'url:http,https', 'max:500', new SafeExternalUrl],
+            'mark_published' => ['sometimes', 'boolean'],
+        ]);
+
+        if ($request->boolean('mark_published') && ! ($state['can']['publishContent'] ?? false)) {
+            abort(403, 'Peran Anda tidak diizinkan menandai konten telah tayang.');
+        }
+
         $item = $this->resolveContentItem($id);
         if (! $item) {
             abort(404, 'Konten tidak ditemukan.');
         }
-        if ($request->filled('published_url')) {
-            $item->update(['published_url' => $request->input('published_url')]);
+
+        $submittedUrl = trim((string) ($validated['published_url'] ?? ''));
+        $shouldPublish = $request->boolean('mark_published')
+            || ($item->status !== 'published' && $submittedUrl !== '' && ($state['can']['publishContent'] ?? false));
+
+        if ($submittedUrl !== '') {
+            $item->update(['published_url' => $submittedUrl]);
         }
 
         if (empty($item->published_url)) {
@@ -3100,26 +3777,59 @@ class WorkspaceV3Controller extends Controller
             return back();
         }
 
-        $item->update([
-            'ig_media_id' => $result['media_id'] ?? $item->ig_media_id,
-            'ig_media_url' => $result['media_url'] ?? $item->ig_media_url,
-            'ig_thumbnail_url' => $result['thumbnail_url'] ?? $item->ig_thumbnail_url,
-            'reach' => $result['reach'] ?? $item->reach,
-            'views' => $result['views'] ?? $item->views,
-            'likes' => $result['likes'] ?? $item->likes,
-            'comments_count' => $result['comments_count'] ?? $item->comments_count,
-            'shares' => $result['shares'] ?? $item->shares,
-            'saves' => $result['saves'] ?? $item->saves,
-            'reels_watch_time' => $result['reels_watch_time'] ?? $item->reels_watch_time,
-            'reels_avg_watch_time' => $result['reels_avg_watch_time'] ?? $item->reels_avg_watch_time,
-            'metrics_synced_at' => now(),
-        ]);
-        $item->history()->create([
-            'from_status' => $item->status,
-            'to_status' => $item->status,
-            'actor' => auth()->user()->name ?? ($state['currentUser']['name'] ?? 'System'),
-            'note' => sprintf('Metrik Instagram disinkronkan: %s views, %s suka, %s komentar, %s share.', number_format((float) ($result['views'] ?? 0)), number_format((float) ($result['likes'] ?? 0)), number_format((float) ($result['comments_count'] ?? 0)), number_format((float) ($result['shares'] ?? 0))),
-        ]);
+        $haloService = app(HaloApuClientService::class);
+        $actorName = auth()->user()->name ?? ($state['currentUser']['name'] ?? 'System');
+
+        DB::transaction(function () use ($item, $result, $shouldPublish, $haloService, $actorName): void {
+            $haloService->deduplicateAutoSyncDuplicates(
+                $item,
+                (string) $item->published_url,
+                isset($result['media_id']) ? (string) $result['media_id'] : null
+            );
+
+            $metricUpdates = [
+                'ig_media_id' => $result['media_id'] ?? $item->ig_media_id,
+                'ig_media_url' => $result['media_url'] ?? $item->ig_media_url,
+                'ig_thumbnail_url' => $result['thumbnail_url'] ?? $item->ig_thumbnail_url,
+                'reach' => $result['reach'] ?? $item->reach,
+                'views' => $result['views'] ?? $item->views,
+                'likes' => $result['likes'] ?? $item->likes,
+                'comments_count' => $result['comments_count'] ?? $item->comments_count,
+                'shares' => $result['shares'] ?? $item->shares,
+                'saves' => $result['saves'] ?? $item->saves,
+                'reels_watch_time' => $result['reels_watch_time'] ?? $item->reels_watch_time,
+                'reels_avg_watch_time' => $result['reels_avg_watch_time'] ?? $item->reels_avg_watch_time,
+                'metrics_synced_at' => now(),
+            ];
+
+            $oldStatus = $item->status;
+            if ($shouldPublish && $oldStatus !== 'published') {
+                $metricUpdates['status'] = 'published';
+            }
+
+            $item->update($metricUpdates);
+
+            if ($shouldPublish && $oldStatus !== 'published') {
+                $item->history()->create([
+                    'from_status' => $oldStatus,
+                    'to_status' => 'published',
+                    'actor' => $actorName,
+                    'note' => sprintf('Ditandai tayang melalui sinkronisasi postingan Instagram (%s).', $item->published_url),
+                ]);
+            }
+
+            $item->history()->create([
+                'from_status' => $item->status,
+                'to_status' => $item->status,
+                'actor' => $actorName,
+                'note' => sprintf('Metrik Instagram disinkronkan: %s views, %s suka, %s komentar, %s share.', number_format((float) ($result['views'] ?? 0)), number_format((float) ($result['likes'] ?? 0)), number_format((float) ($result['comments_count'] ?? 0)), number_format((float) ($result['shares'] ?? 0))),
+            ]);
+        });
+
+        $item->refresh();
+        if ($item->status === 'published') {
+            $haloService->handlePublishedContent($item, $item->published_url);
+        }
 
         self::flashToast(
             $request,
@@ -3229,10 +3939,9 @@ class WorkspaceV3Controller extends Controller
 
     public function syncInstagramBatch(Request $request): JsonResponse
     {
-        $authUser = $request->user();
-        $activeRole = (string) ($authUser?->role ?: $authUser?->primary_role ?: 'admin');
-        $can = self::permissionsForRole($activeRole);
-        if (! ($can['editContent'] || $can['managePublishing'])) {
+        $auth = self::resolveAuthContextData($request);
+        $can = $auth['can'] ?? [];
+        if (! (($can['editContent'] ?? false) || ($can['managePublishing'] ?? false))) {
             abort(403, 'Peran Anda tidak diizinkan menyinkronkan metrik konten.');
         }
 
@@ -3337,10 +4046,9 @@ class WorkspaceV3Controller extends Controller
      */
     public function syncInstagramInsightsBatch(Request $request): JsonResponse
     {
-        $authUser = $request->user();
-        $activeRole = (string) ($authUser?->role ?: $authUser?->primary_role ?: 'admin');
-        $can = self::permissionsForRole($activeRole);
-        if (! ($can['editContent'] || $can['managePublishing'])) {
+        $auth = self::resolveAuthContextData($request);
+        $can = $auth['can'] ?? [];
+        if (! (($can['editContent'] ?? false) || ($can['managePublishing'] ?? false))) {
             abort(403, 'Peran Anda tidak diizinkan menyinkronkan metrik konten.');
         }
 
@@ -3806,7 +4514,9 @@ class WorkspaceV3Controller extends Controller
                     'actor' => auth()->user()->name ?? ($state['currentUser']['name'] ?? 'Tim HUMAS'),
                     'note' => sprintf('Ditandai tayang secara manual (%s).', $validated['published_url']),
                 ]);
-                app(HaloApuClientService::class)->handlePublishedContent($dbItem, $validated['published_url'] ?? null);
+                $haloService = app(HaloApuClientService::class);
+                $haloService->linkPublishedUrlAndDeduplicate($dbItem, $validated['published_url']);
+                $haloService->handlePublishedContent($dbItem, $validated['published_url'] ?? null);
 
                 self::flashToast(
                     $request,
@@ -4379,18 +5089,21 @@ class WorkspaceV3Controller extends Controller
      */
     public function inviteTeamMember(Request $request): RedirectResponse
     {
-        $state = self::hydrateWorkspace($request);
-        if (! $state['can']['inviteTeam']) {
-            abort(403, 'Hanya Kepala HUMAS atau Administrator yang dapat mengundang anggota baru.');
+        RbacService::ensureSeeded();
+        $actor = $request->user();
+        if (! $actor instanceof User || ! $actor->hasPermission('teams.manage')) {
+            abort(403, 'Anda tidak memiliki izin mengundang anggota baru.');
         }
 
         $validated = $request->validate(
             [
                 'name' => ['required', 'string', 'min:3', 'max:100'],
                 'email' => ['required', 'email', 'max:150', 'unique:users,email'],
-                'role' => ['nullable', 'string', 'in:admin,manager,planner,creator,viewer'],
+                'role' => ['nullable', 'string', Rule::exists('roles', 'slug')],
                 'roles' => ['nullable', 'array'],
-                'roles.*' => ['string', 'in:admin,manager,planner,creator,viewer'],
+                'roles.*' => ['string', Rule::exists('roles', 'slug')],
+                'role_ids' => ['nullable', 'array'],
+                'role_ids.*' => ['integer', Rule::exists('roles', 'id')],
                 'password' => ['nullable', 'string', 'min:6', 'max:100'],
             ],
             [
@@ -4401,10 +5114,30 @@ class WorkspaceV3Controller extends Controller
             ]
         );
 
-        $primaryRole = $validated['role'] ?? ($validated['roles'][0] ?? 'creator');
+        $roleIds = [];
+        $roleSlugs = [];
+        if (! empty($validated['role_ids'])) {
+            $roles = Role::query()->whereIn('id', $validated['role_ids'])->get();
+            $roleIds = $roles->pluck('id')->map(static fn ($id): int => (int) $id)->all();
+            $roleSlugs = $roles->pluck('slug')->map(static fn ($s): string => (string) $s)->all();
+        } else {
+            $requestedSlugs = ! empty($validated['roles'])
+                ? array_values(array_unique($validated['roles']))
+                : [$validated['role'] ?? 'creator'];
+            if (! empty($validated['role']) && ! in_array($validated['role'], $requestedSlugs, true)) {
+                array_unshift($requestedSlugs, $validated['role']);
+            }
+            $roles = Role::query()->whereIn('slug', $requestedSlugs)->get();
+            $roleIds = $roles->pluck('id')->map(static fn ($id): int => (int) $id)->all();
+            $roleSlugs = $roles->pluck('slug')->map(static fn ($s): string => (string) $s)->all();
+        }
+
+        Gate::authorize('inviteWithRoles', [User::class, $roleSlugs]);
+
+        $primaryRole = $validated['role'] ?? ($roleSlugs[0] ?? 'creator');
         $rawPassword = ! empty($validated['password']) ? $validated['password'] : Str::random(12);
 
-        User::create([
+        $newUser = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => Hash::make($rawPassword),
@@ -4413,6 +5146,11 @@ class WorkspaceV3Controller extends Controller
             'capacity_hours' => 30,
             'avatar' => 'https://ui-avatars.com/api/?name='.urlencode($validated['name']).'&background=1546D8&color=fff&size=128&bold=true',
         ]);
+
+        if (! empty($roleIds)) {
+            $newUser->syncRbacRoles($roleIds, $primaryRole);
+        }
+
         self::flashToast(
             $request,
             'success',
@@ -4424,54 +5162,63 @@ class WorkspaceV3Controller extends Controller
     }
 
     /**
-     * Update a team member's role (`PATCH /team/{id}/role` — Admin & Manager only).
+     * Update a team member's role (`PATCH /team/{id}/role`).
      */
     public function updateTeamMemberRole(Request $request, string $id): RedirectResponse
     {
-        $state = self::hydrateWorkspace($request);
-        if (! $state['can']['inviteTeam']) {
-            abort(403, 'Hanya Kepala HUMAS atau Administrator yang dapat mengubah peran anggota.');
-        }
+        RbacService::ensureSeeded();
+        $user = User::findOrFail($id);
 
         $validated = $request->validate([
-            'role' => ['required', 'string', 'in:admin,manager,planner,creator,viewer'],
+            'role' => ['nullable', 'string', Rule::exists('roles', 'slug')],
+            'role_ids' => ['nullable', 'array', 'min:1'],
+            'role_ids.*' => ['integer', Rule::exists('roles', 'id')],
+            'primary_role' => ['nullable', 'string', Rule::exists('roles', 'slug')],
         ]);
 
-        $user = User::findOrFail($id);
-        $user->update([
-            'role' => $validated['role'],
-            'primary_role' => $validated['role'],
-        ]);
+        $roleIds = [];
+        $primarySlug = null;
+
+        if (! empty($validated['role_ids'])) {
+            $roles = Role::query()->whereIn('id', $validated['role_ids'])->orderByDesc('level')->get();
+            $roleIds = $roles->pluck('id')->map(static fn ($rid): int => (int) $rid)->all();
+            $primarySlug = $validated['primary_role'] ?? $validated['role'] ?? ($roles->first()?->slug);
+        } elseif (! empty($validated['role'])) {
+            $role = Role::query()->where('slug', $validated['role'])->firstOrFail();
+            $roleIds = [(int) $role->id];
+            $primarySlug = (string) $role->slug;
+        } else {
+            throw ValidationException::withMessages([
+                'role' => 'Pilih minimal satu peran untuk anggota.',
+            ]);
+        }
+
+        Gate::authorize('updateRole', [$user, $roleIds]);
+
+        $user->syncRbacRoles($roleIds, $primarySlug);
+        $label = $user->primaryRoleLabel();
 
         self::flashToast(
             $request,
             'success',
             'Peran Diperbarui',
-            sprintf('Peran %s berhasil diubah ke %s.', $user->name, self::rolePersonas()[$validated['role']]['roleLabel'] ?? $validated['role'])
+            sprintf('Peran %s berhasil diubah ke %s.', $user->name, $label)
         );
 
         return back();
     }
 
     /**
-     * Remove a member from HUMAS team (`DELETE /team/{id}` — Admin & Manager only).
+     * Remove a member from HUMAS team (`DELETE /team/{id}`).
      */
     public function destroyTeamMember(Request $request, string $id): RedirectResponse
     {
-        $state = self::hydrateWorkspace($request);
-        if (! $state['can']['inviteTeam']) {
-            abort(403, 'Hanya Kepala HUMAS atau Administrator yang dapat menghapus anggota tim.');
-        }
-
-        if ((string) auth()->id() === (string) $id) {
-            self::flashToast($request, 'error', 'Tindakan Ditolak', 'Anda tidak dapat menghapus akun Anda sendiri.');
-
-            return back();
-        }
-
         $user = User::findOrFail($id);
+        Gate::authorize('deleteMember', $user);
+
         $name = $user->name;
         $user->delete();
+        RbacService::flushCache();
 
         self::flashToast(
             $request,
@@ -4524,8 +5271,8 @@ class WorkspaceV3Controller extends Controller
     public function syncHaloApu(Request $request): RedirectResponse
     {
         $state = self::hydrateWorkspace($request);
-        if (! $state['can']['manageSettings']) {
-            abort(403, 'Hanya Administrator yang dapat menjalankan sinkronisasi manual token HALO APU.');
+        if (! ($state['can']['manageSettings'] || ($state['can']['manageIntegrations'] ?? false))) {
+            abort(403, 'Hanya Administrator atau pengelola integrasi yang dapat menjalankan sinkronisasi manual HALO APU.');
         }
 
         $start = microtime(true);
@@ -4535,11 +5282,18 @@ class WorkspaceV3Controller extends Controller
             $status = 'success';
             $note = "Sinkronisasi manual berhasil. {$count} tiket diperbarui.";
             self::flashToast($request, 'success', 'Sinkronisasi HALO APU Berhasil', $note);
-        } catch (\Throwable $e) {
+        } catch (\RuntimeException $e) {
             $latency = (int) round((microtime(true) - $start) * 1000);
             $status = 'error';
-            $note = 'Gagal: '.$e->getMessage();
+            $note = $e->getMessage();
             self::flashToast($request, 'error', 'Sinkronisasi Gagal', $e->getMessage());
+            $count = 0;
+        } catch (\Throwable $e) {
+            report($e);
+            $latency = (int) round((microtime(true) - $start) * 1000);
+            $status = 'error';
+            $note = 'Gagal menghubungi layanan HaloAPU. Periksa URL dan koneksi jaringan.';
+            self::flashToast($request, 'error', 'Sinkronisasi Gagal', $note);
             $count = 0;
         }
 
@@ -4579,10 +5333,40 @@ class WorkspaceV3Controller extends Controller
         return back();
     }
 
+    /**
+     * Synchronize Humas admin accounts from HaloAPU into SPARC users (`POST /settings/haloapu/sync-accounts`).
+     */
+    public function syncHaloApuAccounts(Request $request): RedirectResponse
+    {
+        $state = self::hydrateWorkspace($request);
+        if (! (($state['can']['manageSettings'] ?? false) || ($state['can']['manageIntegrations'] ?? false) || ($state['can']['inviteTeam'] ?? false))) {
+            abort(403, 'Hanya Administrator atau pengelola tim yang dapat menyinkronkan akun HUMAS HaloAPU.');
+        }
+
+        try {
+            $summary = app(HaloApuClientService::class)->syncHumasAccounts();
+            $note = sprintf(
+                'Sinkronisasi akun HUMAS selesai: %d akun baru, %d diperbarui (%d diproses).',
+                $summary['created'],
+                $summary['updated'],
+                $summary['total']
+            );
+            self::flashToast($request, 'success', 'Sinkronisasi Akun HUMAS Berhasil', $note);
+            self::pushNotification($request, 'info', 'Sinkronisasi Akun HUMAS', $note, '/team');
+        } catch (\RuntimeException $e) {
+            self::flashToast($request, 'error', 'Sinkronisasi Akun Gagal', $e->getMessage());
+        } catch (\Throwable $e) {
+            report($e);
+            self::flashToast($request, 'error', 'Sinkronisasi Akun Gagal', 'Gagal mengambil daftar akun HUMAS dari HaloAPU.');
+        }
+
+        return back();
+    }
+
     public function testHaloApuConnection(Request $request): RedirectResponse
     {
         $state = self::hydrateWorkspace($request);
-        if (! $state['can']['manageSettings']) {
+        if (! ($state['can']['manageSettings'] || ($state['can']['manageIntegrations'] ?? false))) {
             abort(403, 'Akses ditolak.');
         }
 
@@ -4596,37 +5380,40 @@ class WorkspaceV3Controller extends Controller
         return back();
     }
 
-    public function updateHaloApuSettings(Request $request): RedirectResponse
+    public function updateHaloApuSettings(UpdateHaloApuSettingsRequest $request): RedirectResponse
     {
-        $state = self::hydrateWorkspace($request);
-        if (! $state['can']['manageSettings']) {
-            abort(403, 'Akses ditolak.');
-        }
-
-        $validated = $request->validate([
-            'base_url' => ['required', 'url', 'max:255'],
-            'api_token' => ['nullable', 'string', 'max:255'],
-            'webhook_secret' => ['nullable', 'string', 'max:255'],
-            'auto_solve_on_publish' => ['nullable', 'boolean'],
-        ]);
+        $validated = $request->validated();
 
         $conn = HaloApuConnection::current();
+        $isEnabled = $request->has('is_enabled') ? $request->boolean('is_enabled') : true;
+        $baseUrl = ! empty($validated['base_url']) ? rtrim((string) $validated['base_url'], '/') : $conn->base_url;
+
         $updates = [
-            'is_enabled' => true,
-            'base_url' => rtrim($validated['base_url'], '/'),
-            'auto_solve_on_publish' => $request->boolean('auto_solve_on_publish', true),
+            'is_enabled' => $isEnabled,
+            'base_url' => $baseUrl,
+            'auto_solve_on_publish' => $request->boolean('auto_solve_on_publish', $conn->auto_solve_on_publish ?? true),
         ];
 
-        if (! empty($validated['api_token'])) {
-            $updates['api_token'] = $validated['api_token'];
+        if ($request->boolean('clear_api_token')) {
+            $updates['api_token'] = null;
+        } elseif (! empty($validated['api_token']) && ! str_starts_with(trim((string) $validated['api_token']), '••••')) {
+            $updates['api_token'] = trim((string) $validated['api_token']);
         }
-        if (! empty($validated['webhook_secret'])) {
-            $updates['webhook_secret'] = $validated['webhook_secret'];
+
+        if ($request->boolean('clear_webhook_secret')) {
+            $updates['webhook_secret'] = null;
+        } elseif (! empty($validated['webhook_secret']) && ! str_starts_with(trim((string) $validated['webhook_secret']), '••••')) {
+            $updates['webhook_secret'] = trim((string) $validated['webhook_secret']);
         }
 
         $conn->update($updates);
 
-        self::flashToast($request, 'success', 'Pengaturan HaloAPU Disimpan', 'Konfigurasi integrasi berhasil diperbarui.');
+        self::flashToast(
+            $request,
+            'success',
+            'Pengaturan HaloAPU Disimpan',
+            $isEnabled ? 'Konfigurasi integrasi berhasil diperbarui.' : 'Integrasi HaloAPU telah dinonaktifkan.'
+        );
 
         return back();
     }
@@ -4670,6 +5457,8 @@ class WorkspaceV3Controller extends Controller
             return [
                 'isEnabled' => false,
                 'baseUrl' => '',
+                'hasApiToken' => false,
+                'hasWebhookSecret' => false,
                 'autoSolveOnPublish' => true,
                 'lastSyncAt' => 'Belum pernah',
                 'lastStatus' => 'disconnected',
@@ -4681,9 +5470,78 @@ class WorkspaceV3Controller extends Controller
         return [
             'isEnabled' => (bool) $conn->is_enabled,
             'baseUrl' => (string) ($conn->base_url ?? ''),
+            'hasApiToken' => filled($conn->api_token),
+            'hasWebhookSecret' => filled($conn->webhook_secret),
             'autoSolveOnPublish' => (bool) ($conn->auto_solve_on_publish ?? true),
             'lastSyncAt' => $conn->last_synced_at ? $conn->last_synced_at->format('d M Y, H:i').' WIB' : 'Belum pernah',
             'lastStatus' => (string) ($conn->last_status ?? 'disconnected'),
+        ];
+    }
+
+    /**
+     * Non-secret operational Instagram payload for non-admin reporting/publishing/calendar views.
+     *
+     * @return array<string, mixed>
+     */
+    public static function resolveOperationalInstagramPayload(Request $request): array
+    {
+        $service = new InstagramGraphService;
+        $session = $request->hasSession() ? $request->session() : null;
+        $sessionIg = $session ? (array) $session->get('sparc_v3.settings.instagram', []) : [];
+
+        $conn = null;
+        if (Schema::hasTable('instagram_connections')) {
+            try {
+                $conn = InstagramConnection::current();
+            } catch (\Throwable) {
+                $conn = null;
+            }
+        }
+
+        $connected = ! empty($conn?->connected) || ! empty($sessionIg['connected']);
+        $grantedScopes = is_array($conn?->granted_scopes) && ! empty($conn->granted_scopes)
+            ? array_values($conn->granted_scopes)
+            : [];
+        $requestedScopes = is_array($conn?->requested_scopes) && ! empty($conn->requested_scopes)
+            ? array_values($conn->requested_scopes)
+            : $service->resolveRequestedScopes();
+        $effectiveScopesForCap = ! empty($grantedScopes)
+            ? $grantedScopes
+            : ($connected ? $requestedScopes : []);
+        $accountInsights = is_array($conn?->account_insights) ? $conn->account_insights : [];
+        $bestPostingHours = is_array($accountInsights['best_posting_hours'] ?? null) && ! empty($accountInsights['best_posting_hours'])
+            ? $accountInsights['best_posting_hours']
+            : ['11:30 WIB', '16:30 WIB', '19:30 WIB'];
+
+        $tokenDaysRemaining = null;
+        if ($conn?->token_expires_at) {
+            $tokenDaysRemaining = max(0, (int) now()->diffInDays($conn->token_expires_at, false));
+        }
+
+        return [
+            'connected' => $connected,
+            'username' => (string) ($conn?->username ?: ($sessionIg['username'] ?? '')),
+            'name' => (string) ($conn?->name ?: ($sessionIg['name'] ?? '')),
+            'biography' => $conn?->biography,
+            'website' => $conn?->website,
+            'profilePictureUrl' => $conn?->profile_picture_url,
+            'followersCount' => $conn?->followers_count,
+            'followsCount' => $conn?->follows_count,
+            'mediaCount' => $conn?->media_count,
+            'pageName' => (string) ($conn?->page_name ?: ($sessionIg['page_name'] ?? '')),
+            'tokenExpiresAt' => $conn?->token_expires_at?->format('d M Y, H:i').' WIB',
+            'tokenDaysRemaining' => $tokenDaysRemaining,
+            'lastSyncedAt' => $conn?->last_synced_at?->format('d M Y, H:i').' WIB',
+            'commentsSyncedAt' => $conn?->comments_synced_at?->format('d M Y, H:i').' WIB',
+            'grantedScopes' => $grantedScopes,
+            'requestedScopes' => $requestedScopes,
+            'capabilities' => InstagramGraphService::mapCapabilitiesFromScopes($effectiveScopesForCap),
+            'accountInsights' => $accountInsights,
+            'bestPostingHours' => $bestPostingHours,
+            'adsData' => is_array($conn?->ads_data) ? $conn->ads_data : null,
+            'demographicsData' => is_array($conn?->demographics_data) ? $conn->demographics_data : null,
+            'storiesData' => is_array($conn?->stories_data) ? $conn->stories_data : [],
+            'mentionsData' => is_array($conn?->mentions_data) ? $conn->mentions_data : null,
         ];
     }
 
@@ -4764,7 +5622,7 @@ class WorkspaceV3Controller extends Controller
             'oauthReady' => $oauthReady,
             'accountId' => $accountId,
             'account_id' => $accountId,
-            'accessToken' => $rawAccessToken !== '' ? '••••••••'.substr($rawAccessToken, -6) : '',
+            'accessToken' => $rawAccessToken !== '' ? '••••••••' : '',
             'hasAccessToken' => $rawAccessToken !== '',
             'connected' => $connected,
             'username' => $username,
@@ -4803,7 +5661,7 @@ class WorkspaceV3Controller extends Controller
     public function updateInstagramSettings(Request $request): RedirectResponse
     {
         $state = self::hydrateWorkspace($request);
-        if (! $state['can']['manageSettings']) {
+        if (! ($state['can']['manageSettings'] || ($state['can']['manageIntegrations'] ?? false))) {
             abort(403, 'Hanya Administrator yang memiliki akses mengubah pengaturan integrasi.');
         }
 
@@ -4896,12 +5754,11 @@ class WorkspaceV3Controller extends Controller
             (new InstagramGraphService($conn->account_id, $conn->access_token))->inspectTokenPermissions($conn->access_token);
         }
 
-        // Sync to session for backwards compatibility
+        // Sync non-secret connection status to session for backwards compatibility
         $fresh = $conn->fresh();
         $session = $request->session();
         $sessionIg = [
             'account_id' => $fresh->account_id,
-            'access_token' => $fresh->access_token,
             'connected' => $fresh->connected,
             'username' => $fresh->username,
             'lastTestedAt' => $fresh->last_tested_at?->format('d M Y, H:i').' WIB',
@@ -4919,7 +5776,7 @@ class WorkspaceV3Controller extends Controller
     public function testInstagramConnection(Request $request): RedirectResponse
     {
         $state = self::hydrateWorkspace($request);
-        if (! $state['can']['manageSettings']) {
+        if (! ($state['can']['manageSettings'] || ($state['can']['manageIntegrations'] ?? false))) {
             abort(403, 'Hanya Administrator yang memiliki akses menguji integrasi.');
         }
 
@@ -4954,10 +5811,9 @@ class WorkspaceV3Controller extends Controller
 
             $service->inspectTokenPermissions($accessToken);
 
-            // Sync to session
+            // Sync non-secret connection status to session
             $request->session()->put('sparc_v3.settings.instagram', [
                 'account_id' => $resolvedId,
-                'access_token' => $accessToken,
                 'connected' => true,
                 'username' => $username,
                 'lastTestedAt' => now()->format('d M Y, H:i').' WIB',
@@ -4992,7 +5848,7 @@ class WorkspaceV3Controller extends Controller
     public function redirectToInstagramOAuth(Request $request): Response|RedirectResponse|\Symfony\Component\HttpFoundation\Response
     {
         $state = self::hydrateWorkspace($request);
-        if (! $state['can']['manageSettings']) {
+        if (! ($state['can']['manageSettings'] || ($state['can']['manageIntegrations'] ?? false))) {
             abort(403, 'Hanya Administrator yang memiliki akses menghubungkan integrasi.');
         }
 
@@ -5015,7 +5871,7 @@ class WorkspaceV3Controller extends Controller
     public function handleInstagramOAuthCallback(Request $request): RedirectResponse
     {
         $state = self::hydrateWorkspace($request);
-        if (! $state['can']['manageSettings']) {
+        if (! ($state['can']['manageSettings'] || ($state['can']['manageIntegrations'] ?? false))) {
             abort(403, 'Hanya Administrator yang dapat memproses otorisasi Meta.');
         }
 
@@ -5104,7 +5960,6 @@ class WorkspaceV3Controller extends Controller
 
             $request->session()->put('sparc_v3.settings.instagram', [
                 'account_id' => $chosen['account_id'],
-                'access_token' => $chosen['page_access_token'] ?: $longLivedUserToken,
                 'connected' => true,
                 'username' => $chosen['username'],
                 'lastTestedAt' => now()->format('d M Y, H:i').' WIB',
@@ -5142,7 +5997,7 @@ class WorkspaceV3Controller extends Controller
     public function selectInstagramAccount(Request $request): RedirectResponse
     {
         $state = self::hydrateWorkspace($request);
-        if (! $state['can']['manageSettings']) {
+        if (! ($state['can']['manageSettings'] || ($state['can']['manageIntegrations'] ?? false))) {
             abort(403, 'Hanya Administrator yang dapat memilih akun integrasi.');
         }
 
@@ -5184,7 +6039,6 @@ class WorkspaceV3Controller extends Controller
         }
         $request->session()->put('sparc_v3.settings.instagram', [
             'account_id' => (string) $chosen['account_id'],
-            'access_token' => (string) $token,
             'connected' => true,
             'username' => (string) ($chosen['username'] ?? ''),
             'lastTestedAt' => now()->format('d M Y, H:i').' WIB',
@@ -5206,7 +6060,7 @@ class WorkspaceV3Controller extends Controller
     public function disconnectInstagram(Request $request): RedirectResponse
     {
         $state = self::hydrateWorkspace($request);
-        if (! $state['can']['manageSettings']) {
+        if (! ($state['can']['manageSettings'] || ($state['can']['manageIntegrations'] ?? false))) {
             abort(403, 'Hanya Administrator yang memiliki akses memutuskan integrasi.');
         }
 
@@ -5270,6 +6124,73 @@ class WorkspaceV3Controller extends Controller
         ]);
 
         $request->session()->put('sparc_v3.notifications', array_slice($notifications, 0, 50));
+    }
+
+    /**
+     * Push a global notification from stateless endpoints (e.g., HaloAPU webhooks) for delivery via polling/Inertia.
+     */
+    public static function pushSystemNotification(
+        string $type,
+        string $title,
+        string $message,
+        string $actionUrl = '/'
+    ): void {
+        /** @var array<int, array<string, mixed>> $globalNotifications */
+        $globalNotifications = Cache::get('sparc_v3.global_notifications', []);
+        array_unshift($globalNotifications, [
+            'id' => 'ntf-'.(string) Str::uuid(),
+            'type' => $type,
+            'title' => $title,
+            'message' => $message,
+            'actionUrl' => $actionUrl,
+            'createdAt' => now()->toIso8601String(),
+            'timeLabel' => 'Baru saja',
+            'readAt' => null,
+        ]);
+
+        Cache::put('sparc_v3.global_notifications', array_slice($globalNotifications, 0, 30), now()->addDays(7));
+    }
+
+    /**
+     * Import any unseen cached global notifications into the active browser session once per user session.
+     */
+    public static function syncGlobalNotificationsIntoSession(Request $request): void
+    {
+        if (! $request->hasSession()) {
+            return;
+        }
+
+        /** @var array<int, array<string, mixed>> $globalNotifications */
+        $globalNotifications = Cache::get('sparc_v3.global_notifications', []);
+        if ($globalNotifications === []) {
+            return;
+        }
+
+        $session = $request->session();
+        /** @var array<int, string> $seenIds */
+        $seenIds = $session->get('sparc_v3.seen_global_notif_ids', []);
+        $seenLookup = array_flip($seenIds);
+
+        $unseen = [];
+        foreach ($globalNotifications as $notif) {
+            $notifId = (string) ($notif['id'] ?? '');
+            if ($notifId === '' || isset($seenLookup[$notifId])) {
+                continue;
+            }
+            $unseen[] = $notif;
+            $seenIds[] = $notifId;
+        }
+
+        if ($unseen === []) {
+            return;
+        }
+
+        /** @var array<int, array<string, mixed>> $sessionNotifications */
+        $sessionNotifications = $session->get('sparc_v3.notifications', []);
+        $merged = array_merge($unseen, $sessionNotifications);
+
+        $session->put('sparc_v3.notifications', array_slice($merged, 0, 50));
+        $session->put('sparc_v3.seen_global_notif_ids', array_slice(array_values(array_unique($seenIds)), -100));
     }
 
     /**

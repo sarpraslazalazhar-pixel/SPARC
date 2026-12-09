@@ -65,9 +65,15 @@ class HandleInertiaRequests extends Middleware
     protected function resolveAuthContext(Request $request): array
     {
         $auth = WorkspaceV3Controller::resolveAuthContextData($request);
+        $user = $auth['currentUser'];
+
+        if (is_array($user) && ! array_key_exists('username', $user)) {
+            $user['username'] = (string) ($request->user()?->username ?? '');
+        }
 
         return [
-            'user' => $auth['currentUser'],
+            'user' => $user,
+            'permissions' => $auth['permissions'] ?? [],
             'can' => $auth['can'],
             'personas' => $auth['personas'],
         ];

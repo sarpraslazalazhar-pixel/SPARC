@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
  * The API key is stored encrypted; env (`GEMINI_API_KEY`, `GEMINI_URL`,
  * `GEMINI_MODEL`) stays the default when the row is empty.
  */
+#[Hidden(['api_key'])]
 class AiSetting extends Model
 {
     public const PROVIDER_GEMINI = 'gemini';

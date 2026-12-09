@@ -7,7 +7,7 @@ import {
     type DragEndEvent,
     type DragStartEvent,
 } from '@dnd-kit/core';
-import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import {
     AlertCircle,
     ChevronLeft,
@@ -27,6 +27,7 @@ import {
     Video,
 } from 'lucide-react';
 import { AppLayout, type SharedWorkspaceProps } from '@/Layouts/AppLayout';
+import { sortColumnItems } from '@/Components/ContentKanbanBoard';
 import { ContentDetailSheet } from '@/Components/ContentDetailSheet';
 import { MonthNavigator } from '@/Components/MonthNavigator';
 import { Badge } from '@/Components/UI/Badge';
@@ -54,7 +55,14 @@ import {
 import { Textarea } from '@/Components/UI/Textarea';
 import { useToast } from '@/Components/UI/Toast';
 import { cn } from '@/lib/utils';
+import { safeExternalHref } from '@/lib/urlSafety';
 import { runChunkedInstagramSync } from '@/lib/instagramSync';
+import {
+    applyKanbanPatchToItems,
+    applyPendingKanbanPatches,
+    enqueueKanbanMutation,
+    subscribeKanbanQueue,
+} from '@/lib/kanbanMutationQueue';
 import type { InstitutionalActivity, SparcContentItem, SparcTeamMember } from '@/types/sparc';
 
 interface ProductionBoardPageProps {
@@ -142,14 +150,43 @@ export default function PlannerIndex({
     const month = monthProp ?? today.slice(0, 7);
     const currentMonth = currentMonthProp ?? today.slice(0, 7);
     const can = props.auth?.can;
-    const currentRole = props.auth?.user?.role ?? 'admin';
+    const canTransitionWorkflow = Boolean(
+        can?.editContent || can?.approveContent || can?.publishContent || can?.managePublishing
+    );
+    const canPublishStatus = Boolean(can?.publishContent || can?.managePublishing);
     const { success: toastSuccess, error: toastError } = useToast();
     const sensors = useKanbanSensors();
 
-    const [items, setItems] = useState<SparcContentItem[]>(contentItems);
+    const [items, setItems] = useState<SparcContentItem[]>(() =>
+        applyPendingKanbanPatches(contentItems)
+    );
+    const itemsRef = useRef<SparcContentItem[]>(items);
+    itemsRef.current = items;
+    const committedItemsRef = useRef<SparcContentItem[]>(contentItems);
+
     useEffect(() => {
-        setItems(contentItems);
+        committedItemsRef.current = contentItems;
+        const patched = applyPendingKanbanPatches(contentItems);
+        itemsRef.current = patched;
+        setItems(patched);
     }, [contentItems]);
+
+    useEffect(() => {
+        return subscribeKanbanQueue((event) => {
+            if (event.type === 'success') {
+                committedItemsRef.current = applyKanbanPatchToItems(
+                    committedItemsRef.current,
+                    event.patch
+                );
+                return;
+            }
+            if (event.type === 'error') {
+                const restored = applyPendingKanbanPatches(committedItemsRef.current);
+                itemsRef.current = restored;
+                setItems(restored);
+            }
+        });
+    }, []);
 
     const [searchQuery, setSearchQuery] = useState('');
     const [platformFilter, setPlatformFilter] = useState('all');
@@ -307,43 +344,105 @@ export default function PlannerIndex({
         if (overId.startsWith('planner-col-')) {
             return overId.replace('planner-col-', '') as CanonicalWorkflowStatus;
         }
-        const overCard = items.find((i) => i.id === overId);
+        const overCard = itemsRef.current.find((i) => i.id === overId);
         return overCard ? normalizeWorkflowStatus(overCard.status) : null;
     };
 
-    const handleMoveCardStatus = (cardId: string, nextStatus: CanonicalWorkflowStatus) => {
-        const card = items.find((i) => i.id === cardId);
+    const handleMoveCardStatus = (
+        cardId: string,
+        nextStatus: CanonicalWorkflowStatus,
+        overId?: string
+    ) => {
+        const currentItems = itemsRef.current;
+        const card = currentItems.find((i) => i.id === cardId);
         if (!card) {
             return;
         }
         const currentCanonical = normalizeWorkflowStatus(card.status);
+
         if (currentCanonical === nextStatus) {
+            if (!overId || overId.startsWith('planner-col-') || overId === cardId) {
+                return;
+            }
+            if (!can?.editContent) {
+                toastError(
+                    'Perubahan Urutan Dibatasi',
+                    'Peran Anda tidak diizinkan mengubah urutan kartu konten.'
+                );
+                return;
+            }
+            const fullColIds = sortColumnItems(
+                currentItems.filter((item) => normalizeWorkflowStatus(item.status) === nextStatus)
+            ).map((item) => item.id);
+            const oldIndex = fullColIds.indexOf(cardId);
+            const newIndex = fullColIds.indexOf(overId);
+            if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) {
+                return;
+            }
+            const targetColumnFullIds = arrayMove(fullColIds, oldIndex, newIndex);
+            const patch = {
+                cardId,
+                toStatus: nextStatus,
+                orderedIds: targetColumnFullIds,
+            };
+            const nextItems = applyKanbanPatchToItems(currentItems, patch);
+            itemsRef.current = nextItems;
+            setItems(nextItems);
+
+            enqueueKanbanMutation({
+                url: '/content/reorder',
+                method: 'PATCH',
+                payload: {
+                    status: nextStatus,
+                    ordered_ids: targetColumnFullIds,
+                },
+                patch,
+                errorTitle: 'Gagal Menyimpan Urutan',
+                errorFallback:
+                    'Urutan kartu tidak dapat disimpan ke server. Urutan dikembalikan.',
+            });
             return;
         }
 
-        const previousSnapshot = items;
+        const otherColIds = sortColumnItems(
+            currentItems.filter(
+                (item) =>
+                    item.id !== cardId && normalizeWorkflowStatus(item.status) === nextStatus
+            )
+        ).map((item) => item.id);
 
-        // Optimistic move so drag release feels instantaneous
-        setItems((prev) =>
-            prev.map((item) => (item.id === cardId ? { ...item, status: nextStatus } : item))
-        );
+        const targetColumnFullIds = [...otherColIds];
+        if (overId && !overId.startsWith('planner-col-')) {
+            const overIndex = targetColumnFullIds.indexOf(overId);
+            const insertAt = overIndex >= 0 ? overIndex : targetColumnFullIds.length;
+            targetColumnFullIds.splice(insertAt, 0, cardId);
+        } else {
+            targetColumnFullIds.push(cardId);
+        }
 
-        router.patch(
-            `/content/${cardId}/status`,
-            { status: nextStatus },
-            {
-                preserveScroll: true,
-                preserveState: true,
-                onError: (errors) => {
-                    // Graceful authorization/validation rollback to exact previous column
-                    setItems(previousSnapshot);
-                    toastError(
-                        'Perpindahan Tahap Ditolak',
-                        errors.status || 'Peran Anda tidak diizinkan memindahkan kartu ke tahap tersebut.'
-                    );
-                },
-            }
-        );
+        const patch = {
+            cardId,
+            toStatus: nextStatus,
+            orderedIds: targetColumnFullIds,
+        };
+
+        // Optimistic move so drag release feels instantaneous even when immediately switching pages
+        const nextItems = applyKanbanPatchToItems(currentItems, patch);
+        itemsRef.current = nextItems;
+        setItems(nextItems);
+
+        enqueueKanbanMutation({
+            url: `/content/${cardId}/status`,
+            method: 'PATCH',
+            payload: {
+                status: nextStatus,
+                ordered_ids: targetColumnFullIds,
+            },
+            patch,
+            errorTitle: 'Gagal Memperbarui Status',
+            errorFallback:
+                'Peran Anda tidak diizinkan memindahkan kartu ke tahap tersebut.',
+        });
     };
 
     const handleDragStart = (event: DragStartEvent) => {
@@ -357,9 +456,10 @@ export default function PlannerIndex({
         if (!over) {
             return;
         }
-        const targetCol = resolveTargetColumn(String(over.id));
+        const overId = String(over.id);
+        const targetCol = resolveTargetColumn(overId);
         if (targetCol) {
-            handleMoveCardStatus(String(active.id), targetCol);
+            handleMoveCardStatus(String(active.id), targetCol, overId);
         }
     };
 
@@ -369,6 +469,7 @@ export default function PlannerIndex({
         const doneTasks = item.tasks?.filter((t) => t.status === 'done').length ?? 0;
         const totalTasks = item.tasks?.length ?? 0;
         const revisionCount = item.comments?.filter((c) => c.isRevisionNote).length ?? 0;
+        const safeResultDesignUrl = safeExternalHref(item.resultDesignUrl);
 
         return (
             <div
@@ -417,17 +518,17 @@ export default function PlannerIndex({
                     <PillarTag pillar={item.pillar} />
                 </div>
                 {/* Row 3.5: Video Review Link & Revision Indicators */}
-                {(item.resultDesignUrl || item.revisionNote) && (
+                {(safeResultDesignUrl || item.revisionNote) && (
                     <div className="space-y-1.5 pt-0.5">
-                        {item.resultDesignUrl && (
+                        {safeResultDesignUrl && (
                             <div className="flex items-center">
                                 <a
-                                    href={item.resultDesignUrl}
+                                    href={safeResultDesignUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     onClick={(e) => e.stopPropagation()}
                                     className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-primary)]/25 hover:opacity-90 transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
-                                    title={`Tonton & review materi: ${item.resultDesignUrl}`}
+                                    title={`Tonton & review materi: ${safeResultDesignUrl}`}
                                 >
                                     <Video className="w-3 h-3 shrink-0" />
                                     <span>Review Video / Desain</span>
@@ -565,7 +666,7 @@ export default function PlannerIndex({
                 </div>
 
                 {/* Mobile Quick Move: native select avoids hard long-press drag between columns */}
-                {!isOverlay && currentRole !== 'viewer' && (
+                {!isOverlay && canTransitionWorkflow && (
                     <div className="md:hidden pt-2 border-t border-[var(--md-sys-color-outline-variant)]/70">
                         <label className="flex items-center justify-between gap-2 text-[10px] font-semibold text-[var(--md-sys-color-on-surface-muted)]">
                             <span>Pindah tahap</span>
@@ -589,8 +690,7 @@ export default function PlannerIndex({
                                         disabled={
                                             (statusKey === 'ready_to_publish' &&
                                                 !can?.approveContent) ||
-                                            (statusKey === 'published' &&
-                                                !['admin', 'manager', 'creator'].includes(currentRole))
+                                            (statusKey === 'published' && !canPublishStatus)
                                         }
                                     >
                                         {WORKFLOW_STATUS_META[statusKey].label}
@@ -705,8 +805,8 @@ export default function PlannerIndex({
                     <div className="px-3.5 py-2.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] flex items-center gap-2.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
                         <ShieldAlert className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0" />
                         <span>
-                            {currentRole === 'viewer'
-                                ? 'Mode Viewer Pimpinan: papan produksi dalam akses baca saja.'
+                            {!canTransitionWorkflow
+                                ? 'Mode Baca Saja: papan produksi dalam akses baca saja.'
                                 : 'Aturan Alur Kerja: Persetujuan ke kolom "Siap Tayang" membutuhkan otorisasi Kepala HUMAS atau Administrator.'}
                         </span>
                     </div>
@@ -867,8 +967,11 @@ export default function PlannerIndex({
                                     {KANBAN_COLUMNS.map((statusKey) => {
                                         const meta = WORKFLOW_STATUS_META[statusKey];
                                         const StatusIcon = meta.icon;
-                                        const colItems = filteredItems.filter(
-                                            (item) => normalizeWorkflowStatus(item.status) === statusKey
+                                        const colItems = sortColumnItems(
+                                            filteredItems.filter(
+                                                (item) =>
+                                                    normalizeWorkflowStatus(item.status) === statusKey
+                                            )
                                         );
 
                                         return (
@@ -974,6 +1077,8 @@ export default function PlannerIndex({
                                     <tbody className="divide-y divide-[var(--md-sys-color-outline-variant)]/60">
                                         {filteredItems.map((item) => {
                                             const isDone = normalizeWorkflowStatus(item.status) === 'published';
+                                            const safeResultDesignUrl = safeExternalHref(item.resultDesignUrl);
+                                            const safePublishedUrl = safeExternalHref(item.publishedUrl);
                                             return (
                                                 <tr
                                                     key={item.id}
@@ -1066,13 +1171,13 @@ export default function PlannerIndex({
                                                         />
                                                     </td>
                                                     <td className="py-3 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                                                        {item.resultDesignUrl ? (
+                                                        {safeResultDesignUrl ? (
                                                             <a
-                                                                href={item.resultDesignUrl}
+                                                                href={safeResultDesignUrl}
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
                                                                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 transition-colors"
-                                                                title={`Review materi: ${item.resultDesignUrl}`}
+                                                                title={`Review materi: ${safeResultDesignUrl}`}
                                                             >
                                                                 <Video className="w-3 h-3 shrink-0" />
                                                                 <span>Lihat Video</span>
@@ -1098,13 +1203,13 @@ export default function PlannerIndex({
                                                     </td>
 
                                                     <td className="py-3 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                                                        {item.publishedUrl ? (
+                                                        {safePublishedUrl ? (
                                                             <a
-                                                                href={item.publishedUrl}
+                                                                href={safePublishedUrl}
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
                                                                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--md-sys-color-secondary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 rounded"
-                                                                title={item.publishedUrl}
+                                                                title={safePublishedUrl}
                                                             >
                                                                 <ExternalLink className="w-3 h-3 shrink-0" />
                                                                 <span>Postingan</span>

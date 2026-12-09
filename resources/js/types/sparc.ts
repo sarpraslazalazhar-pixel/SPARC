@@ -357,6 +357,7 @@ export interface SparcContentItem {
     adSpend?: number | null;
     metricsSyncedAt?: string | null;
     gridPosition?: number | null;
+    kanbanOrder?: number | null;
     isCarryOver?: boolean;
     hasFullDetail?: boolean;
     igComments?: InstagramPublicComment[];
@@ -424,12 +425,131 @@ export interface SparcVisualAsset {
     dimensions?: string;
 }
 
-export interface SparcTeamMember {
+export interface RoleRef {
+    id: string | number;
+    slug: string;
+    name: string;
+    isSystem?: boolean;
+    isSuperAdmin?: boolean;
+    level?: number;
+}
+
+export interface RoleSummary {
+    id: number;
+    slug: string;
+    name: string;
+    description: string | null;
+    isSystem: boolean;
+    isSuperAdmin: boolean;
+    level: number;
+    usersCount: number;
+    permissions: string[];
+    can: {
+        update: boolean;
+        delete: boolean;
+        syncPermissions: boolean;
+    };
+}
+
+export interface PermissionItem {
+    id: number;
+    key: string;
+    name: string;
+    description: string | null;
+}
+
+export interface PermissionGroup {
+    group: string;
+    label: string;
+    permissions: PermissionItem[];
+}
+
+export interface RoleUserSummary {
     id: string;
     name: string;
     email: string;
-    roles: UserRoleKey[];
+    avatar: string;
+    isActive: boolean;
+    primaryRole: string;
+    roles: RoleRef[];
+    canAssignRole: boolean;
+}
+
+export interface AssignableRoleOption {
+    id: number;
+    slug: string;
+    name: string;
+    isSystem: boolean;
+    isSuperAdmin: boolean;
+    level: number;
+    assignable?: boolean;
+}
+
+export interface TeamMemberAffiliation {
+    id: string;
+    name: string;
+    teamRole: string;
+}
+
+export interface TeamMemberRef {
+    id: string;
+    name: string;
+    email: string;
+    avatar: string;
+    role: string;
+    roleLabel: string;
+    teamRole: string;
+}
+
+export interface TeamSummary {
+    id: string;
+    name: string;
+    slug: string;
+    code: string | null;
+    description: string | null;
+    isActive: boolean;
+    leadUserId: string | null;
+    leadName: string | null;
+    membersCount: number;
+    members: TeamMemberRef[];
+    can: {
+        update: boolean;
+        delete: boolean;
+        manageMembers: boolean;
+    };
+}
+
+export interface TeamMemberOption {
+    id: string;
+    name: string;
+    username?: string;
+    email: string;
+    roleLabel?: string;
     primaryRole: UserRoleKey;
+}
+
+export interface TeamDirectoryStats {
+    totalMembers: number;
+    activeMembers: number;
+    totalTeams: number;
+    activeTeams: number;
+    overloadedMembers: number;
+    overdueTasks: number;
+}
+
+export interface SparcTeamMember {
+    id: string;
+    name: string;
+    username?: string;
+    email: string;
+    noWa?: string | null;
+    roles: UserRoleKey[];
+    roleDetails?: RoleRef[];
+    primaryRole: UserRoleKey;
+    roleLabel?: string;
+    isActive?: boolean;
+    teamIds?: string[];
+    teams?: TeamMemberAffiliation[];
     avatar: string;
     activeTasks: number;
     dueThisWeek: number;
@@ -437,6 +557,70 @@ export interface SparcTeamMember {
     effortHours: number;
     capacityHours: number;
     status: string;
+    can?: {
+        update: boolean;
+        assignRole: boolean;
+        delete: boolean;
+    };
+}
+
+export interface IntegrationSafePayload {
+    id: number;
+    name: string;
+    slug: string;
+    provider: string;
+    description: string | null;
+    endpointUrl: string | null;
+    authType: 'none' | 'bearer' | 'api_key' | 'hmac' | 'basic' | 'oauth2' | string;
+    hasApiKey: boolean;
+    hasWebhookSecret: boolean;
+    hasHeaders: boolean;
+    headerKeys: string[];
+    config: Record<string, unknown>;
+    isActive: boolean;
+    lastStatus: 'untested' | 'connected' | 'failed' | string;
+    lastTestedAt: string | null;
+    lastError: string | null;
+    updatedAt: string | null;
+    can: {
+        update: boolean;
+        delete: boolean;
+        toggle: boolean;
+        test: boolean;
+    };
+}
+
+export interface IntegrationProviderOption {
+    value: string;
+    label: string;
+    description: string;
+    defaultAuthType: string;
+}
+
+export interface SystemIntegrationsSummary {
+    ai: {
+        provider: string;
+        model: string;
+        isConfigured: boolean;
+        hasApiKey: boolean;
+        baseUrl: string;
+    };
+    haloApu: {
+        isEnabled: boolean;
+        baseUrl: string;
+        hasApiToken: boolean;
+        hasWebhookSecret: boolean;
+        lastSyncStatus: string;
+        lastSyncedAt: string | null;
+    };
+    instagram: {
+        isConnected: boolean;
+        username: string;
+        accountName: string;
+        tokenStatus: string;
+        hasAccessToken: boolean;
+        lastSyncedAt: string | null;
+    };
 }
 
 export interface SparcSystemSettings {
@@ -458,6 +642,8 @@ export interface SparcSystemSettings {
     haloApu?: {
         isEnabled: boolean;
         baseUrl: string;
+        hasApiToken?: boolean;
+        hasWebhookSecret?: boolean;
         autoSolveOnPublish: boolean;
         lastSyncAt: string;
         lastStatus: string;

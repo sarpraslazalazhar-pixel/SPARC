@@ -53,6 +53,7 @@ class ContentItem extends Model
         'ad_spend',
         'metrics_synced_at',
         'grid_position',
+        'kanban_order',
         'created_by',
     ];
 
@@ -67,6 +68,7 @@ class ContentItem extends Model
         'is_ad_boosted' => 'boolean',
         'ad_spend' => 'float',
         'grid_position' => 'integer',
+        'kanban_order' => 'integer',
     ];
 
     /**

@@ -1,5 +1,7 @@
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: brand (SPARC logo) · redesign: full · v2.0.0 */
-/* Critique: redesigned app shell (navy active pill, Ctrl+K command palette, SPARC brand tokens, plain sidebar footer without decorative wave) and dashboard layout aligned to user references. */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 · weakest: V, workspace shares SPARC brand shell; flattened nested cards, added domain permission matrix, unified integrations registry, and strict secret-masking inputs · v2.0.0 */
+/* Hallmark · waive 74 · pre-flight found SPARC palette tokens in app.css · SPARC keeps its existing ink and surface tokens across workspace modules */
+/* Hallmark · dropped browser confirm() in Settings/PillarManager and hardcoded 6-role union · replaced with Radix ConfirmDialog, RoleBadge fallback, and SecretInput masking */
 /* Design note: Dashboard KPI cards use pastel fills in SPARC logo colours by explicit user choice. */
 
 @import 'tailwindcss';
@@ -22,25 +24,25 @@
     --md-sys-color-primary: #1546D8;
     --md-sys-color-primary-filled: #1546D8;
     --md-sys-color-primary-hover: #0F37B3;
-    --md-sys-color-on-primary: #FFFFFF;
+    --md-sys-color-on-primary: #F8FAFF;
     --md-sys-color-primary-container: #DCE7FF;
     --md-sys-color-on-primary-container: #001957;
 
     /* Secondary (SPARC Emerald — Success & Published) */
     --md-sys-color-secondary: #057A55;
-    --md-sys-color-on-secondary: #FFFFFF;
+    --md-sys-color-on-secondary: #F6FEF9;
     --md-sys-color-secondary-container: #D1FAE5;
     --md-sys-color-on-secondary-container: #022C22;
 
     /* Tertiary / Warning (SPARC Amber — Review & Caution) */
     --md-sys-color-tertiary: #B45309;
-    --md-sys-color-on-tertiary: #FFFFFF;
+    --md-sys-color-on-tertiary: #FFFDF7;
     --md-sys-color-tertiary-container: #FEF3C7;
     --md-sys-color-on-tertiary-container: #451A03;
 
     /* Error (SPARC Crimson — Overdue & Destructive) */
     --md-sys-color-error: #BE123C;
-    --md-sys-color-on-error: #FFFFFF;
+    --md-sys-color-on-error: #FFF7F9;
     --md-sys-color-error-container: #FFE4E6;
     --md-sys-color-on-error-container: #4C0519;
 
@@ -65,16 +67,16 @@
     --sparc-brand-magenta-ink: #9E0E34;
     --sparc-brand-amber-ink: #854D06;
     --md-sys-color-inverse-surface: #0F172A;
-    --md-sys-color-inverse-on-surface: #FFFFFF;
+    --md-sys-color-inverse-on-surface: #F8FAFF;
 
-    /* MD3 Tonal Background & 5-Level Surface Hierarchy (Calm Editorial Light) */
+    /* MD3 Tonal Background & 5-Level Surface Hierarchy (Calm Editorial Light, tinted toward SPARC Blue) */
     --md-sys-color-background: #F5F7FA;
     --md-sys-color-on-background: #0F172A;
 
-    --md-sys-color-surface: #FFFFFF;
+    --md-sys-color-surface: #FCFDFF;
     --md-sys-color-surface-dim: #E7ECF3;
-    --md-sys-color-surface-bright: #FFFFFF;
-    --md-sys-color-surface-container-lowest: #FFFFFF;
+    --md-sys-color-surface-bright: #FCFDFF;
+    --md-sys-color-surface-container-lowest: #FCFDFF;
     --md-sys-color-surface-container-low: #F3F6FA;
     --md-sys-color-surface-container: #ECEFF5;
     --md-sys-color-surface-container-high: #E3E8F0;
@@ -166,7 +168,7 @@
     --sparc-dark-primary: #7BA4FF;
     --sparc-dark-primary-filled: #295BE7;
     --sparc-dark-primary-hover: #3B6DF5;
-    --sparc-dark-on-primary: #FFFFFF;
+    --sparc-dark-on-primary: #F8FAFF;
     --sparc-dark-primary-container: #172B59;
     --sparc-dark-on-primary-container: #DCE7FF;
 
@@ -480,10 +482,16 @@
     --color-md-outline-variant: var(--md-sys-color-outline-variant);
 }
 
-/* Horizontal overflow safeguard (preserves sticky positioning) */
+/* Horizontal overflow safeguard (preserves sticky positioning) & browser surface theming */
 html,
 body {
     overflow-x: clip;
+    caret-color: var(--md-sys-color-primary);
+}
+
+::selection {
+    background-color: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
 }
 
 /* ==========================================================================
@@ -766,6 +774,89 @@ html.theme-transitioning *::after {
     border: 1px solid var(--sparc-pastel-mint-bd);
 }
 
+/* Trello-grade Content Planner Kanban Board, Columns & Cards */
+.trello-board-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--md-sys-color-outline) transparent;
+    -webkit-overflow-scrolling: touch;
+}
+
+.trello-board-scroll::-webkit-scrollbar {
+    height: 10px;
+}
+
+.trello-board-scroll::-webkit-scrollbar-track {
+    background: var(--md-sys-color-surface-container);
+    border-radius: 9999px;
+}
+
+.trello-board-scroll::-webkit-scrollbar-thumb {
+    background: var(--md-sys-color-outline);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+
+.trello-board-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--md-sys-color-primary);
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+
+.trello-col-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--md-sys-color-outline-variant) transparent;
+}
+
+.trello-col-scroll::-webkit-scrollbar {
+    width: 5px;
+}
+
+.trello-col-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.trello-col-scroll::-webkit-scrollbar-thumb {
+    background: var(--md-sys-color-outline-variant);
+    border-radius: 9999px;
+}
+
+.trello-col-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--md-sys-color-outline);
+}
+
+.trello-kanban-card {
+    background-color: var(--md-sys-color-surface);
+    box-shadow: var(--md-elevation-1);
+    border: 1px solid transparent;
+    transition:
+        box-shadow var(--md-motion-duration-short1) var(--md-motion-easing-standard),
+        border-color var(--md-motion-duration-short1) var(--md-motion-easing-standard),
+        background-color var(--md-motion-duration-short1) var(--md-motion-easing-standard);
+}
+
+.dark .trello-kanban-card {
+    background-color: var(--md-sys-color-surface-container);
+    border-color: var(--md-sys-color-outline-variant);
+    box-shadow: none;
+}
+
+.trello-kanban-card:hover {
+    border-color: var(--md-sys-color-outline);
+}
+
+.trello-kanban-card:focus-visible {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: 2px;
+    transition: none;
+}
+
+.trello-drag-overlay {
+    box-shadow: var(--md-elevation-4);
+    transform: rotate(1.8deg) scale(1.02);
+    border-color: var(--md-sys-color-primary);
+}
+
 /* Accessibility: Strict Reduced Motion Compliance */
 @media (prefers-reduced-motion: reduce) {
     *,
@@ -775,5 +866,9 @@ html.theme-transitioning *::after {
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
+    }
+
+    .trello-drag-overlay {
+        transform: none !important;
     }
 }

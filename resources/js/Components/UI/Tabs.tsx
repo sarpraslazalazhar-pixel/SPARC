@@ -17,6 +17,8 @@ export interface TabsProps {
     className?: string;
     variant?: 'pills' | 'underline';
     ariaLabel?: string;
+    /** Render the sliding active-pill background in the pills variant. */
+    showIndicator?: boolean;
 }
 
 export const Tabs: React.FC<TabsProps> = ({
@@ -26,6 +28,7 @@ export const Tabs: React.FC<TabsProps> = ({
     className,
     variant = 'pills',
     ariaLabel = 'Navigasi Tab',
+    showIndicator = true,
 }) => {
     const groupId = useId();
 
@@ -126,7 +129,7 @@ export const Tabs: React.FC<TabsProps> = ({
                                 : 'text-[var(--md-sys-color-on-surface-variant)] font-medium hover:text-[var(--md-sys-color-on-surface)]'
                         )}
                     >
-                        {isActive && (
+                        {isActive && showIndicator && (
                             <motion.span
                                 layoutId={`tab-pill-${groupId}`}
                                 transition={MD3_SPRING.indicator}

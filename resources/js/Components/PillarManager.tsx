@@ -2,21 +2,22 @@ import React, { useState } from 'react';
 import { router } from '@inertiajs/react';
 import { Check, Eye, EyeOff, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/Components/UI/Button';
+import { ConfirmDialog } from '@/Components/UI/ConfirmDialog';
 import { Input } from '@/Components/UI/Input';
 import { PillarTag, usePillars } from '@/Components/UI/Semantics';
 import { Select } from '@/Components/UI/Select';
 import { useToast } from '@/Components/UI/Toast';
 
-const ACCENT_SWATCH: Record<string, string> = {
-    blue: 'bg-blue-500',
-    indigo: 'bg-indigo-500',
-    violet: 'bg-violet-500',
-    emerald: 'bg-emerald-500',
-    teal: 'bg-teal-500',
-    amber: 'bg-amber-500',
-    rose: 'bg-rose-500',
-    slate: 'bg-slate-500',
-};
+const PILLAR_ACCENT_OPTIONS = [
+    'blue',
+    'indigo',
+    'violet',
+    'emerald',
+    'teal',
+    'amber',
+    'rose',
+    'slate',
+] as const;
 
 /** Pilar yang sudah dinonaktifkan tetapi masih dipakai konten lama, agar label tetap terbaca saat diedit. */
 interface InactivePillar {
@@ -39,6 +40,7 @@ export function PillarManager({ inactivePillars }: PillarManagerProps) {
     const [editAccent, setEditAccent] = useState('slate');
     const [newLabel, setNewLabel] = useState('');
     const [newAccent, setNewAccent] = useState('blue');
+    const [deleteTarget, setDeleteTarget] = useState<{ id: number; key: string; label: string } | null>(null);
 
     const submit = (
         key: string,
@@ -77,14 +79,16 @@ export function PillarManager({ inactivePillars }: PillarManagerProps) {
                                     value={editLabel}
                                     onChange={(e) => setEditLabel(e.target.value)}
                                     className="h-8 text-xs"
+                                    reserveHelperSpace={false}
                                 />
                                 <Select
                                     aria-label={`Warna pilar ${pillar.key}`}
                                     value={editAccent}
                                     onChange={(e) => setEditAccent(e.target.value)}
                                     className="w-28 h-8"
+                                    reserveHelperSpace={false}
                                 >
-                                    {Object.keys(ACCENT_SWATCH).map((accent) => (
+                                    {PILLAR_ACCENT_OPTIONS.map((accent) => (
                                         <option key={accent} value={accent}>
                                             {accent}
                                         </option>
@@ -94,7 +98,7 @@ export function PillarManager({ inactivePillars }: PillarManagerProps) {
                                     size="sm"
                                     variant="ghost"
                                     aria-label={`Simpan perubahan pilar ${pillar.label}`}
-                                    icon={<Check className="w-3.5 h-3.5" />}
+                                    icon={<Check className="w-3.5 h-3.5" aria-hidden="true" />}
                                     isLoading={busyKey === pillar.key}
                                     onClick={() =>
                                         submit(
@@ -110,7 +114,7 @@ export function PillarManager({ inactivePillars }: PillarManagerProps) {
                                     size="sm"
                                     variant="ghost"
                                     aria-label="Batal ubah pilar"
-                                    icon={<X className="w-3.5 h-3.5" />}
+                                    icon={<X className="w-3.5 h-3.5" aria-hidden="true" />}
                                     onClick={() => setEditingId(null)}
                                 />
                             </>
@@ -133,7 +137,7 @@ export function PillarManager({ inactivePillars }: PillarManagerProps) {
                                     size="sm"
                                     variant="ghost"
                                     aria-label={`Nonaktifkan pilar ${pillar.label}`}
-                                    icon={<EyeOff className="w-3.5 h-3.5" />}
+                                    icon={<EyeOff className="w-3.5 h-3.5" aria-hidden="true" />}
                                     isLoading={busyKey === pillar.key}
                                     onClick={() =>
                                         submit(pillar.key, 'patch', `/settings/pilars/${pillar.id}`, {
@@ -147,14 +151,9 @@ export function PillarManager({ inactivePillars }: PillarManagerProps) {
                                     size="sm"
                                     variant="ghost"
                                     aria-label={`Hapus pilar ${pillar.label}`}
-                                    icon={<Trash2 className="w-3.5 h-3.5" />}
+                                    icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
                                     isLoading={busyKey === pillar.key}
-                                    onClick={() => {
-                                        if (!confirm(`Hapus pilar "${pillar.label}"? Pilar yang masih dipakai konten akan ditolak.`)) {
-                                            return;
-                                        }
-                                        submit(pillar.key, 'delete', `/settings/pilars/${pillar.id}`, {});
-                                    }}
+                                    onClick={() => setDeleteTarget({ id: pillar.id, key: pillar.key, label: pillar.label })}
                                 />
                             </>
                         )}
@@ -177,7 +176,7 @@ export function PillarManager({ inactivePillars }: PillarManagerProps) {
                             <Button
                                 size="sm"
                                 variant="ghost"
-                                icon={<Eye className="w-3.5 h-3.5" />}
+                                icon={<Eye className="w-3.5 h-3.5" aria-hidden="true" />}
                                 isLoading={busyKey === pillar.key}
                                 onClick={() =>
                                     submit(pillar.key, 'patch', `/settings/pilars/${pillar.id}`, {
@@ -201,14 +200,16 @@ export function PillarManager({ inactivePillars }: PillarManagerProps) {
                     value={newLabel}
                     onChange={(e) => setNewLabel(e.target.value)}
                     className="h-8 text-xs"
+                    reserveHelperSpace={false}
                 />
                 <Select
                     aria-label="Warna pilar baru"
                     value={newAccent}
                     onChange={(e) => setNewAccent(e.target.value)}
                     className="w-28 h-8"
+                    reserveHelperSpace={false}
                 >
-                    {Object.keys(ACCENT_SWATCH).map((accent) => (
+                    {PILLAR_ACCENT_OPTIONS.map((accent) => (
                         <option key={accent} value={accent}>
                             {accent}
                         </option>
@@ -216,7 +217,7 @@ export function PillarManager({ inactivePillars }: PillarManagerProps) {
                 </Select>
                 <Button
                     size="sm"
-                    icon={<Plus className="w-3.5 h-3.5" />}
+                    icon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
                     isLoading={busyKey === 'new'}
                     disabled={newLabel.trim() === ''}
                     onClick={() =>
@@ -232,6 +233,25 @@ export function PillarManager({ inactivePillars }: PillarManagerProps) {
                     Tambah
                 </Button>
             </div>
+
+            <ConfirmDialog
+                isOpen={Boolean(deleteTarget)}
+                onClose={() => setDeleteTarget(null)}
+                onConfirm={() => {
+                    if (!deleteTarget) {
+                        return;
+                    }
+                    const target = deleteTarget;
+                    submit(target.key, 'delete', `/settings/pilars/${target.id}`, {}, () =>
+                        setDeleteTarget(null)
+                    );
+                }}
+                isLoading={Boolean(deleteTarget && busyKey === deleteTarget.key)}
+                title="Hapus Pilar Komunikasi"
+                description={`Hapus pilar "${deleteTarget?.label ?? ''}"? Pilar yang masih dipakai oleh konten lama akan ditolak oleh server.`}
+                confirmLabel="Hapus Pilar"
+                variant="danger"
+            />
         </div>
     );
 }

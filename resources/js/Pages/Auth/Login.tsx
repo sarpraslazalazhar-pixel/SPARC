@@ -1,14 +1,13 @@
 import React, { useState } from 'react';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
 import { SparcLogo } from '@/Components/SparcLogo';
 import { ThemeToggle } from '@/Components/UI/ThemeToggle';
 import {
-    Mail,
     Lock,
     Eye,
     EyeOff,
-    Sparkles,
     CheckCircle2,
+    User,
 } from 'lucide-react';
 
 interface LoginProps {
@@ -18,12 +17,11 @@ interface LoginProps {
 
 export default function Login({ status }: LoginProps) {
     const [showPassword, setShowPassword] = useState(false);
-    const [isDemoSubmitting, setIsDemoSubmitting] = useState(false);
 
     const { data, setData, post, processing, errors, reset } = useForm({
-        email: '',
+        username: '',
         password: '',
-        remember: true,
+        remember: false,
     });
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -33,27 +31,6 @@ export default function Login({ status }: LoginProps) {
         });
     };
 
-    const handleFillDemo = (email = 'test@example.com', password = 'password') => {
-        setData({
-            email,
-            password,
-            remember: true,
-        });
-        setIsDemoSubmitting(true);
-        router.post(
-            '/login',
-            {
-                email,
-                password,
-                remember: true,
-            },
-            {
-                onFinish: () => setIsDemoSubmitting(false),
-            }
-        );
-    };
-
-    const demoButtonLabel = isDemoSubmitting ? 'Memasuki Workspace…' : 'Gunakan Akun Uji Coba (Admin)';
 
     return (
         <div className="min-h-screen w-full bg-[var(--md-sys-color-surface-dim)] flex items-center justify-center p-3 sm:p-6 lg:p-10 font-sans transition-colors duration-200">
@@ -145,34 +122,48 @@ export default function Login({ status }: LoginProps) {
 
                         {/* Login Form */}
                         <form onSubmit={handleSubmit} className="space-y-3.5">
-                            {/* Email Input */}
-                            <div className="space-y-1">
+                            {/* Username Input */}
+                            <div className="space-y-1.5">
+                                <label
+                                    htmlFor="username"
+                                    className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
+                                >
+                                    Username
+                                </label>
                                 <div className="relative">
                                     <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[var(--md-sys-color-on-surface-muted)]">
-                                        <Mail className="w-4 h-4" aria-hidden="true" />
+                                        <User className="w-4 h-4" aria-hidden="true" />
                                     </div>
                                     <input
-                                        id="email"
+                                        id="username"
                                         type="text"
-                                        name="email"
-                                        value={data.email}
+                                        name="username"
+                                        value={data.username}
                                         autoComplete="username"
+                                        autoCapitalize="none"
+                                        autoCorrect="off"
                                         autoFocus
-                                        placeholder="Email atau username"
-                                        onChange={(e) => setData('email', e.target.value)}
+                                        placeholder="Masukkan username (mis. Asep)"
+                                        onChange={(e) => setData('username', e.target.value)}
                                         className="w-full pl-11 pr-4 py-3 sm:py-3.5 rounded-xl text-xs sm:text-sm bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-muted)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:border-[var(--md-sys-color-primary)] focus-visible:transition-none transition-[background-color,border-color,color] duration-150 disabled:opacity-50"
                                         required
                                     />
                                 </div>
-                                {errors.email && (
+                                {(errors.username || (errors as Record<string, string | undefined>).email) && (
                                     <p className="text-[11px] font-medium text-[var(--md-sys-color-error)] pl-1">
-                                        {errors.email}
+                                        {errors.username || (errors as Record<string, string | undefined>).email}
                                     </p>
                                 )}
                             </div>
 
                             {/* Password Input */}
-                            <div className="space-y-1">
+                            <div className="space-y-1.5">
+                                <label
+                                    htmlFor="password"
+                                    className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]"
+                                >
+                                    Kata Sandi
+                                </label>
                                 <div className="relative">
                                     <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[var(--md-sys-color-on-surface-muted)]">
                                         <Lock className="w-4 h-4" aria-hidden="true" />
@@ -204,10 +195,22 @@ export default function Login({ status }: LoginProps) {
                                 )}
                             </div>
 
+                            {/* Remember Me */}
+                            <label className="flex items-center gap-2 pt-1 text-xs text-[var(--md-sys-color-on-surface-variant)] cursor-pointer select-none w-fit">
+                                <input
+                                    type="checkbox"
+                                    name="remember"
+                                    checked={data.remember}
+                                    onChange={(e) => setData('remember', e.target.checked)}
+                                    className="w-4 h-4 rounded accent-[var(--md-sys-color-primary)] cursor-pointer"
+                                />
+                                <span>Ingat saya</span>
+                            </label>
+
                             {/* Main Sign In Button */}
                             <button
                                 type="submit"
-                                disabled={processing || isDemoSubmitting}
+                                disabled={processing}
                                 className="w-full py-3.5 px-5 rounded-xl font-bold text-sm bg-[var(--md-sys-color-primary-filled)] hover:bg-[var(--md-sys-color-primary-hover)] text-[var(--md-sys-color-on-primary)] shadow-[var(--md-elevation-2)] hover:shadow-[var(--md-elevation-3)] active:scale-[0.99] transition-[background-color,box-shadow,transform] duration-150 motion-reduce:transition-none motion-reduce:transform-none flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-2 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2 focus-visible:transition-none"
                             >
                                 {processing ? (
@@ -220,26 +223,6 @@ export default function Login({ status }: LoginProps) {
                                 )}
                             </button>
 
-                            {/* Secondary Demo Quick-Access Button */}
-                            <button
-                                type="button"
-                                disabled={processing || isDemoSubmitting}
-                                onClick={() => handleFillDemo('test@example.com', 'password')}
-                                className="w-full py-3 px-4 rounded-xl font-semibold text-xs sm:text-sm bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] active:scale-[0.99] transition-[background-color,box-shadow,transform] duration-150 motion-reduce:transition-none motion-reduce:transform-none flex items-center justify-center gap-2 cursor-pointer shadow-[var(--md-elevation-1)] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2 focus-visible:transition-none"
-                            >
-                                {isDemoSubmitting ? (
-                                    <span className="w-4 h-4 border-2 border-[var(--md-sys-color-on-surface-muted)]/40 border-t-[var(--md-sys-color-on-surface)] rounded-full animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                                ) : (
-                                    <Sparkles className="w-4 h-4 text-[var(--sparc-brand-yellow)] shrink-0" aria-hidden="true" />
-                                )}
-                                <span>{demoButtonLabel}</span>
-                            </button>
-
-                            {/* Feature sync indicator */}
-                            <div className="flex items-center justify-center gap-1.5 pt-1 text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                                <Sparkles className="w-3 h-3 text-[var(--md-sys-color-primary)] shrink-0" aria-hidden="true" />
-                                <span>Sinkronisasi otomatis analitik &amp; postingan Instagram saat masuk</span>
-                            </div>
                         </form>
 
                         {/* Bottom link */}

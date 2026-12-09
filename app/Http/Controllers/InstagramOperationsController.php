@@ -4,9 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\ContentItem;
 use App\Models\InstagramComment;
-use App\Models\InstagramGridSlot;
 use App\Models\InstagramSchedule;
+use App\Rules\SafeExternalUrl;
 use App\Services\InstagramGraphService;
+use App\Services\UrlSafetyValidator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -77,11 +78,11 @@ class InstagramOperationsController extends Controller
                 'publish_mode' => ['required', 'string', 'in:immediate,scheduled'],
                 'scheduled_at' => ['required_if:publish_mode,scheduled', 'nullable', 'date'],
                 'caption' => ['nullable', 'string', 'max:2200'],
-                'cover_url' => ['nullable', 'url', 'max:1000'],
+                'cover_url' => ['nullable', 'url', 'max:1000', new SafeExternalUrl],
                 'share_to_feed' => ['nullable', 'boolean'],
                 'media_urls' => ['nullable'],
                 'media_files' => ['nullable', 'array', 'max:10'],
-                'media_files.*' => ['file', 'max:307200'],
+                'media_files.*' => ['file', 'mimes:jpg,jpeg,png,webp,mp4,mov', 'max:307200'],
             ],
             [
                 'media_type.required' => 'Pilih format publikasi Instagram (Feed, Carousel, atau Reels).',
@@ -155,10 +156,12 @@ class InstagramOperationsController extends Controller
             }
         }
 
+        $urlValidator = app(UrlSafetyValidator::class);
         foreach ($urlList as $url) {
-            if (! filter_var($url, FILTER_VALIDATE_URL)) {
+            $check = $urlValidator->validateExternalUrl($url);
+            if (! $check['safe']) {
                 throw ValidationException::withMessages([
-                    'media_urls' => sprintf('Tautan media "%s" tidak valid. Pastikan diawali https://.', $url),
+                    'media_urls' => sprintf('Tautan media "%s" ditolak: %s', $url, $check['reason'] ?? 'URL tidak valid.'),
                 ]);
             }
             $isVideoUrl = preg_match('/\.(mp4|mov)(\?|$)/i', $url) === 1 || $mediaType === 'REELS';
@@ -395,7 +398,14 @@ class InstagramOperationsController extends Controller
     public function commentsIndex(Request $request): Response
     {
         WorkspaceV3Controller::resolveAuthContextData($request);
-        $igSettings = WorkspaceV3Controller::resolveInstagramSettingsPayload($request);
+        $lightIg = WorkspaceV3Controller::resolveLightweightInstagramStatus($request);
+        $igSettings = [
+            'connected' => (bool) ($lightIg['connected'] ?? false),
+            'username' => (string) ($lightIg['username'] ?? ''),
+            'name' => (string) ($lightIg['name'] ?? ''),
+            'profilePictureUrl' => $lightIg['profilePictureUrl'] ?? null,
+            'capabilities' => $lightIg['capabilities'] ?? null,
+        ];
         $team = WorkspaceV3Controller::loadRealTeam();
         $statusFilter = trim((string) $request->query('status', 'all')) ?: 'all';
         $searchQuery = trim((string) $request->query('q', ''));
@@ -785,301 +795,6 @@ class InstagramOperationsController extends Controller
             'success',
             'Berhasil Dijadikan Ide Konten!',
             sprintf('%s telah masuk ke kolom Inbox pada Content Plan.', $item->content_id)
-        );
-
-        return back();
-    }
-
-    /**
-     * Render Authentic 3x3 Hybrid Instagram Visual Grid Planner (`GET /grid`).
-     */
-    public function gridIndex(Request $request): Response
-    {
-        WorkspaceV3Controller::resolveAuthContextData($request);
-        $igSettings = WorkspaceV3Controller::resolveLightweightInstagramStatus($request);
-        $plannedSlots = [];
-        $livePosts = [];
-        $totalLiveCount = 0;
-        $liveLimit = min(600, max(60, (int) $request->query('live_limit', 60)));
-
-        if (Schema::hasTable('content_items')) {
-
-            $upcomingItems = ContentItem::query()
-                ->where('platform', 'instagram')
-                ->where('status', '!=', 'published')
-                ->orderByRaw('CASE WHEN grid_position IS NULL THEN 1 ELSE 0 END, grid_position ASC')
-                ->orderByDesc('publish_date')
-                ->limit(18)
-                ->get();
-
-            foreach ($upcomingItems as $idx => $item) {
-                $designUrl = (string) ($item->result_design_url ?? '');
-                $previewImage = $item->ig_thumbnail_url ?: $item->ig_media_url;
-                if (! $previewImage && $designUrl !== '' && ! str_contains($designUrl, 'canva.com') && ! str_contains($designUrl, 'figma.com')) {
-                    $previewImage = $designUrl;
-                }
-
-                $plannedSlots[] = [
-                    'slotKey' => 'ci-'.$item->id,
-                    'sourceType' => 'content_item',
-                    'entityId' => (string) $item->id,
-                    'contentId' => $item->content_id,
-                    'title' => $item->title,
-                    'format' => in_array($item->format, ['reels', 'reels_shorts', 'video'], true)
-                        ? 'reels'
-                        : ($item->format === 'carousel' ? 'carousel' : 'single'),
-                    'status' => $item->status === 'ready_to_publish'
-                        ? 'approved'
-                        : (in_array($item->status, ['in_progress', 'review_approval'], true) ? 'in_design' : 'draft'),
-                    'workflowStatus' => $item->status,
-                    'publishDate' => $item->publish_date?->toDateString(),
-                    'imageUrl' => $previewImage,
-                    'canvaUrl' => str_contains($designUrl, 'canva.com') ? $designUrl : null,
-                    'figmaUrl' => str_contains($designUrl, 'figma.com') ? $designUrl : null,
-                    'notes' => $item->caption ?: $item->brief,
-                    'position' => $item->grid_position ?? (100 + $idx),
-                ];
-            }
-
-            $liveBaseQuery = ContentItem::query()
-                ->where('platform', 'instagram')
-                ->where('status', 'published')
-                ->where(function ($q) {
-                    $q->whereNotNull('ig_media_id')
-                        ->orWhereNotNull('ig_media_url')
-                        ->orWhereNotNull('ig_thumbnail_url')
-                        ->orWhereNotNull('published_url');
-                });
-
-            $totalLiveCount = (clone $liveBaseQuery)->count();
-
-            $publishedItems = $liveBaseQuery
-                ->select([
-                    'id', 'content_id', 'title', 'format',
-                    'ig_thumbnail_url', 'ig_media_url', 'result_design_url',
-                    'published_url', 'publish_date', 'reach', 'views',
-                    'likes', 'comments_count', 'saves', 'shares',
-                ])
-                ->orderByDesc('publish_date')
-                ->orderByDesc('publish_time')
-                ->orderByDesc('id')
-                ->limit($liveLimit)
-                ->get();
-            foreach ($publishedItems as $item) {
-                $livePosts[] = [
-                    'id' => 'live-'.$item->id,
-                    'contentId' => $item->content_id,
-                    'title' => $item->title,
-                    'format' => in_array($item->format, ['reels', 'reels_shorts', 'video'], true)
-                        ? 'reels'
-                        : ($item->format === 'carousel' ? 'carousel' : 'single'),
-                    'imageUrl' => $item->ig_thumbnail_url ?: $item->ig_media_url ?: $item->result_design_url,
-                    'mediaUrl' => $item->ig_media_url,
-                    'permalink' => $item->published_url,
-                    'publishDate' => $item->publish_date?->toDateString(),
-                    'reach' => $item->reach,
-                    'views' => (int) $item->views,
-                    'likes' => (int) $item->likes,
-                    'commentsCount' => (int) $item->comments_count,
-                    'saves' => $item->saves,
-                    'shares' => (int) $item->shares,
-                ];
-            }
-        }
-
-        if (Schema::hasTable('instagram_grid_slots')) {
-            $customSlots = InstagramGridSlot::query()
-                ->orderBy('position')
-                ->orderByDesc('id')
-                ->get();
-
-            foreach ($customSlots as $slot) {
-                $plannedSlots[] = [
-                    'slotKey' => 'slot-'.$slot->id,
-                    'sourceType' => 'custom_slot',
-                    'entityId' => (string) $slot->id,
-                    'contentId' => null,
-                    'title' => $slot->title,
-                    'format' => $slot->format,
-                    'status' => $slot->status,
-                    'workflowStatus' => $slot->status,
-                    'publishDate' => null,
-                    'imageUrl' => $slot->image_url,
-                    'canvaUrl' => $slot->canva_url,
-                    'figmaUrl' => $slot->figma_url,
-                    'notes' => $slot->notes,
-                    'position' => (int) $slot->position,
-                ];
-            }
-        }
-
-        usort($plannedSlots, static fn (array $a, array $b): int => ($a['position'] ?? 0) <=> ($b['position'] ?? 0));
-
-        return Inertia::render('Grid/Index', [
-            'igProfile' => $igSettings,
-            'plannedSlots' => array_values($plannedSlots),
-            'totalLiveCount' => $totalLiveCount,
-            'livePosts' => array_values($livePosts),
-        ]);
-    }
-
-    /**
-     * Create or update a custom visual draft slot in the persistent 3x3 Grid (`POST /grid/slots`).
-     */
-    public function saveGridSlot(Request $request): RedirectResponse
-    {
-        $state = WorkspaceV3Controller::hydrateWorkspace($request);
-        if (! ($state['can']['editContent'] || $state['can']['manageAssets'])) {
-            abort(403, 'Peran Anda tidak diizinkan mengubah slot pratinjau Grid.');
-        }
-
-        $validated = $request->validate([
-            'slot_id' => ['nullable', 'integer'],
-            'title' => ['required', 'string', 'max:180'],
-            'format' => ['required', 'string', 'in:single,carousel,reels'],
-            'status' => ['required', 'string', 'in:draft,in_design,approved'],
-            'image_url' => ['nullable', 'string', 'max:1000'],
-            'image_file' => ['nullable', 'image', 'max:10240'],
-            'canva_url' => ['nullable', 'string', 'max:500'],
-            'figma_url' => ['nullable', 'string', 'max:500'],
-            'notes' => ['nullable', 'string', 'max:1000'],
-        ]);
-
-        $imageUrl = $validated['image_url'] ?? null;
-        if ($request->hasFile('image_file')) {
-            $path = Storage::disk('public')->putFile('grid-previews', $request->file('image_file'));
-            $imageUrl = Storage::disk('public')->url($path);
-        }
-
-        if (! empty($validated['slot_id'])) {
-            $existing = InstagramGridSlot::findOrFail((int) $validated['slot_id']);
-            $existing->update([
-                'title' => $validated['title'],
-                'format' => $validated['format'],
-                'status' => $validated['status'],
-                'image_url' => $imageUrl ?? $existing->image_url,
-                'canva_url' => $validated['canva_url'] ?? null,
-                'figma_url' => $validated['figma_url'] ?? null,
-                'notes' => $validated['notes'] ?? null,
-            ]);
-
-            WorkspaceV3Controller::flashToast($request, 'success', 'Slot Grid Diperbarui', sprintf('"%s" berhasil disimpan.', $existing->title));
-
-            return back();
-        }
-
-        InstagramGridSlot::query()->increment('position');
-        ContentItem::query()->whereNotNull('grid_position')->increment('grid_position');
-
-        InstagramGridSlot::create([
-            'position' => 0,
-            'title' => $validated['title'],
-            'format' => $validated['format'],
-            'status' => $validated['status'],
-            'image_url' => $imageUrl,
-            'canva_url' => $validated['canva_url'] ?? null,
-            'figma_url' => $validated['figma_url'] ?? null,
-            'notes' => $validated['notes'] ?? null,
-        ]);
-
-        WorkspaceV3Controller::flashToast($request, 'success', 'Slot Draft Ditambahkan ke Grid', sprintf('"%s" kini tampil di baris teratas Visual Grid.', $validated['title']));
-
-        return back();
-    }
-
-    /**
-     * Persist drag-and-drop ordering of upcoming planned slots in the 3x3 Grid (`PATCH /grid/reorder`).
-     */
-    public function reorderGrid(Request $request): RedirectResponse
-    {
-        $state = WorkspaceV3Controller::hydrateWorkspace($request);
-        if (! ($state['can']['editContent'] || $state['can']['managePublishing'])) {
-            abort(403, 'Peran Anda tidak diizinkan menyusun ulang urutan Visual Grid.');
-        }
-
-        $validated = $request->validate([
-            'ordered_keys' => ['required', 'array', 'min:1'],
-            'ordered_keys.*' => ['required', 'string', 'max:50'],
-        ]);
-
-        foreach (array_values($validated['ordered_keys']) as $index => $slotKey) {
-            if (str_starts_with($slotKey, 'ci-')) {
-                $itemId = (int) substr($slotKey, 3);
-                ContentItem::where('id', $itemId)->update(['grid_position' => $index]);
-            } elseif (str_starts_with($slotKey, 'slot-')) {
-                $slotId = (int) substr($slotKey, 5);
-                InstagramGridSlot::where('id', $slotId)->update(['position' => $index]);
-            }
-        }
-
-        WorkspaceV3Controller::flashToast($request, 'success', 'Urutan Grid Tersimpan', 'Susunan rencana feed 3x3 telah diperbarui.');
-
-        return back();
-    }
-
-    /**
-     * Delete a standalone custom draft slot from the 3x3 Grid (`DELETE /grid/slots/{slot}`).
-     */
-    public function destroyGridSlot(Request $request, InstagramGridSlot $slot): RedirectResponse
-    {
-        $state = WorkspaceV3Controller::hydrateWorkspace($request);
-        if (! ($state['can']['editContent'] || $state['can']['manageAssets'])) {
-            abort(403, 'Peran Anda tidak diizinkan menghapus slot Grid.');
-        }
-
-        $title = $slot->title;
-        $slot->delete();
-
-        WorkspaceV3Controller::flashToast($request, 'info', 'Slot Draft Dihapus', sprintf('"%s" dihapus dari pratinjau Grid.', $title));
-
-        return back();
-    }
-
-    /**
-     * Synchronize and auto-import latest Instagram Business posts directly into the Visual Grid (`POST /grid/sync-live-feed`).
-     */
-    public function syncLiveGridFeed(Request $request): RedirectResponse
-    {
-        $state = WorkspaceV3Controller::hydrateWorkspace($request);
-        if (! ($state['can']['managePublishing'] || $state['can']['editContent'])) {
-            abort(403, 'Peran Anda tidak diizinkan menyinkronkan feed Instagram.');
-        }
-
-        $service = new InstagramGraphService;
-        if (! $service->isConfigured()) {
-            WorkspaceV3Controller::flashToast(
-                $request,
-                'error',
-                'Instagram Belum Terhubung',
-                'Hubungkan akun Instagram terlebih dahulu di menu Pengaturan.'
-            );
-
-            return back();
-        }
-
-        $res = $service->syncAndAutoImportRecentMedia(0, true);
-        $service->syncAccountProfileAndInsights();
-
-        if (! ($res['success'] ?? false)) {
-            WorkspaceV3Controller::flashToast(
-                $request,
-                'error',
-                'Gagal Menarik Feed IG',
-                $res['error'] ?? 'Terjadi kesalahan saat berkomunikasi dengan server Meta Graph API.'
-            );
-
-            return back();
-        }
-
-        WorkspaceV3Controller::flashToast(
-            $request,
-            'success',
-            'Feed Instagram Berhasil Disinkronkan!',
-            sprintf(
-                '%d postingan diperbarui (%d postingan baru asli diimpor ke Visual Grid).',
-                $res['synced_count'] ?? 0,
-                $res['imported_count'] ?? 0
-            )
         );
 
         return back();

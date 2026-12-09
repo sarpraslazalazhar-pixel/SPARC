@@ -34,6 +34,7 @@ import { ContentIdBadge, PlatformChip } from '@/Components/UI/Semantics';
 import { Tabs } from '@/Components/UI/Tabs';
 import { Textarea } from '@/Components/UI/Textarea';
 import { useToast } from '@/Components/UI/Toast';
+import { safeExternalHref } from '@/lib/urlSafety';
 import type {
     InstagramScheduleItem,
     SparcContentItem,
@@ -579,7 +580,7 @@ export default function PublishingIndex({
                                 const linkedItem = contentItems.find(
                                     (ci) => ci.id === pub.contentItemId || ci.contentId === pub.contentId
                                 );
-                                const designUrl = pub.mediaPreviewUrl || linkedItem?.resultDesignUrl;
+                                const designUrl = safeExternalHref(pub.mediaPreviewUrl || linkedItem?.resultDesignUrl);
                                 const isCaptionExpanded = Boolean(expandedCaptions[pub.id]);
                                 const captionText =
                                     (pub as PublishingRecord).captionDraft ||
@@ -948,14 +949,14 @@ export default function PublishingIndex({
                                         </div>
 
                                         <div className="flex items-center gap-2 shrink-0">
-                                            {sched.permalink && (
+                                            {safeExternalHref(sched.permalink) && (
                                                 <a
-                                                    href={sched.permalink}
+                                                    href={safeExternalHref(sched.permalink) ?? undefined}
                                                     target="_blank"
                                                     rel="noreferrer"
                                                     className={`inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                                 >
-                                                    Buka di IG <ExternalLink className="w-3.5 h-3.5" />
+                                                    Buka di IG <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                                                 </a>
                                             )}
                                             {can?.managePublishing && sched.status === 'queued' && (
@@ -1046,14 +1047,14 @@ export default function PublishingIndex({
                                                     {pub.picName}
                                                 </td>
                                                 <td className="py-3 px-4 whitespace-nowrap">
-                                                    {pub.publishedUrl ? (
+                                                    {safeExternalHref(pub.publishedUrl) ? (
                                                         <a
-                                                            href={pub.publishedUrl}
+                                                            href={safeExternalHref(pub.publishedUrl) ?? undefined}
                                                             target="_blank"
                                                             rel="noreferrer"
                                                             className={`inline-flex items-center gap-1 font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
                                                         >
-                                                            Lihat Postingan <ExternalLink className="w-3 h-3" />
+                                                            Lihat Postingan <ExternalLink className="w-3 h-3" aria-hidden="true" />
                                                         </a>
                                                     ) : (
                                                         <span className="text-[var(--md-sys-color-on-surface-muted)] italic">

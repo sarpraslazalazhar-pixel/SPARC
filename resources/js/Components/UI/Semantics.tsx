@@ -13,6 +13,7 @@ import {
     FileCheck2,
     Globe,
     Inbox,
+    KeyRound,
     Layers,
     MessageCircle,
     Minus,
@@ -71,7 +72,8 @@ export type ContentPillarKey =
     | 'pengumuman'
     | 'hiburan';
 
-export type UserRoleKey = 'admin' | 'manager' | 'planner' | 'creator' | 'viewer';
+export type SystemRoleKey = 'admin' | 'manager' | 'planner' | 'creator' | 'viewer';
+export type UserRoleKey = SystemRoleKey | (string & {});
 
 
 export const FORMAT_GROUPS: Record<'reels' | 'feed' | 'carousel', string[]> = {
@@ -292,21 +294,21 @@ export const PlatformChip: React.FC<{
 
     const renderIcon = () => {
         if (normalized === 'instagram') {
-            return <InstagramIcon className="w-3 h-3 shrink-0 text-pink-600 dark:text-pink-400" />;
+            return <InstagramIcon className="w-3 h-3 shrink-0 text-[var(--sparc-brand-magenta)]" />;
         }
         if (normalized === 'youtube') {
-            return <YoutubeIcon className="w-3 h-3 shrink-0 text-red-600 dark:text-red-400" />;
+            return <YoutubeIcon className="w-3 h-3 shrink-0 text-[var(--md-sys-color-error)]" />;
         }
         if (normalized === 'tiktok') {
             return <Video className="w-3 h-3 shrink-0 text-[var(--md-sys-color-on-surface)]" />;
         }
         if (normalized === 'website') {
-            return <Globe className="w-3 h-3 shrink-0 text-sky-600 dark:text-sky-400" />;
+            return <Globe className="w-3 h-3 shrink-0 text-[var(--md-sys-color-info)]" />;
         }
         if (normalized === 'whatsapp') {
-            return <MessageCircle className="w-3 h-3 shrink-0 text-emerald-600 dark:text-emerald-400" />;
+            return <MessageCircle className="w-3 h-3 shrink-0 text-[var(--md-sys-color-secondary)]" />;
         }
-        return <Share2 className="w-3 h-3 shrink-0 text-blue-600 dark:text-blue-400" />;
+        return <Share2 className="w-3 h-3 shrink-0 text-[var(--md-sys-color-primary)]" />;
     };
 
     const formatShort = format
@@ -349,15 +351,15 @@ export interface PillarOption {
     accent: string;
 }
 
-const PILLAR_ACCENTS: Record<string, string> = {
-    blue: 'border-l-blue-500',
-    indigo: 'border-l-indigo-500',
-    violet: 'border-l-violet-500',
-    emerald: 'border-l-emerald-500',
-    teal: 'border-l-teal-500',
-    amber: 'border-l-amber-500',
-    rose: 'border-l-rose-500',
-    slate: 'border-l-slate-500',
+const PILLAR_ACCENT_COLORS: Record<string, string> = {
+    blue: 'var(--sparc-brand-blue)',
+    indigo: 'var(--md-sys-color-primary)',
+    violet: 'var(--sparc-brand-magenta)',
+    emerald: 'var(--sparc-brand-green)',
+    teal: 'var(--md-sys-color-secondary)',
+    amber: 'var(--sparc-brand-amber)',
+    rose: 'var(--md-sys-color-error)',
+    slate: 'var(--md-sys-color-outline)',
 };
 
 /**
@@ -369,10 +371,10 @@ export const usePillars = (): PillarOption[] => usePage<{ contentPillars?: Pilla
 export const pillarLabel = (key: string, pillars: PillarOption[]): string =>
     pillars.find((p) => p.key === key)?.label ?? key;
 
-const pillarAccent = (key: string, pillars: PillarOption[]): string => {
+const pillarAccentColor = (key: string, pillars: PillarOption[]): string => {
     const accent = pillars.find((p) => p.key === key)?.accent ?? 'slate';
 
-    return PILLAR_ACCENTS[accent] ?? PILLAR_ACCENTS.slate;
+    return PILLAR_ACCENT_COLORS[accent] ?? PILLAR_ACCENT_COLORS.slate;
 };
 
 export const PillarTag: React.FC<{
@@ -383,13 +385,13 @@ export const PillarTag: React.FC<{
 
     return (
         <span
+            style={{ borderLeftColor: pillarAccentColor(pillar, pillars) }}
             className={cn(
                 'inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-r-md border-l-2 bg-[var(--md-sys-color-surface-container-low)] text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] select-none',
-                pillarAccent(pillar, pillars),
                 className
             )}
         >
-            <Layers className="w-3 h-3 opacity-70 shrink-0" />
+            <Layers className="w-3 h-3 opacity-70 shrink-0" aria-hidden="true" />
             <span>{pillarLabel(pillar, pillars)}</span>
         </span>
     );
@@ -494,7 +496,7 @@ export const DeadlineBadge: React.FC<{
     );
 };
 
-export const ROLE_META: Record<UserRoleKey, { label: string; description: string }> = {
+export const ROLE_META: Record<SystemRoleKey, { label: string; description: string }> = {
     admin: { label: 'Administrator', description: 'Akses penuh sistem, pengguna & konfigurasi' },
     manager: { label: 'Kepala HUMAS', description: 'Approval konten, prioritas & pantau beban tim' },
     planner: { label: 'Content Planner', description: 'Rencana konten, kalender kegiatan & tugas' },
@@ -502,22 +504,52 @@ export const ROLE_META: Record<UserRoleKey, { label: string; description: string
     viewer: { label: 'Viewer Pimpinan', description: 'Akses baca dashboard, kalender & laporan' },
 };
 
-export const RoleBadge: React.FC<{ role: string; className?: string }> = ({ role, className }) => {
-    const key = (role in ROLE_META ? role : 'planner') as UserRoleKey;
-    const isElevated = key === 'admin' || key === 'manager';
+export function formatRoleLabel(role: string, customLabel?: string | null): string {
+    if (customLabel && customLabel.trim() !== '') {
+        return customLabel;
+    }
+    if (role in ROLE_META) {
+        return ROLE_META[role as SystemRoleKey].label;
+    }
+    const cleaned = role.replace(/[_-]+/g, ' ').trim();
+    if (!cleaned) {
+        return 'Peran Khusus';
+    }
+    return cleaned.replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+export const RoleBadge: React.FC<{
+    role: string;
+    label?: string | null;
+    isSystem?: boolean;
+    isSuperAdmin?: boolean;
+    className?: string;
+}> = ({ role, label, isSystem, isSuperAdmin, className }) => {
+    const isKnownSystem = role in ROLE_META;
+    const isElevated = Boolean(isSuperAdmin) || role === 'admin' || role === 'manager';
+    const isCustom = isSystem === false || (!isKnownSystem && !isElevated);
+    const displayLabel = formatRoleLabel(role, label);
 
     return (
         <span
             className={cn(
-                'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border select-none',
+                'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border select-none whitespace-nowrap',
                 isElevated
                     ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border-[var(--md-sys-color-primary)]/25'
-                    : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)]',
+                    : isCustom
+                      ? 'bg-[var(--md-sys-color-secondary-container)]/65 text-[var(--md-sys-color-on-secondary-container)] border-[var(--md-sys-color-secondary)]/25'
+                      : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)]',
                 className
             )}
         >
-            {isElevated ? <Shield className="w-3 h-3 shrink-0" /> : <UserCheck className="w-3 h-3 shrink-0" />}
-            <span>{ROLE_META[key].label}</span>
+            {isElevated ? (
+                <Shield className="w-3 h-3 shrink-0" aria-hidden="true" />
+            ) : isCustom ? (
+                <KeyRound className="w-3 h-3 shrink-0" aria-hidden="true" />
+            ) : (
+                <UserCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+            )}
+            <span>{displayLabel}</span>
         </span>
     );
 };

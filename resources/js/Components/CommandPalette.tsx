@@ -13,6 +13,7 @@ export interface CommandPaletteItem {
     icon: React.ComponentType<{ className?: string }>;
     badge?: number;
     active?: boolean;
+    onSelect?: () => void;
 }
 
 interface CommandPaletteProps {
@@ -72,6 +73,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
     const handleSelect = (item: CommandPaletteItem) => {
         onOpenChange(false);
+        if (item.onSelect) {
+            item.onSelect();
+            return;
+        }
         router.visit(item.href);
     };
 

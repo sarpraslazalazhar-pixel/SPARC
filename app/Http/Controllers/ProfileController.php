@@ -27,6 +27,7 @@ class ProfileController extends Controller
             'user' => [
                 'id' => (string) $user->id,
                 'name' => $user->name,
+                'username' => (string) ($user->username ?? ''),
                 'email' => $user->email,
                 'no_wa' => $user->no_wa ?? '',
                 'notify_browser' => (bool) ($user->notify_browser ?? true),
@@ -34,7 +35,10 @@ class ProfileController extends Controller
                 'notify_sound' => (bool) ($user->notify_sound ?? true),
                 'role' => (string) ($user->role ?: $user->primary_role ?: 'creator'),
                 'roleLabel' => $state['currentUser']['roleLabel'] ?? ucfirst($user->role ?? 'creator'),
+                'roles' => $state['currentUser']['roles'] ?? [],
+                'isSuperAdmin' => $state['isSuperAdmin'] ?? false,
                 'avatar' => $user->avatar,
+                'hasCustomAvatar' => ! empty($user->avatar),
                 'defaultAvatar' => 'https://ui-avatars.com/api/?name='.urlencode($user->name).'&background=1546D8&color=fff&size=128&bold=true',
                 'createdAt' => $user->created_at?->format('d M Y') ?? '',
             ],
@@ -49,8 +53,23 @@ class ProfileController extends Controller
         /** @var User $user */
         $user = $request->user();
 
+        if ($request->has('username')) {
+            $request->merge([
+                'username' => strtolower(trim((string) $request->input('username', ''))),
+            ]);
+        }
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:100'],
+            'username' => [
+                'sometimes',
+                'required',
+                'string',
+                'min:3',
+                'max:60',
+                'regex:/^[a-zA-Z0-9._-]+$/',
+                Rule::unique(User::class, 'username')->ignore($user->id),
+            ],
             'email' => [
                 'required',
                 'string',
@@ -66,6 +85,11 @@ class ProfileController extends Controller
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
         ], [
             'name.required' => 'Nama lengkap wajib diisi.',
+            'username.required' => 'Username wajib diisi.',
+            'username.min' => 'Username minimal 3 karakter.',
+            'username.max' => 'Username maksimal 60 karakter.',
+            'username.regex' => 'Username hanya boleh berisi huruf, angka, titik (.), garis bawah (_), dan tanda hubung (-).',
+            'username.unique' => 'Username ini sudah digunakan oleh personel lain.',
             'email.required' => 'Email kedinasan wajib diisi.',
             'email.email' => 'Format email tidak valid.',
             'email.unique' => 'Alamat email ini sudah digunakan oleh personel lain.',
@@ -75,6 +99,9 @@ class ProfileController extends Controller
         ]);
 
         $user->name = $validated['name'];
+        if (array_key_exists('username', $validated)) {
+            $user->username = strtolower(trim((string) $validated['username']));
+        }
         $user->email = $validated['email'];
         $user->no_wa = $validated['no_wa'] ?? null;
 
@@ -97,7 +124,7 @@ class ProfileController extends Controller
             $request,
             'success',
             'Profil Diperbarui',
-            'Informasi nama dan email akun Anda berhasil diperbarui.'
+            'Perubahan profil dan pengaturan akun Anda berhasil disimpan.'
         );
 
         return back();

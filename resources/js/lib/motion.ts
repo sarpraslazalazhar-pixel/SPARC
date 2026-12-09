@@ -71,37 +71,71 @@ export const backdropVariants: Variants = {
     initial: { opacity: 0 },
     animate: {
         opacity: 1,
-        transition: { duration: 0.18, ease: MD3_EASING.standard },
+        transition: { duration: 0.2, ease: MD3_EASING.standard },
     },
     exit: {
         opacity: 0,
-        transition: { duration: 0.14, ease: MD3_EASING.accelerate },
+        transition: { duration: 0.15, ease: MD3_EASING.accelerate },
     },
 };
 
 export const modalSurfaceVariants: Variants = {
     initial: {
         opacity: 0,
-        scale: 0.96,
-        y: 8,
+        scale: 0.93,
+        y: 16,
     },
     animate: {
         opacity: 1,
         scale: 1,
         y: 0,
         transition: {
-            duration: MD3_DURATION.dialogEnter,
+            type: 'spring',
+            stiffness: 400,
+            damping: 30,
+            mass: 0.82,
+        },
+    },
+    exit: {
+        opacity: 0,
+        scale: 0.96,
+        y: 8,
+        transition: {
+            duration: MD3_DURATION.dialogExit,
+            ease: MD3_EASING.accelerate,
+        },
+    },
+};
+
+export const popupStaggerVariants: Variants = {
+    initial: { opacity: 0 },
+    animate: {
+        opacity: 1,
+        transition: {
+            staggerChildren: 0.045,
+            delayChildren: 0.04,
+        },
+    },
+    exit: {
+        opacity: 0,
+        transition: { duration: 0.1 },
+    },
+};
+
+export const popupItemVariants: Variants = {
+    initial: { opacity: 0, y: 10 },
+    animate: {
+        opacity: 1,
+        y: 0,
+        transition: {
+            duration: 0.2,
             ease: MD3_EASING.decelerate,
         },
     },
     exit: {
         opacity: 0,
-        scale: 0.97,
         y: 4,
-        transition: {
-            duration: MD3_DURATION.dialogExit,
-            ease: MD3_EASING.accelerate,
-        },
+        transition: { duration: 0.1, ease: MD3_EASING.accelerate },
     },
 };
 

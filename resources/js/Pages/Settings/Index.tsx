@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
     Check,
@@ -7,20 +7,23 @@ import {
     ChevronDown,
     Clock,
     Copy,
-    ExternalLink,
     Layers,
+    Plug,
     RefreshCw,
     Save,
     Server,
     Sliders,
     Sparkles,
     Unlink,
+    Users,
 } from 'lucide-react';
-import { AppLayout } from '@/Layouts/AppLayout';
+import { AppLayout, type SharedWorkspaceProps } from '@/Layouts/AppLayout';
 import { PageHeader } from '@/Components/UI/PageHeader';
 import { Button } from '@/Components/UI/Button';
+import { ConfirmDialog } from '@/Components/UI/ConfirmDialog';
 import { Input } from '@/Components/UI/Input';
 import { AiProviderCard } from '@/Components/AiProviderCard';
+import { SecretInput } from '@/Components/Integrations/SecretInput';
 import { PillarManager } from '@/Components/PillarManager';
 import { PlatformChip } from '@/Components/UI/Semantics';
 import { useToast } from '@/Components/UI/Toast';
@@ -33,9 +36,13 @@ interface SettingsPageProps {
 }
 
 export default function SettingsIndex({ settings, inactivePillars }: SettingsPageProps) {
+    const { props } = usePage<SharedWorkspaceProps>();
+    const canViewIntegrations = Boolean(props.auth?.can?.viewIntegrations || props.auth?.can?.manageIntegrations);
     const { success: toastSuccess, error: toastError } = useToast();
     const [isSyncing, setIsSyncing] = useState(false);
+    const [isSyncingAccounts, setIsSyncingAccounts] = useState(false);
     const [isConnectingFb, setIsConnectingFb] = useState(false);
+    const [disconnectModalOpen, setDisconnectModalOpen] = useState(false);
     const [isDisconnectingIg, setIsDisconnectingIg] = useState(false);
     const [isTestingIg, setIsTestingIg] = useState(false);
     const [selectedCandidateId, setSelectedCandidateId] = useState(settings.instagram?.accountId ?? '');
@@ -69,9 +76,12 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
     });
     const [isTestingHaloApu, setIsTestingHaloApu] = useState(false);
     const haloApuForm = useForm({
+        is_enabled: settings.haloApu?.isEnabled ?? false,
         base_url: settings.haloApu?.baseUrl ?? '',
         api_token: '',
         webhook_secret: '',
+        clear_api_token: false,
+        clear_webhook_secret: false,
         auto_solve_on_publish: settings.haloApu?.autoSolveOnPublish ?? true,
     });
 
@@ -79,8 +89,17 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
         e.preventDefault();
         haloApuForm.patch('/settings/haloapu', {
             preserveScroll: true,
+            onSuccess: () => {
+                haloApuForm.setData((prev) => ({
+                    ...prev,
+                    api_token: '',
+                    webhook_secret: '',
+                    clear_api_token: false,
+                    clear_webhook_secret: false,
+                }));
+            },
             onError: () => {
-                toastError('Penyimpanan Gagal', 'Periksa URL Base HaloAPU.');
+                toastError('Penyimpanan Gagal', 'Periksa URL Base atau kredensial HaloAPU.');
             },
         });
     };
@@ -173,6 +192,13 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
         e.preventDefault();
         igForm.patch('/settings/instagram', {
             preserveScroll: true,
+            onSuccess: () => {
+                igForm.setData((prev) => ({
+                    ...prev,
+                    app_secret: '',
+                    access_token: '',
+                }));
+            },
             onError: () => {
                 toastError('Penyimpanan Gagal', 'Gagal menyimpan kredensial Instagram Graph API.');
             },
@@ -195,12 +221,10 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
     };
 
     const handleDisconnectInstagram = () => {
-        if (!confirm('Apakah Anda yakin ingin memutuskan integrasi akun Instagram ini dari SPARC?')) {
-            return;
-        }
         setIsDisconnectingIg(true);
         router.delete('/settings/instagram/disconnect', {
             preserveScroll: true,
+            onSuccess: () => setDisconnectModalOpen(false),
             onFinish: () => setIsDisconnectingIg(false),
         });
     };
@@ -242,6 +266,21 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
         );
     };
 
+    const handleSyncHumasAccounts = () => {
+        setIsSyncingAccounts(true);
+        router.post(
+            '/settings/haloapu/sync-accounts',
+            {},
+            {
+                preserveScroll: true,
+                onError: () => {
+                    toastError('Sinkronisasi Akun Gagal', 'Koneksi REST API HALO APU sedang tidak merespons.');
+                },
+                onFinish: () => setIsSyncingAccounts(false),
+            }
+        );
+    };
+
     return (
         <AppLayout title="System Settings">
             <Head title="Settings - SPARC" />
@@ -249,6 +288,17 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
             <PageHeader
                 title="System Settings"
                 subtitle="Konfigurasi parameter operasional SPARC v3, standar taksonomi komunikasi, dan pemantauan integrasi REST API HALO APU"
+                actions={
+                    canViewIntegrations ? (
+                        <Link
+                            href="/integrations"
+                            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors focus-visible:transition-none"
+                        >
+                            <Plug className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Konektor Kustom</span>
+                        </Link>
+                    ) : undefined
+                }
             />
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -399,30 +449,63 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                         </div>
 
                         {/* Configuration Form */}
-                        <form onSubmit={handleSaveHaloApu} className="space-y-3.5">
+                        <form onSubmit={handleSaveHaloApu} className="space-y-3.5" noValidate>
+                            <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)]">
+                                <div className="space-y-0.5">
+                                    <span className="text-xs font-bold text-[var(--md-sys-color-on-surface)] block">
+                                        Aktifkan Integrasi HaloAPU
+                                    </span>
+                                    <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)] block">
+                                        Sinkronkan permohonan publikasi dan webhook status tiket secara otomatis.
+                                    </span>
+                                </div>
+                                <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={haloApuForm.data.is_enabled}
+                                    aria-label="Aktifkan integrasi HaloAPU"
+                                    onClick={() => haloApuForm.setData('is_enabled', !haloApuForm.data.is_enabled)}
+                                    className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors duration-150 focus-visible:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2 ${
+                                        haloApuForm.data.is_enabled
+                                            ? 'bg-[var(--md-sys-color-primary-filled)]'
+                                            : 'bg-[var(--md-sys-color-outline)]'
+                                    }`}
+                                >
+                                    <span
+                                        className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-[var(--md-sys-color-on-primary)] shadow transition-transform duration-150 ${
+                                            haloApuForm.data.is_enabled ? 'translate-x-5' : 'translate-x-0'
+                                        }`}
+                                    />
+                                </button>
+                            </div>
+
                             <Input
                                 label="Base URL HaloAPU"
-                                placeholder="http://localhost:8001 atau https://haloapu.id"
+                                placeholder="https://haloapu.id"
                                 value={haloApuForm.data.base_url}
                                 onChange={(e) => haloApuForm.setData('base_url', e.target.value)}
                                 error={haloApuForm.errors.base_url}
                             />
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <Input
-                                    type="password"
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                <SecretInput
                                     label="API Bearer Token"
-                                    placeholder={settings.haloApu?.isEnabled ? 'Tersimpan (terenkripsi)' : 'Salin dari HaloAPU'}
                                     value={haloApuForm.data.api_token}
-                                    onChange={(e) => haloApuForm.setData('api_token', e.target.value)}
+                                    onChange={(val) => haloApuForm.setData('api_token', val)}
+                                    hasStoredSecret={Boolean(settings.haloApu?.hasApiToken)}
+                                    clearChecked={haloApuForm.data.clear_api_token}
+                                    onClearChange={(next) => haloApuForm.setData('clear_api_token', next)}
+                                    placeholder="Salin dari HaloAPU"
                                     error={haloApuForm.errors.api_token}
                                 />
-                                <Input
-                                    type="password"
+                                <SecretInput
                                     label="Webhook HMAC Secret"
-                                    placeholder={settings.haloApu?.isEnabled ? 'Tersimpan (terenkripsi)' : 'Salin dari HaloAPU'}
                                     value={haloApuForm.data.webhook_secret}
-                                    onChange={(e) => haloApuForm.setData('webhook_secret', e.target.value)}
+                                    onChange={(val) => haloApuForm.setData('webhook_secret', val)}
+                                    hasStoredSecret={Boolean(settings.haloApu?.hasWebhookSecret)}
+                                    clearChecked={haloApuForm.data.clear_webhook_secret}
+                                    onClearChange={(next) => haloApuForm.setData('clear_webhook_secret', next)}
+                                    placeholder="Salin dari HaloAPU"
                                     error={haloApuForm.errors.webhook_secret}
                                 />
                             </div>
@@ -442,7 +525,7 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                 <input
                                     id="haloapu-auto-solve"
                                     type="checkbox"
-                                    className="h-4 w-4 rounded accent-[var(--md-sys-color-primary)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1"
+                                    className="h-4 w-4 rounded accent-[var(--md-sys-color-primary)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
                                     checked={haloApuForm.data.auto_solve_on_publish}
                                     onChange={(e) => haloApuForm.setData('auto_solve_on_publish', e.target.checked)}
                                 />
@@ -488,17 +571,30 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                 </span>
                             </div>
 
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="md"
-                                className="w-full justify-center"
-                                isLoading={isSyncing}
-                                icon={<RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
-                                onClick={handleSyncHaloApu}
-                            >
-                                Sinkronisasi Tiket HALO APU Sekarang
-                            </Button>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="md"
+                                    className="w-full justify-center"
+                                    isLoading={isSyncing}
+                                    icon={<RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
+                                    onClick={handleSyncHaloApu}
+                                >
+                                    Sinkronisasi Tiket HALO APU
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="md"
+                                    className="w-full justify-center"
+                                    isLoading={isSyncingAccounts}
+                                    icon={<Users className="w-3.5 h-3.5" aria-hidden="true" />}
+                                    onClick={handleSyncHumasAccounts}
+                                >
+                                    Sinkronkan Akun HUMAS
+                                </Button>
+                            </div>
 
                             <div className="space-y-2 pt-2">
                                 <h4 className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
@@ -557,7 +653,7 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                         size="sm"
                                         className="text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/50"
                                         isLoading={isDisconnectingIg}
-                                        onClick={handleDisconnectInstagram}
+                                        onClick={() => setDisconnectModalOpen(true)}
                                         title="Putuskan akun Instagram"
                                     >
                                         <Unlink className="w-3 h-3" aria-hidden="true" /> Putuskan
@@ -797,7 +893,10 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                 <div className="flex items-start gap-1.5 pt-0.5 text-[11px] text-[var(--md-sys-color-on-surface-muted)] leading-normal">
                                     <AlertCircle className="w-3.5 h-3.5 text-[var(--md-sys-color-tertiary)] shrink-0 mt-0.5" aria-hidden="true" />
                                     <span>
-                                        Pastikan di Meta Developers (<em>Pengaturan ke Dasar</em>) terisi <strong>Domain:</strong> <code>localhost</code> dan platform <strong>Situs Web:</strong> <code>http://localhost:8000/</code>.
+                                        Pastikan di Meta Developers (<em>Pengaturan Dasar</em>) terisi <strong>Domain:</strong>{' '}
+                                        <code>{typeof window !== 'undefined' ? window.location.hostname : 'domain-sparc'}</code> dan platform{' '}
+                                        <strong>Situs Web:</strong>{' '}
+                                        <code>{typeof window !== 'undefined' ? `${window.location.origin}/` : '/'}</code>.
                                     </span>
                                 </div>
                             </div>
@@ -839,19 +938,21 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                             </button>
                                         )}
                                     </div>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                                         <Input
                                             label="Meta App ID"
                                             placeholder="Contoh: 123456789012345"
                                             value={igForm.data.app_id}
                                             onChange={(e) => igForm.setData('app_id', e.target.value)}
+                                            error={igForm.errors.app_id}
                                         />
-                                        <Input
-                                            type="password"
+                                        <SecretInput
                                             label="Meta App Secret"
-                                            placeholder={settings.instagram?.hasAppSecret ? 'Tersimpan (terenkripsi), isi untuk mengganti' : 'Contoh: a1b2c3d4e5f6…'}
                                             value={igForm.data.app_secret}
-                                            onChange={(e) => igForm.setData('app_secret', e.target.value)}
+                                            onChange={(val) => igForm.setData('app_secret', val)}
+                                            hasStoredSecret={Boolean(settings.instagram?.hasAppSecret)}
+                                            placeholder="Contoh: a1b2c3d4e5f6…"
+                                            error={igForm.errors.app_secret}
                                         />
                                     </div>
                                 </div>
@@ -902,23 +1003,25 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                             </div>
 
                             {/* Prominent Action Button */}
-                            <button
+                            <Button
                                 type="button"
+                                variant="primary"
+                                size="lg"
+                                className="w-full justify-center"
+                                isLoading={isConnectingFb}
                                 onClick={handleFacebookLogin}
-                                disabled={isConnectingFb}
-                                className="w-full h-10 px-4 rounded-lg font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 bg-[var(--md-sys-color-primary-filled)] hover:bg-[var(--md-sys-color-primary-hover)] text-[var(--md-sys-color-on-primary)] shadow-[var(--md-elevation-1)] hover:shadow-[var(--md-elevation-2)] active:scale-[0.99] transition-[background-color,box-shadow,transform] duration-150 motion-reduce:transition-none motion-reduce:transform-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2 focus-visible:transition-none"
+                                icon={
+                                    <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+                                    </svg>
+                                }
                             >
-                                <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-                                </svg>
-                                <span>
-                                    {isConnectingFb
-                                        ? 'Menghubungkan ke Meta…'
-                                        : settings.instagram?.connected
-                                        ? 'Perbarui Otorisasi Meta (Ganti Akun)'
-                                        : 'Hubungkan via Facebook Login'}
-                                </span>
-                            </button>
+                                {isConnectingFb
+                                    ? 'Menghubungkan ke Meta…'
+                                    : settings.instagram?.connected
+                                      ? 'Perbarui Otorisasi Meta (Ganti Akun)'
+                                      : 'Hubungkan via Facebook Login'}
+                            </Button>
                         </div>
 
                         {/* Collapsible Advanced: Manual Token Fallback */}
@@ -933,14 +1036,16 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                     placeholder="Contoh: 17841400000000000"
                                     value={igForm.data.account_id}
                                     onChange={(e) => igForm.setData('account_id', e.target.value)}
+                                    error={igForm.errors.account_id}
                                 />
 
-                                <Input
-                                    type="password"
+                                <SecretInput
                                     label="Meta User / Page Access Token"
-                                    placeholder={settings.instagram?.hasAccessToken ? 'Tersimpan (terenkripsi), isi untuk mengganti' : 'EAA…'}
                                     value={igForm.data.access_token}
-                                    onChange={(e) => igForm.setData('access_token', e.target.value)}
+                                    onChange={(val) => igForm.setData('access_token', val)}
+                                    hasStoredSecret={Boolean(settings.instagram?.hasAccessToken)}
+                                    placeholder="EAA…"
+                                    error={igForm.errors.access_token}
                                 />
 
                                 <div className="pt-2 flex items-center gap-2">
@@ -1006,6 +1111,21 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                     </div>
                 </div>
             </div>
+
+            <ConfirmDialog
+                isOpen={disconnectModalOpen}
+                onClose={() => !isDisconnectingIg && setDisconnectModalOpen(false)}
+                onConfirm={handleDisconnectInstagram}
+                title="Putuskan Koneksi Instagram"
+                description={
+                    settings.instagram?.username
+                        ? `Integrasi akun @${settings.instagram.username} akan diputuskan dari SPARC. Anda dapat menghubungkannya kembali melalui otorisasi Meta.`
+                        : 'Integrasi akun Instagram saat ini akan diputuskan dari SPARC.'
+                }
+                confirmLabel="Putuskan Akun"
+                variant="danger"
+                isLoading={isDisconnectingIg}
+            />
         </AppLayout>
     );
 }

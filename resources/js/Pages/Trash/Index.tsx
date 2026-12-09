@@ -7,7 +7,7 @@ import {
     AlertTriangle,
     FileText,
     Inbox,
-    Grid3x3,
+    Image as ImageIcon,
     Calendar,
     User,
 } from 'lucide-react';
@@ -92,7 +92,7 @@ export default function TrashIndex({ sessionTrash = [] }: TrashPageProps) {
             case 'incoming_ticket':
                 return <Inbox className="w-4 h-4 text-[var(--md-sys-color-tertiary)]" aria-hidden="true" />;
             case 'grid_slot':
-                return <Grid3x3 className="w-4 h-4 text-[var(--md-sys-color-secondary)]" aria-hidden="true" />;
+                return <ImageIcon className="w-4 h-4 text-[var(--md-sys-color-secondary)]" aria-hidden="true" />;
         }
     };
 
@@ -103,7 +103,7 @@ export default function TrashIndex({ sessionTrash = [] }: TrashPageProps) {
             case 'incoming_ticket':
                 return <Badge variant="warning">Tiket HaloAPU</Badge>;
             case 'grid_slot':
-                return <Badge variant="success">Slot Grid</Badge>;
+                return <Badge variant="success">Aset Visual</Badge>;
         }
     };
 
@@ -150,7 +150,7 @@ export default function TrashIndex({ sessionTrash = [] }: TrashPageProps) {
                                 Keranjang sampah bersih
                             </p>
                             <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-1">
-                                Tidak ada draf konten, tiket, atau slot grid yang sedang berada di Trash.
+                                Tidak ada draf konten, tiket, atau aset visual yang sedang berada di Trash.
                             </p>
                             <Link
                                 href="/content"

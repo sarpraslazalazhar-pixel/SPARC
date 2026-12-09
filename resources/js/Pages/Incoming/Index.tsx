@@ -23,6 +23,11 @@ import {
     XCircle,
 } from 'lucide-react';
 import { AppLayout } from '@/Layouts/AppLayout';
+import {
+    InstagramRecentPicker,
+    fetchRecentInstagramMedia,
+    type RecentIgMediaItem,
+} from '@/Components/Content/BulkPublishModal';
 import { Button } from '@/Components/UI/Button';
 import { Badge } from '@/Components/UI/Badge';
 import { PageHeader } from '@/Components/UI/PageHeader';
@@ -127,6 +132,10 @@ export default function IncomingIndex({
     const [deliverUrl, setDeliverUrl] = useState('');
     const [deliverCatatan, setDeliverCatatan] = useState('');
     const [isDelivering, setIsDelivering] = useState(false);
+    const [showDeliverIgPicker, setShowDeliverIgPicker] = useState(false);
+    const [deliverIgMedia, setDeliverIgMedia] = useState<RecentIgMediaItem[]>([]);
+    const [isLoadingDeliverIg, setIsLoadingDeliverIg] = useState(false);
+    const [deliverIgError, setDeliverIgError] = useState<string | null>(null);
     const [activeTab, setActiveTab] = useState<string>('all');
     const [statusFilter, setStatusFilter] = useState<string>('all');
     const [searchQuery, setSearchQuery] = useState('');
@@ -291,6 +300,30 @@ export default function IncomingIndex({
                 onFinish: () => setIsReplying(false),
             }
         );
+    };
+
+    const loadDeliverRecentIg = async (force = false) => {
+        setIsLoadingDeliverIg(true);
+        setDeliverIgError(null);
+        try {
+            const media = await fetchRecentInstagramMedia(force);
+            setDeliverIgMedia(media);
+        } catch {
+            setDeliverIgError('Tidak dapat memuat postingan Instagram terbaru. Anda tetap dapat menempel tautan secara manual.');
+        } finally {
+            setIsLoadingDeliverIg(false);
+        }
+    };
+
+    const handleToggleDeliverIgPicker = () => {
+        if (showDeliverIgPicker) {
+            setShowDeliverIgPicker(false);
+            return;
+        }
+        setShowDeliverIgPicker(true);
+        if (deliverIgMedia.length === 0 && !isLoadingDeliverIg) {
+            void loadDeliverRecentIg(false);
+        }
     };
 
     const handleConfirmDeliver = () => {
@@ -942,6 +975,7 @@ export default function IncomingIndex({
                                                 onClick={() => {
                                                     setDeliverUrl('');
                                                     setDeliverCatatan('');
+                                                    setShowDeliverIgPicker(false);
                                                     setDeliverModalOpen(true);
                                                 }}
                                             >
@@ -1130,17 +1164,48 @@ export default function IncomingIndex({
                 onClose={() => setDeliverModalOpen(false)}
                 title={`Kirim Hasil Produksi (Solve): #${selectedTicket?.haloapuTicketId}`}
                 description="Tandai tiket telah selesai dikerjakan dan kirim tautan hasil publikasi/desain ke pemohon untuk ditinjau."
-                maxWidth="md"
+                maxWidth="lg"
             >
                 <div className="space-y-4">
-                    <Input
-                        label="Tautan Hasil Publikasi / Desain (URL)"
-                        required
-                        type="url"
-                        placeholder="https://instagram.com/p/... atau link Google Drive / Figma"
-                        value={deliverUrl}
-                        onChange={(e) => setDeliverUrl(e.target.value)}
-                    />
+                    <div className="space-y-2">
+                        <div className="flex flex-col sm:flex-row sm:items-end gap-2">
+                            <div className="flex-1 min-w-0">
+                                <Input
+                                    label="Tautan Hasil Publikasi / Desain (URL)"
+                                    required
+                                    reserveHelperSpace={false}
+                                    type="url"
+                                    placeholder="https://instagram.com/p/... atau link Google Drive / Figma"
+                                    value={deliverUrl}
+                                    onChange={(e) => setDeliverUrl(e.target.value)}
+                                />
+                            </div>
+                            <Button
+                                type="button"
+                                variant={showDeliverIgPicker ? 'secondary' : 'outline'}
+                                size="md"
+                                className="shrink-0 whitespace-nowrap"
+                                icon={<ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />}
+                                onClick={handleToggleDeliverIgPicker}
+                            >
+                                {showDeliverIgPicker ? 'Tutup Daftar IG' : 'Pilih Postingan IG Terbaru'}
+                            </Button>
+                        </div>
+
+                        {showDeliverIgPicker && (
+                            <InstagramRecentPicker
+                                media={deliverIgMedia}
+                                isLoading={isLoadingDeliverIg}
+                                errorMessage={deliverIgError}
+                                selectedPermalink={deliverUrl}
+                                onRefresh={() => void loadDeliverRecentIg(true)}
+                                onSelect={(post) => {
+                                    setDeliverUrl(post.permalink);
+                                    setShowDeliverIgPicker(false);
+                                }}
+                            />
+                        )}
+                    </div>
                     <Textarea
                         label="Catatan Pengiriman (Opsional)"
                         rows={2}

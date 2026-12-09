@@ -4,6 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\ContentItem;
 use App\Models\HaloApuTicket;
+use App\Models\User;
+use App\Policies\TeamPolicy;
+use App\Rules\SafeExternalUrl;
 use App\Services\HaloApuClientService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,11 +20,22 @@ class HaloApuOperationsController extends Controller
         protected HaloApuClientService $haloApuService
     ) {}
 
+    private function authorizeTicketManagement(Request $request): void
+    {
+        /** @var User|null $user */
+        $user = $request->user();
+        if ($user === null || ! TeamPolicy::userHasPermission($user, 'tickets.manage')) {
+            abort(403, 'Peran Anda tidak memiliki izin mengelola tiket HaloAPU.');
+        }
+    }
+
     /**
      * Convert an incoming HaloApuTicket into an Eloquent ContentItem.
      */
     public function convertTicket(Request $request, string $id): RedirectResponse
     {
+        $this->authorizeTicketManagement($request);
+
         $hat = HaloApuTicket::where('id', $id)
             ->orWhere('haloapu_ticket_id', $id)
             ->firstOrFail();
@@ -101,6 +115,8 @@ class HaloApuOperationsController extends Controller
      */
     public function ignoreTicket(Request $request, string $id): RedirectResponse
     {
+        $this->authorizeTicketManagement($request);
+
         $hat = HaloApuTicket::where('id', $id)
             ->orWhere('haloapu_ticket_id', $id)
             ->firstOrFail();
@@ -118,7 +134,7 @@ class HaloApuOperationsController extends Controller
         }
 
         if ($validated['action'] === 'reject') {
-            $catatan = $validated['catatan'] ?: 'Pengajuan ditolak oleh Tim Humas.';
+            $catatan = ($validated['catatan'] ?? null) ?: 'Pengajuan ditolak oleh Tim Humas.';
             $hat->update([
                 'sync_status' => 'ignored',
                 'haloapu_status' => 'reject',
@@ -141,6 +157,8 @@ class HaloApuOperationsController extends Controller
      */
     public function replyTicket(Request $request, string $id): RedirectResponse
     {
+        $this->authorizeTicketManagement($request);
+
         $hat = HaloApuTicket::where('id', $id)
             ->orWhere('haloapu_ticket_id', $id)
             ->firstOrFail();
@@ -166,6 +184,8 @@ class HaloApuOperationsController extends Controller
      */
     public function updateRemoteStatus(Request $request, string $id): RedirectResponse
     {
+        $this->authorizeTicketManagement($request);
+
         $hat = HaloApuTicket::where('id', $id)
             ->orWhere('haloapu_ticket_id', $id)
             ->firstOrFail();
@@ -175,7 +195,7 @@ class HaloApuOperationsController extends Controller
             'catatan' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $this->haloApuService->pushTicketStatus($hat, $validated['status'], $validated['catatan']);
+        $this->haloApuService->pushTicketStatus($hat, $validated['status'], $validated['catatan'] ?? null);
 
         WorkspaceV3Controller::flashToast(
             $request,
@@ -192,29 +212,39 @@ class HaloApuOperationsController extends Controller
      */
     public function deliverResult(Request $request, string $id): RedirectResponse
     {
+        $this->authorizeTicketManagement($request);
+
         $hat = HaloApuTicket::where('id', $id)
             ->orWhere('haloapu_ticket_id', $id)
             ->firstOrFail();
 
         $validated = $request->validate([
-            'deliverable_url' => ['required', 'url', 'max:500'],
+            'deliverable_url' => ['required', 'url:http,https', 'max:500', new SafeExternalUrl],
             'catatan' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $note = $validated['catatan'] ?: "Hasil karya diserahkan oleh Tim HUMAS: {$validated['deliverable_url']}";
-        $this->haloApuService->pushTicketStatus($hat, 'solve', $note, $validated['deliverable_url']);
+        $deliverableUrl = trim((string) $validated['deliverable_url']);
+        $note = ($validated['catatan'] ?? null) ?: "Hasil karya diserahkan oleh Tim HUMAS: {$deliverableUrl}";
+        $this->haloApuService->pushTicketStatus($hat, 'solve', $note, $deliverableUrl);
 
-        $hat->update([
-            'haloapu_status' => 'solve',
-            'deliverable_url' => $validated['deliverable_url'],
-            'sync_status' => 'converted',
-        ]);
+        $contentItem = $this->haloApuService->deliverTicketToContentItem(
+            $hat,
+            $deliverableUrl,
+            auth()->user()?->name
+        );
+
+        if ($request->hasSession()) {
+            $overrides = (array) $request->session()->get('sparc.ticket_overrides', []);
+            $overrides[(string) $id] = 'converted';
+            $overrides[$hat->haloapu_ticket_id] = 'converted';
+            $request->session()->put('sparc.ticket_overrides', $overrides);
+        }
 
         WorkspaceV3Controller::flashToast(
             $request,
             'success',
             'Hasil Dikirim ke Pemohon',
-            "Tiket #{$hat->haloapu_ticket_id} diselesaikan (solve) dengan tautan hasil."
+            "Tiket #{$hat->haloapu_ticket_id} diselesaikan (solve) dan ditautkan ke {$contentItem->content_id}."
         );
 
         return back();
@@ -225,6 +255,8 @@ class HaloApuOperationsController extends Controller
      */
     public function proxyAttachment(Request $request, string $id, string $attachmentId): Response|StreamedResponse
     {
+        $this->authorizeTicketManagement($request);
+
         $hat = HaloApuTicket::where('id', $id)
             ->orWhere('haloapu_ticket_id', $id)
             ->firstOrFail();
@@ -237,6 +269,8 @@ class HaloApuOperationsController extends Controller
      */
     public function saveAttachmentToAssets(Request $request, string $id, string $attachmentId): RedirectResponse
     {
+        $this->authorizeTicketManagement($request);
+
         $hat = HaloApuTicket::where('id', $id)
             ->orWhere('haloapu_ticket_id', $id)
             ->firstOrFail();

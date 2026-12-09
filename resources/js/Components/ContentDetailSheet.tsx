@@ -44,12 +44,12 @@ import {
     WORKFLOW_STATUS_META,
     type CanonicalWorkflowStatus,
 } from '@/Components/UI/Semantics';
-import { Sheet } from '@/Components/UI/Sheet';
 import { Tabs } from '@/Components/UI/Tabs';
 import { Textarea } from '@/Components/UI/Textarea';
 import { useToast } from '@/Components/UI/Toast';
 import type { SparcContentItem, SparcTeamMember } from '@/types/sparc';
 import { analyzeDraft, analyzePost } from '@/lib/aiAnalysis';
+import { safeExternalHref } from '@/lib/urlSafety';
 import type { AiReviewResult } from '@/types/aiAnalysis';
 
 interface ContentDetailSheetProps {
@@ -270,7 +270,13 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
     const canonicalStatus = normalizeWorkflowStatus(item.status);
     const statusMeta = WORKFLOW_STATUS_META[canonicalStatus];
     const StatusIcon = statusMeta.icon;
-    const currentRole = props.auth?.user?.role;
+    const canTransitionWorkflow = Boolean(can?.editContent || can?.approveContent || can?.publishContent || can?.managePublishing);
+    const canPublishStatus = Boolean(can?.publishContent || can?.managePublishing);
+    const safeResultDesignUrl = safeExternalHref(item.resultDesignUrl);
+    const safePublishedUrl = safeExternalHref(item.publishedUrl);
+    const safeEditRefDesignUrl = safeExternalHref(editForm.data.ref_design_url);
+    const safeEditResultDesignUrl = safeExternalHref(editForm.data.result_design_url);
+    const safeEditPublishedUrl = safeExternalHref(editForm.data.published_url);
 
     const handleStatusChange = (
         nextStatus: CanonicalWorkflowStatus,
@@ -552,7 +558,7 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
 
     return (
         <>
-            <Sheet
+            <Modal
                 isOpen={Boolean(item)}
                 onClose={onClose}
                 eyebrow={
@@ -564,18 +570,18 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                             </span>
                         )}
                         <span className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
-                            • Rincian Konten
+                            Rincian Konten
                         </span>
                     </div>
                 }
                 title={item.title}
-                width="2xl"
+                maxWidth="3xl"
             >
                 <div className="space-y-4">
                     {/* Compact Bento Summary Card */}
                     <div className="rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)]/60 p-3.5 space-y-3">
                         <div className="flex flex-wrap items-center gap-1.5">
-                            {currentRole && currentRole !== 'viewer' ? (
+                            {canTransitionWorkflow ? (
                                 <label
                                     title="Ubah tahap alur konten"
                                     className="relative inline-flex items-center"
@@ -602,9 +608,7 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                                         (statusKey === 'ready_to_publish' &&
                                                             !can?.approveContent) ||
                                                         (statusKey === 'published' &&
-                                                            !['admin', 'manager', 'creator'].includes(
-                                                                currentRole ?? ''
-                                                            ))
+                                                            !canPublishStatus)
                                                     }
                                                 >
                                                     {WORKFLOW_STATUS_META[statusKey].label}
@@ -782,9 +786,9 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                         </p>
                                     </div>
                                 </div>
-                                {item.resultDesignUrl && (
+                                {safeResultDesignUrl && (
                                     <a
-                                        href={item.resultDesignUrl}
+                                        href={safeResultDesignUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--md-sys-color-primary-filled)] hover:bg-[var(--md-sys-color-primary-hover)] text-[var(--md-sys-color-on-primary)] shadow-[var(--md-elevation-1)] shrink-0 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2"
@@ -838,9 +842,9 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                         </p>
                                     </div>
                                 </div>
-                                {item.resultDesignUrl && (
+                                {safeResultDesignUrl && (
                                     <a
-                                        href={item.resultDesignUrl}
+                                        href={safeResultDesignUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] hover:opacity-92 shadow-[var(--md-elevation-1)] shrink-0 transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2"
@@ -957,9 +961,9 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                         </p>
                                     </div>
                                 </div>
-                                {item.resultDesignUrl && (
+                                {safeResultDesignUrl && (
                                     <a
-                                        href={item.resultDesignUrl}
+                                        href={safeResultDesignUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-secondary)] hover:opacity-92 shadow-[var(--md-elevation-1)] shrink-0 transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2"
@@ -1011,9 +1015,9 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                 </div>
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
-                                {item.resultDesignUrl && (
+                                {safeResultDesignUrl && (
                                     <a
-                                        href={item.resultDesignUrl}
+                                        href={safeResultDesignUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--md-sys-color-outline-variant)] text-xs font-medium text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
@@ -1022,9 +1026,9 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                         <span>File Video</span>
                                     </a>
                                 )}
-                                {item.publishedUrl && (
+                                {safePublishedUrl && (
                                     <a
-                                        href={item.publishedUrl}
+                                        href={safePublishedUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-secondary)] text-xs font-semibold hover:opacity-92 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-2"
@@ -1250,9 +1254,9 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                             onChange={(e) => editForm.setData('ref_design_url', e.target.value)}
                                             disabled={!can?.editContent}
                                         />
-                                        {editForm.data.ref_design_url && (
+                                        {safeEditRefDesignUrl && (
                                             <a
-                                                href={editForm.data.ref_design_url}
+                                                href={safeEditRefDesignUrl}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
                                                 className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
@@ -1271,9 +1275,9 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                             onChange={(e) => editForm.setData('result_design_url', e.target.value)}
                                             disabled={!can?.editContent}
                                         />
-                                        {editForm.data.result_design_url && (
+                                        {safeEditResultDesignUrl && (
                                             <a
-                                                href={editForm.data.result_design_url}
+                                                href={safeEditResultDesignUrl}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
                                                 className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
@@ -1294,9 +1298,9 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                             onChange={(e) => editForm.setData('published_url', e.target.value)}
                                             disabled={!can?.editContent}
                                         />
-                                        {editForm.data.published_url && (
+                                        {safeEditPublishedUrl && (
                                             <a
-                                                href={editForm.data.published_url}
+                                                href={safeEditPublishedUrl}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
                                                 className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-[var(--md-sys-color-secondary)] hover:underline rounded outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
@@ -2036,7 +2040,7 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                         </div>
                     )}
                 </div>
-            </Sheet>
+            </Modal>
 
             {/* Destructive Delete Confirmation Modal */}
             <Modal

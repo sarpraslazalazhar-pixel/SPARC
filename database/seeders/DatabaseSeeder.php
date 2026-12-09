@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Services\RbacService;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -15,9 +16,12 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        $this->call(RbacSeeder::class);
+
         $accounts = [
             [
                 'email' => 'test@example.com',
+                'username' => 'test',
                 'name' => 'Test User',
                 'password' => bcrypt('password'),
                 'role' => 'admin',
@@ -25,6 +29,7 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'email' => 'bayu@alazharpeduli.or.id',
+                'username' => 'bayu',
                 'name' => 'Bayu Juni Setiawan',
                 'password' => bcrypt('password'),
                 'role' => 'manager',
@@ -32,6 +37,7 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'email' => 'ana@alazharpeduli.or.id',
+                'username' => 'ana',
                 'name' => 'Fitri Ana Wulandari',
                 'password' => bcrypt('password'),
                 'role' => 'creator',
@@ -39,6 +45,7 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'email' => 'risda@alazharpeduli.or.id',
+                'username' => 'risda',
                 'name' => 'Risdawati',
                 'password' => bcrypt('password'),
                 'role' => 'creator',
@@ -46,6 +53,7 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'email' => 'fauzi@alazharpeduli.or.id',
+                'username' => 'fauzi',
                 'name' => 'Fauzi Arif Suhada',
                 'password' => bcrypt('password'),
                 'role' => 'creator',
@@ -53,6 +61,7 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'email' => 'rosyadi@alazharpeduli.or.id',
+                'username' => 'rosyadi',
                 'name' => 'Rosyadi',
                 'password' => bcrypt('password'),
                 'role' => 'creator',
@@ -60,6 +69,7 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'email' => 'nopen@alazharpeduli.or.id',
+                'username' => 'nopen',
                 'name' => 'Nopen Setiawan',
                 'password' => bcrypt('password'),
                 'role' => 'creator',
@@ -67,6 +77,7 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'email' => 'nadhila@alazharpeduli.or.id',
+                'username' => 'nadhila',
                 'name' => 'Nadhilah Amalia Sifa',
                 'password' => bcrypt('password'),
                 'role' => 'creator',
@@ -77,5 +88,7 @@ class DatabaseSeeder extends Seeder
         foreach ($accounts as $acc) {
             User::updateOrCreate(['email' => $acc['email']], $acc);
         }
+
+        RbacService::backfillUsers();
     }
 }

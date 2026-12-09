@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
+    ArrowLeft,
     Calendar as CalendarIcon,
     CalendarRange,
     ChevronLeft,
@@ -16,6 +17,7 @@ import {
     Send,
     Sparkles,
     Trash2,
+    User,
     Wrench,
 } from 'lucide-react';
 import { InstagramIcon } from '@/Components/Icons';
@@ -32,10 +34,13 @@ import {
     PriorityBadge,
     StatusChip,
 } from '@/Components/UI/Semantics';
-import { Sheet } from '@/Components/UI/Sheet';
 import { Textarea } from '@/Components/UI/Textarea';
 import { useToast } from '@/Components/UI/Toast';
 import { runChunkedInstagramSync, runQuickNewPostCheck } from '@/lib/instagramSync';
+import {
+    applyPendingKanbanPatches,
+    subscribeKanbanQueue,
+} from '@/lib/kanbanMutationQueue';
 import { cn } from '@/lib/utils';
 import type {
     InstitutionalActivity,
@@ -208,18 +213,23 @@ export default function CalendarIndex({
     const [layerFilter, setLayerFilter] = useState<'all' | CalendarLayer | 'risk'>('all');
     const [platformFilter, setPlatformFilter] = useState('all');
 
+    const [selectedDayDate, setSelectedDayDate] = useState<string | null>(null);
     const [selectedEntry, setSelectedEntry] = useState<UnifiedCalendarEntry | null>(null);
+    const [detailReturnDayDate, setDetailReturnDayDate] = useState<string | null>(null);
     const [rescheduleModalOpen, setRescheduleModalOpen] = useState(false);
     const [targetRescheduleDate, setTargetRescheduleDate] = useState(today);
     const [isRescheduling, setIsRescheduling] = useState(false);
 
-    const [activityModalOpen, setActivityModalOpen] = useState(false);
-    const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
     const [selectedCellDate, setSelectedCellDate] = useState<string>(today);
     const [quickCreateModalOpen, setQuickCreateModalOpen] = useState(false);
+    const [quickCreateReturnDayDate, setQuickCreateReturnDayDate] = useState<string | null>(null);
     const [quickCreateTab, setQuickCreateTab] = useState<'activity' | 'schedule'>('activity');
     const [deleteModalOpen, setDeleteModalOpen] = useState(false);
     const [isDeletingEntry, setIsDeletingEntry] = useState(false);
+
+    const canCreateActivity = Boolean(can?.manageActivities);
+    const canCreateSchedule = Boolean(can?.editContent || can?.manageActivities);
+    const canAddOnCalendar = canCreateActivity || canCreateSchedule;
 
     const activeMonth = useMemo(() => {
         const d = new Date(activeYear, activeMonthNum - 1, 1);
@@ -268,6 +278,20 @@ export default function CalendarIndex({
         return 'Hari Ini';
     }, [today]);
 
+    const [queueRevision, setQueueRevision] = useState(0);
+    useEffect(() => {
+        return subscribeKanbanQueue((event) => {
+            if (event.type === 'error' || event.type === 'success' || event.type === 'drained') {
+                setQueueRevision((n) => n + 1);
+            }
+        });
+    }, []);
+
+    const effectiveContentItems = useMemo(
+        () => applyPendingKanbanPatches(contentItems),
+        [contentItems, queueRevision]
+    );
+
     // Build unified multi-layer operational calendar entries
     const allEntries = useMemo<UnifiedCalendarEntry[]>(() => {
         const list: UnifiedCalendarEntry[] = [];
@@ -289,7 +313,7 @@ export default function CalendarIndex({
         });
 
         // Layer 2 & 3: Production Deadlines & Publication Schedules from `contentItems`
-        contentItems.forEach((item) => {
+        effectiveContentItems.forEach((item) => {
             const canonical = normalizeWorkflowStatus(item.status);
             const isPublished = canonical === 'published';
             const prodDate = item.productionDeadline?.slice(0, 10);
@@ -471,7 +495,7 @@ export default function CalendarIndex({
         return list.sort((a, b) =>
             a.date !== b.date ? a.date.localeCompare(b.date) : (a.time ?? '').localeCompare(b.time ?? '')
         );
-    }, [activities, contentItems, publications, igSchedules, sessionEvents, today, activeMonth.key]);
+    }, [activities, effectiveContentItems, publications, igSchedules, sessionEvents, today, activeMonth.key]);
     const filteredEntries = useMemo(() => {
         return allEntries.filter((entry) => {
             if (layerFilter === 'risk' && !entry.isAtRisk) {
@@ -505,6 +529,35 @@ export default function CalendarIndex({
         () => allEntries.filter((e) => e.isAtRisk).length,
         [allEntries]
     );
+
+    const selectedDayFilteredEntries = useMemo(
+        () => (selectedDayDate ? filteredEntries.filter((e) => e.date === selectedDayDate) : []),
+        [filteredEntries, selectedDayDate]
+    );
+
+    const selectedDayAllEntries = useMemo(
+        () => (selectedDayDate ? allEntries.filter((e) => e.date === selectedDayDate) : []),
+        [allEntries, selectedDayDate]
+    );
+
+    const selectedDaySummaryText = useMemo(() => {
+        if (!selectedDayDate) {
+            return '';
+        }
+        if (selectedDayFilteredEntries.length === 0) {
+            return 'Belum ada agenda atau jadwal pada tanggal ini';
+        }
+        const activityCount = selectedDayFilteredEntries.filter((e) => e.layer === 'activity').length;
+        const productionCount = selectedDayFilteredEntries.filter((e) => e.layer === 'production').length;
+        const publishCount = selectedDayFilteredEntries.filter((e) => e.layer === 'publish').length;
+        const riskInDay = selectedDayFilteredEntries.filter((e) => e.isAtRisk).length;
+        const parts: string[] = [];
+        if (activityCount > 0) parts.push(`${activityCount} agenda`);
+        if (productionCount > 0) parts.push(`${productionCount} tenggat produksi`);
+        if (publishCount > 0) parts.push(`${publishCount} jadwal publikasi`);
+        if (riskInDay > 0) parts.push(`${riskInDay} berisiko`);
+        return parts.join(' • ');
+    }, [selectedDayDate, selectedDayFilteredEntries]);
 
     // Operational Week Dates (Oct 25 - Oct 31, 2026 when on October, else days 1-7 of active month)
     const weekDates = useMemo(() => {
@@ -555,9 +608,13 @@ export default function CalendarIndex({
         activityForm.post('/calendar/activities', {
             preserveScroll: true,
             onSuccess: () => {
+                const returnDate = quickCreateReturnDayDate;
                 setQuickCreateModalOpen(false);
-                setActivityModalOpen(false);
+                setQuickCreateReturnDayDate(null);
                 activityForm.reset();
+                if (returnDate) {
+                    setSelectedDayDate(returnDate);
+                }
             },
             onError: () => {
                 toastError('Validasi Agenda Gagal', 'Nama dan tanggal kegiatan lembaga wajib diisi.');
@@ -570,23 +627,75 @@ export default function CalendarIndex({
         scheduleForm.post('/calendar/events', {
             preserveScroll: true,
             onSuccess: () => {
+                const returnDate = quickCreateReturnDayDate;
                 setQuickCreateModalOpen(false);
-                setScheduleModalOpen(false);
+                setQuickCreateReturnDayDate(null);
                 scheduleForm.reset();
-                handleResetToday();
+                if (returnDate) {
+                    setSelectedDayDate(returnDate);
+                }
             },
             onError: () => {
                 toastError('Validasi Jadwal Gagal', 'Periksa kembali judul dan jam tayang.');
             },
         });
     };
-    const handleCellClick = (dateStr: string, dayNum: number) => {
+
+    const openDayPopup = (dateStr: string) => {
+        setSelectedEntry(null);
+        setDetailReturnDayDate(null);
+        setSelectedDayDate(dateStr);
+    };
+
+    const openEntryDetailModal = (
+        entry: UnifiedCalendarEntry,
+        returnToDate: string | null = null
+    ) => {
+        setSelectedDayDate(null);
+        setDetailReturnDayDate(returnToDate);
+        setSelectedEntry(entry);
+    };
+
+    const closeEntryDetail = () => {
+        setSelectedEntry(null);
+        setDetailReturnDayDate(null);
+    };
+
+    const returnFromDetailToDay = () => {
+        const targetDate = detailReturnDayDate;
+        setSelectedEntry(null);
+        setDetailReturnDayDate(null);
+        if (targetDate) {
+            setSelectedDayDate(targetDate);
+        }
+    };
+
+    const openQuickCreateForDate = (
+        dateStr: string,
+        dayNum: number,
+        returnToDate: string | null = null
+    ) => {
+        if (!canAddOnCalendar) {
+            return;
+        }
+        setSelectedDayDate(null);
+        setQuickCreateReturnDayDate(returnToDate);
         setSelectedCellDate(dateStr);
         activityForm.setData('activity_date', dateStr);
         activityForm.clearErrors();
         scheduleForm.setData('day', dayNum);
         scheduleForm.clearErrors();
+        setQuickCreateTab(canCreateActivity ? 'activity' : 'schedule');
         setQuickCreateModalOpen(true);
+    };
+
+    const closeQuickCreateModal = () => {
+        const returnDate = quickCreateReturnDayDate;
+        setQuickCreateModalOpen(false);
+        setQuickCreateReturnDayDate(null);
+        if (returnDate) {
+            setSelectedDayDate(returnDate);
+        }
     };
 
     const openRescheduleDialog = (entry: UnifiedCalendarEntry) => {
@@ -612,6 +721,7 @@ export default function CalendarIndex({
                     setIsRescheduling(false);
                     setRescheduleModalOpen(false);
                     setSelectedEntry(null);
+                    setDetailReturnDayDate(null);
                 },
                 onError: (errors) => {
                     setIsRescheduling(false);
@@ -636,6 +746,7 @@ export default function CalendarIndex({
                 setIsDeletingEntry(false);
                 setDeleteModalOpen(false);
                 setSelectedEntry(null);
+                setDetailReturnDayDate(null);
             },
             onError: () => {
                 setIsDeletingEntry(false);
@@ -652,7 +763,7 @@ export default function CalendarIndex({
                     key={entry.uid}
                     onClick={(e) => {
                         e.stopPropagation();
-                        setSelectedEntry(entry);
+                        openEntryDetailModal(entry);
                     }}
                     className="w-full text-left px-2 py-1 rounded-lg border border-[var(--md-sys-color-error)]/40 bg-[var(--md-sys-color-error-container)]/75 text-[var(--md-sys-color-on-error-container)] text-[11px] font-semibold flex items-center gap-1.5 truncate hover:brightness-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 cursor-pointer"
                 >
@@ -669,7 +780,7 @@ export default function CalendarIndex({
                     key={entry.uid}
                     onClick={(e) => {
                         e.stopPropagation();
-                        setSelectedEntry(entry);
+                        openEntryDetailModal(entry);
                     }}
                     className="w-full text-left px-2 py-1 rounded-lg border-l-3 border border-[var(--md-sys-color-tertiary)]/35 border-l-[var(--md-sys-color-tertiary)] bg-[var(--md-sys-color-tertiary-container)]/55 text-[var(--md-sys-color-on-tertiary-container)] text-[11px] font-semibold flex items-center gap-1.5 truncate hover:brightness-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 cursor-pointer"
                 >
@@ -686,7 +797,7 @@ export default function CalendarIndex({
                     key={entry.uid}
                     onClick={(e) => {
                         e.stopPropagation();
-                        setSelectedEntry(entry);
+                        openEntryDetailModal(entry);
                     }}
                     className="w-full text-left px-2 py-1 rounded-lg border border-dashed border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] text-[11px] font-medium flex items-center gap-1.5 truncate hover:border-[var(--md-sys-color-primary)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 cursor-pointer"
                 >
@@ -749,56 +860,18 @@ export default function CalendarIndex({
                         ) : undefined
                     }
                     actions={
-                        <>
-                            {(can?.editContent || can?.managePublishing) && (
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="md"
-                                    isLoading={isSyncingIg}
-                                    icon={<RefreshCw className={cn('w-4 h-4', isSyncingIg && 'motion-safe:animate-spin')} />}
-                                    onClick={handleSyncInstagram}
-                                >
-                                    {isSyncingIg && syncProgressCount > 0 ? `Sync IG (${syncProgressCount})…` : 'Sync IG'}
-                                </Button>
-                            )}
-                            {can?.manageActivities && (
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="md"
-                                    icon={<Flag className="w-4 h-4" />}
-                                    onClick={() => {
-                                        setSelectedCellDate(today);
-                                        activityForm.setData('activity_date', today);
-                                        activityForm.clearErrors();
-                                        setQuickCreateTab('activity');
-                                        setQuickCreateModalOpen(true);
-                                    }}
-                                >
-                                    Agenda Lembaga
-                                </Button>
-                            )}
-                            {can?.editContent && (
-                                <Button
-                                    type="button"
-                                    variant="primary"
-                                    size="md"
-                                    icon={<Plus className="w-4 h-4" />}
-                                    onClick={() => {
-                                        const parts = today.split('-');
-                                        const dayNum = parts.length === 3 ? parseInt(parts[2], 10) : 1;
-                                        setSelectedCellDate(today);
-                                        scheduleForm.setData('day', dayNum);
-                                        scheduleForm.clearErrors();
-                                        setQuickCreateTab('schedule');
-                                        setQuickCreateModalOpen(true);
-                                    }}
-                                >
-                                    Jadwal Konten
-                                </Button>
-                            )}
-                        </>
+                        (can?.editContent || can?.managePublishing) ? (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="md"
+                                isLoading={isSyncingIg}
+                                icon={<RefreshCw className={cn('w-4 h-4', isSyncingIg && 'motion-safe:animate-spin')} />}
+                                onClick={handleSyncInstagram}
+                            >
+                                {isSyncingIg && syncProgressCount > 0 ? `Sync IG (${syncProgressCount})…` : 'Sync IG'}
+                            </Button>
+                        ) : undefined
                     }
                     toolbar={
                         <div className="w-full space-y-2.5">
@@ -929,7 +1002,7 @@ export default function CalendarIndex({
                 {viewMode === 'month' && (
                     <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
                         <div className="overflow-x-auto">
-                            <div className="min-w-[740px]">
+                            <div className="min-w-[840px]">
                                 <div className="grid grid-cols-7 border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-center py-2.5 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
                                     <span>Min</span>
                                     <span>Sen</span>
@@ -944,7 +1017,7 @@ export default function CalendarIndex({
                                     {Array.from({ length: activeMonth.leadingOffset }, (_, idx) => (
                                         <div
                                             key={`blank-${idx}`}
-                                            className="p-2 min-h-[120px] bg-[var(--md-sys-color-surface-container-low)]/35"
+                                            className="p-2 min-h-[124px] bg-[var(--md-sys-color-surface-container-low)]/35"
                                         />
                                     ))}
 
@@ -956,41 +1029,56 @@ export default function CalendarIndex({
                                         return (
                                             <div
                                                 key={dateStr}
-                                                onClick={() => handleCellClick(dateStr, day)}
-                                                className={`group p-2 min-h-[120px] flex flex-col justify-between transition-colors cursor-pointer relative ${
+                                                role="button"
+                                                tabIndex={0}
+                                                aria-label={`Lihat agenda dan jadwal ${formatFullIndoDate(dateStr)}${dayItems.length > 0 ? ` (${dayItems.length} item)` : ''}`}
+                                                onClick={() => openDayPopup(dateStr)}
+                                                onKeyDown={(e) => {
+                                                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                                                        e.preventDefault();
+                                                        openDayPopup(dateStr);
+                                                    }
+                                                }}
+                                                className={cn(
+                                                    'group p-2 min-h-[124px] flex flex-col justify-between transition-colors cursor-pointer relative outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--md-sys-color-primary)]',
                                                     isToday
                                                         ? 'bg-[var(--md-sys-color-primary-container)]/20 hover:bg-[var(--md-sys-color-primary-container)]/30'
                                                         : 'hover:bg-[var(--md-sys-color-surface-container-low)]/80 hover:shadow-xs'
-                                                }`}
+                                                )}
                                             >
-                                                <div className="flex items-center justify-between">
-                                                    <div className="flex items-center gap-1.5">
+                                                <div className="flex items-center justify-between gap-1">
+                                                    <div className="flex items-center gap-1.5 min-w-0">
                                                         <span
-                                                            className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold tabular-nums transition-colors ${
+                                                            className={cn(
+                                                                'w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold tabular-nums shrink-0 transition-colors',
                                                                 isToday
                                                                     ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] shadow-xs'
                                                                     : 'text-[var(--md-sys-color-on-surface)]'
-                                                            }`}
+                                                            )}
                                                         >
                                                             {day}
                                                         </span>
+                                                        {dayItems.length > 0 && (
+                                                            <span className="text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
+                                                                {dayItems.length}
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    {canAddOnCalendar && (
                                                         <button
                                                             type="button"
                                                             aria-label={`Tambah pada ${day} ${activeMonth.label}`}
-                                                            title="Klik untuk buat jadwal baru"
+                                                            title="Tambah agenda atau jadwal pada tanggal ini"
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
-                                                                handleCellClick(dateStr, day);
+                                                                openQuickCreateForDate(dateStr, day);
                                                             }}
-                                                            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity p-0.5 rounded-md hover:bg-[var(--md-sys-color-primary)] hover:text-[var(--md-sys-color-on-primary)] text-[var(--md-sys-color-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-90 cursor-pointer"
+                                                            className="h-6 px-1.5 rounded-md inline-flex items-center gap-0.5 text-[10px] font-medium text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-90 cursor-pointer shrink-0"
                                                         >
-                                                            <Plus className="w-3.5 h-3.5" />
+                                                            <Plus className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                                            <span>Tambah</span>
                                                         </button>
-                                                    </div>
-                                                    {dayItems.length > 0 && (
-                                                        <span className="text-[10px] font-semibold tabular-nums text-[var(--md-sys-color-on-surface-muted)]">
-                                                            {dayItems.length} item
-                                                        </span>
                                                     )}
                                                 </div>
 
@@ -1003,7 +1091,7 @@ export default function CalendarIndex({
                                                             type="button"
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
-                                                                setViewMode('agenda');
+                                                                openDayPopup(dateStr);
                                                             }}
                                                             className="text-[11px] font-semibold tabular-nums text-[var(--md-sys-color-primary)] hover:underline px-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 cursor-pointer"
                                                         >
@@ -1011,9 +1099,8 @@ export default function CalendarIndex({
                                                         </button>
                                                     )}
                                                     {dayItems.length === 0 && (
-                                                        <div className="opacity-0 group-hover:opacity-70 text-[10px] text-[var(--md-sys-color-on-surface-muted)] flex items-center gap-1 mt-auto pt-2 transition-opacity">
-                                                            <Plus className="w-3 h-3 text-[var(--md-sys-color-primary)]" />
-                                                            <span>Buat jadwal</span>
+                                                        <div className="opacity-0 group-hover:opacity-75 text-[10px] text-[var(--md-sys-color-on-surface-muted)] mt-auto pt-2 transition-opacity">
+                                                            Klik untuk lihat tanggal
                                                         </div>
                                                     )}
                                                 </div>
@@ -1036,15 +1123,25 @@ export default function CalendarIndex({
                             return (
                                 <div
                                     key={wd.dateStr}
-                                    onClick={() => handleCellClick(wd.dateStr, wd.day)}
-                                    className={`group rounded-2xl border p-3 space-y-2.5 min-h-[240px] cursor-pointer transition-colors ${
+                                    role="button"
+                                    tabIndex={0}
+                                    aria-label={`Lihat agenda dan jadwal ${formatFullIndoDate(wd.dateStr)}`}
+                                    onClick={() => openDayPopup(wd.dateStr)}
+                                    onKeyDown={(e) => {
+                                        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                                            e.preventDefault();
+                                            openDayPopup(wd.dateStr);
+                                        }
+                                    }}
+                                    className={cn(
+                                        'group rounded-2xl border p-3 space-y-2.5 min-h-[240px] cursor-pointer transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]',
                                         isToday
                                             ? 'bg-[var(--md-sys-color-primary-container)]/20 border-[var(--md-sys-color-primary)]/50 hover:bg-[var(--md-sys-color-primary-container)]/30'
                                             : 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-primary)]/50 hover:shadow-xs'
-                                    }`}
+                                    )}
                                 >
-                                    <div className="flex items-center justify-between pb-2 border-b border-[var(--md-sys-color-outline-variant)]/70">
-                                        <div className="flex items-center gap-2">
+                                    <div className="flex items-center justify-between gap-1.5 pb-2 border-b border-[var(--md-sys-color-outline-variant)]/70">
+                                        <div className="flex items-center gap-2 min-w-0">
                                             <div>
                                                 <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
                                                     {wd.weekday}
@@ -1053,23 +1150,26 @@ export default function CalendarIndex({
                                                     {wd.day}
                                                 </span>
                                             </div>
+                                            {isToday && (
+                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]">
+                                                    Hari Ini
+                                                </span>
+                                            )}
+                                        </div>
+                                        {canAddOnCalendar && (
                                             <button
                                                 type="button"
                                                 aria-label={`Tambah pada ${wd.weekday}, ${wd.day}`}
-                                                title="Tambah Jadwal / Acara"
+                                                title="Tambah agenda atau jadwal pada tanggal ini"
                                                 onClick={(e) => {
                                                     e.stopPropagation();
-                                                    handleCellClick(wd.dateStr, wd.day);
+                                                    openQuickCreateForDate(wd.dateStr, wd.day);
                                                 }}
-                                                className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity p-1 rounded-lg hover:bg-[var(--md-sys-color-primary)] hover:text-[var(--md-sys-color-on-primary)] text-[var(--md-sys-color-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-90 cursor-pointer"
+                                                className="h-7 px-2 rounded-lg inline-flex items-center gap-1 text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] active:opacity-90 cursor-pointer shrink-0"
                                             >
-                                                <Plus className="w-3.5 h-3.5" />
+                                                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                                                <span>Tambah</span>
                                             </button>
-                                        </div>
-                                        {isToday && (
-                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]">
-                                                Hari Ini
-                                            </span>
                                         )}
                                     </div>
 
@@ -1078,7 +1178,7 @@ export default function CalendarIndex({
                                             <CalendarIcon className="w-6 h-6 opacity-30 mb-1" />
                                             <span className="opacity-70">Belum ada agenda</span>
                                             <span className="opacity-0 group-hover:opacity-100 text-[10px] text-[var(--md-sys-color-primary)] font-semibold mt-1.5 transition-opacity">
-                                                + Klik untuk buat
+                                                Klik untuk lihat tanggal
                                             </span>
                                         </div>
                                     ) : (
@@ -1109,7 +1209,7 @@ export default function CalendarIndex({
                             monthEntries.map((entry) => (
                                 <div
                                     key={entry.uid}
-                                    onClick={() => setSelectedEntry(entry)}
+                                    onClick={() => openEntryDetailModal(entry)}
                                     className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 notion-row cursor-pointer"
                                 >
                                     <div className="flex items-start gap-3.5 min-w-0">
@@ -1173,17 +1273,256 @@ export default function CalendarIndex({
                 )}
             </div>
 
-            {/* Event Detail Slide-Over Sheet */}
-            <Sheet
+            {/* Day Overview Pop-up Modal (Click any date cell or +N lainnya) */}
+            <Modal
+                isOpen={Boolean(selectedDayDate)}
+                onClose={() => setSelectedDayDate(null)}
+                eyebrow={
+                    selectedDayDate ? (
+                        <>
+                            {selectedDayDate === today && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]">
+                                    Hari Ini
+                                </span>
+                            )}
+                            <span className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                                {selectedDayFilteredEntries.length} item terjadwal
+                            </span>
+                        </>
+                    ) : undefined
+                }
+                title={selectedDayDate ? formatFullIndoDate(selectedDayDate) : 'Jadwal Tanggal'}
+                description={selectedDaySummaryText}
+                headerExtra={
+                    selectedDayDate && canAddOnCalendar ? (
+                        <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            icon={<Plus className="w-3.5 h-3.5" />}
+                            onClick={() =>
+                                openQuickCreateForDate(
+                                    selectedDayDate,
+                                    parseInt(selectedDayDate.slice(8, 10), 10) || 1,
+                                    selectedDayDate
+                                )
+                            }
+                        >
+                            Tambah
+                        </Button>
+                    ) : undefined
+                }
+                maxWidth="2xl"
+            >
+                {selectedDayDate && (
+                    <div className="space-y-3">
+                        {selectedDayAllEntries.length > selectedDayFilteredEntries.length && (
+                            <div className="p-2.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] flex items-center justify-between gap-2 text-xs">
+                                <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                                    Sebagian item tersembunyi oleh filter aktif ({selectedDayFilteredEntries.length} dari {selectedDayAllEntries.length}).
+                                </span>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => {
+                                        setLayerFilter('all');
+                                        setPlatformFilter('all');
+                                    }}
+                                >
+                                    Tampilkan Semua
+                                </Button>
+                            </div>
+                        )}
+
+                        {selectedDayFilteredEntries.length === 0 ? (
+                            <div className="py-10 px-4 text-center rounded-2xl border border-dashed border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)]/50 space-y-3">
+                                <CalendarIcon className="w-8 h-8 text-[var(--md-sys-color-on-surface-muted)] mx-auto" />
+                                <div className="space-y-1">
+                                    <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                                        Belum ada agenda atau jadwal pada tanggal ini
+                                    </p>
+                                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                                        {canAddOnCalendar
+                                            ? 'Klik tombol Tambah untuk menjadwalkan agenda lembaga atau konten media sosial.'
+                                            : 'Tidak ada jadwal produksi, agenda lembaga, atau publikasi yang tercatat.'}
+                                    </p>
+                                </div>
+                                {canAddOnCalendar && (
+                                    <Button
+                                        type="button"
+                                        variant="primary"
+                                        size="sm"
+                                        icon={<Plus className="w-3.5 h-3.5" />}
+                                        onClick={() =>
+                                            openQuickCreateForDate(
+                                                selectedDayDate,
+                                                parseInt(selectedDayDate.slice(8, 10), 10) || 1,
+                                                selectedDayDate
+                                            )
+                                        }
+                                    >
+                                        Tambah di Tanggal Ini
+                                    </Button>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="space-y-2.5">
+                                {selectedDayFilteredEntries.map((entry) => (
+                                    <div
+                                        key={entry.uid}
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() => openEntryDetailModal(entry, selectedDayDate)}
+                                        onKeyDown={(e) => {
+                                            if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                                                e.preventDefault();
+                                                openEntryDetailModal(entry, selectedDayDate);
+                                            }
+                                        }}
+                                        className={cn(
+                                            'w-full text-left p-3.5 rounded-2xl border transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]',
+                                            entry.isAtRisk
+                                                ? 'border-[var(--md-sys-color-error)]/40 bg-[var(--md-sys-color-error-container)]/20 hover:bg-[var(--md-sys-color-error-container)]/35'
+                                                : 'border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] hover:border-[var(--md-sys-color-primary)]/50 hover:bg-[var(--md-sys-color-surface-container)]'
+                                        )}
+                                    >
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="flex items-start gap-3 min-w-0 flex-1">
+                                                {entry.thumbnailUrl && (
+                                                    <img
+                                                        src={entry.thumbnailUrl}
+                                                        alt={entry.title}
+                                                        className="w-12 h-12 rounded-xl object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0"
+                                                    />
+                                                )}
+                                                <div className="space-y-1.5 min-w-0 flex-1">
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        {entry.layer === 'activity' && (
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
+                                                                <Flag className="w-3 h-3" /> Kegiatan Lembaga
+                                                            </span>
+                                                        )}
+                                                        {entry.layer === 'production' && (
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]">
+                                                                <Wrench className="w-3 h-3" /> Tenggat Produksi
+                                                            </span>
+                                                        )}
+                                                        {entry.layer === 'publish' && (
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                                                                <Send className="w-3 h-3" /> Jadwal Publikasi
+                                                            </span>
+                                                        )}
+                                                        {entry.time && (
+                                                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
+                                                                <Clock className="w-3 h-3" />
+                                                                {entry.time} WIB
+                                                            </span>
+                                                        )}
+                                                        {entry.contentId && <ContentIdBadge contentId={entry.contentId} />}
+                                                        {entry.platform && <PlatformChip platform={entry.platform} compact />}
+                                                        {entry.isIgAutoPublish && (
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--md-sys-color-primary-container)]/70 text-[var(--md-sys-color-on-primary-container)]">
+                                                                <Sparkles className="w-3 h-3" /> Auto-Publish IG
+                                                            </span>
+                                                        )}
+                                                        {entry.isAtRisk && (
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]">
+                                                                <AlertTriangle className="w-3 h-3" /> Berisiko
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    <h4 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] leading-snug">
+                                                        {entry.title}
+                                                    </h4>
+
+                                                    {entry.description && (
+                                                        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] line-clamp-2 leading-relaxed">
+                                                            {entry.description}
+                                                        </p>
+                                                    )}
+
+                                                    {entry.isAtRisk && entry.riskReason && (
+                                                        <p className="text-[11px] font-medium text-[var(--md-sys-color-error)] flex items-center gap-1">
+                                                            <AlertTriangle className="w-3 h-3 shrink-0" />
+                                                            <span>{entry.riskReason}</span>
+                                                        </p>
+                                                    )}
+
+                                                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                                        {entry.status && <StatusChip status={entry.status} compact />}
+                                                        {entry.priority && <PriorityBadge priority={entry.priority} compact />}
+                                                        {entry.picName && (
+                                                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                                                <User className="w-3 h-3 shrink-0" />
+                                                                {entry.picName}
+                                                            </span>
+                                                        )}
+                                                        {entry.publishedUrl && (
+                                                            <a
+                                                                href={entry.publishedUrl}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                onClick={(e) => e.stopPropagation()}
+                                                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded"
+                                                            >
+                                                                <span>Bukti Tayang</span>
+                                                                <ExternalLink className="w-3 h-3" />
+                                                            </a>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        <div className="pt-2 border-t border-[var(--md-sys-color-outline-variant)] flex items-center justify-end">
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setSelectedDayDate(null)}
+                            >
+                                Tutup
+                            </Button>
+                        </div>
+                    </div>
+                )}
+            </Modal>
+
+            {/* Event Detail Pop-up Modal */}
+            <Modal
                 isOpen={Boolean(selectedEntry)}
-                onClose={() => setSelectedEntry(null)}
+                onClose={closeEntryDetail}
+                eyebrow={
+                    selectedEntry ? (
+                        <>
+                            <span className="text-[11px] font-semibold text-[var(--md-sys-color-primary)]">
+                                {selectedEntry.layer === 'activity'
+                                    ? 'Kegiatan Lembaga'
+                                    : selectedEntry.layer === 'production'
+                                      ? 'Tenggat Produksi'
+                                      : 'Jadwal Publikasi'}
+                            </span>
+                            {selectedEntry.time && (
+                                <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                                    • {selectedEntry.time} WIB
+                                </span>
+                            )}
+                        </>
+                    ) : undefined
+                }
                 title={selectedEntry?.title || 'Detail Jadwal'}
                 description={
                     selectedEntry
-                        ? `Tanggal: ${selectedEntry.date}${selectedEntry.time ? `, ${selectedEntry.time} WIB` : ''}`
+                        ? `${formatFullIndoDate(selectedEntry.date)}${selectedEntry.time ? `, ${selectedEntry.time} WIB` : ''}`
                         : ''
                 }
-                width="md"
+                maxWidth="lg"
             >
                 {selectedEntry && (
                     <div className="space-y-4">
@@ -1302,8 +1641,19 @@ export default function CalendarIndex({
                                 <ExternalLink className="w-3.5 h-3.5" />
                             </a>
                         )}
-                        <div className="pt-3 border-t border-[var(--md-sys-color-outline-variant)] flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
+                        <div className="pt-3 border-t border-[var(--md-sys-color-outline-variant)] flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                                {detailReturnDayDate && (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        icon={<ArrowLeft className="w-3.5 h-3.5" />}
+                                        onClick={returnFromDetailToDay}
+                                    >
+                                        Kembali ke Tanggal
+                                    </Button>
+                                )}
                                 {selectedEntry.canReschedule && can?.editContent && (
                                     <Button
                                         type="button"
@@ -1332,14 +1682,14 @@ export default function CalendarIndex({
                                 type="button"
                                 variant="secondary"
                                 size="sm"
-                                onClick={() => setSelectedEntry(null)}
+                                onClick={closeEntryDetail}
                             >
                                 Tutup
                             </Button>
                         </div>
                     </div>
                 )}
-            </Sheet>
+            </Modal>
 
             {/* Reschedule Confirmation Modal */}
             <Modal
@@ -1420,47 +1770,48 @@ export default function CalendarIndex({
                 </div>
             </Modal>
 
-            {/* Add Institutional Activity Modal (`POST /calendar/activities`) */}
             {/* Unified Quick Create Modal on Clicked Date */}
             <Modal
                 isOpen={quickCreateModalOpen}
-                onClose={() => setQuickCreateModalOpen(false)}
+                onClose={closeQuickCreateModal}
                 title={`Tambah ke Kalender: ${formatFullIndoDate(selectedCellDate)}`}
                 description="Jadwalkan agenda kelembagaan atau konten media sosial pada tanggal ini"
                 maxWidth="md"
             >
                 <div className="space-y-4">
                     {/* Segmented Switcher */}
-                    <div className="flex h-9 p-0.5 rounded-lg bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]">
-                        <button
-                            type="button"
-                            onClick={() => setQuickCreateTab('activity')}
-                            className={cn(
-                                'flex-1 h-8 px-3 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 disabled:opacity-50',
-                                quickCreateTab === 'activity'
-                                    ? 'bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] shadow-xs'
-                                    : 'text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)]'
-                            )}
-                        >
-                            <Flag className="w-3.5 h-3.5 text-[var(--md-sys-color-tertiary)]" />
-                            <span>Agenda / Acara Lembaga</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setQuickCreateTab('schedule')}
-                            className={cn(
-                                'flex-1 h-8 px-3 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 disabled:opacity-50',
-                                quickCreateTab === 'schedule'
-                                    ? 'bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] shadow-xs'
-                                    : 'text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)]'
-                            )}
-                        >
-                            <Send className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
-                            <span>Jadwal Konten Medsos</span>
-                        </button>
-                    </div>
+                    {canCreateActivity && canCreateSchedule && (
+                        <div className="flex h-9 p-0.5 rounded-lg bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]">
+                            <button
+                                type="button"
+                                onClick={() => setQuickCreateTab('activity')}
+                                className={cn(
+                                    'flex-1 h-8 px-3 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 disabled:opacity-50',
+                                    quickCreateTab === 'activity'
+                                        ? 'bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] shadow-xs'
+                                        : 'text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)]'
+                                )}
+                            >
+                                <Flag className="w-3.5 h-3.5 text-[var(--md-sys-color-tertiary)]" />
+                                <span>Agenda / Acara Lembaga</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setQuickCreateTab('schedule')}
+                                className={cn(
+                                    'flex-1 h-8 px-3 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 active:opacity-90 disabled:opacity-50',
+                                    quickCreateTab === 'schedule'
+                                        ? 'bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] shadow-xs'
+                                        : 'text-[var(--md-sys-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)]'
+                                )}
+                            >
+                                <Send className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
+                                <span>Jadwal Konten Medsos</span>
+                            </button>
+                        </div>
+                    )}
 
-                    {quickCreateTab === 'activity' ? (
+                    {(quickCreateTab === 'activity' && canCreateActivity) || !canCreateSchedule ? (
                         <form onSubmit={handleCreateActivity} className="space-y-4" noValidate>
                             <Input
                                 label="Nama Kegiatan / Momentum"
@@ -1509,7 +1860,7 @@ export default function CalendarIndex({
                                     variant="secondary"
                                     size="md"
                                     disabled={activityForm.processing}
-                                    onClick={() => setQuickCreateModalOpen(false)}
+                                    onClick={closeQuickCreateModal}
                                 >
                                     Batal
                                 </Button>
@@ -1603,7 +1954,7 @@ export default function CalendarIndex({
                                     variant="secondary"
                                     size="md"
                                     disabled={scheduleForm.processing}
-                                    onClick={() => setQuickCreateModalOpen(false)}
+                                    onClick={closeQuickCreateModal}
                                 >
                                     Batal
                                 </Button>

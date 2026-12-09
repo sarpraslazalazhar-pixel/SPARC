@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AiAnalysis;
 use App\Models\ContentItem;
+use App\Models\User;
 use App\Services\ContentAnalyzerService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -11,11 +12,25 @@ use Throwable;
 
 class AiAnalysisController extends Controller
 {
+    private function denyUnlessPermitted(Request $request, array $permissions, string $message): ?JsonResponse
+    {
+        $user = $request->user();
+        if (! $user instanceof User || ! $user->hasAnyPermission($permissions)) {
+            return response()->json(['message' => $message], 403);
+        }
+
+        return null;
+    }
+
     /**
      * Review a draft caption before publishing (`POST /ai/analyze-draft`).
      */
     public function analyzeDraft(Request $request, ContentAnalyzerService $analyzer): JsonResponse
     {
+        if ($denied = $this->denyUnlessPermitted($request, ['ai.use'], 'Peran Anda tidak diizinkan menjalankan analisis AI.')) {
+            return $denied;
+        }
+
         $data = $request->validate([
             'content_item_id' => ['nullable', 'string', 'max:60'],
             'title' => ['nullable', 'string', 'max:255'],
@@ -59,6 +74,10 @@ class AiAnalysisController extends Controller
      */
     public function analyzePost(Request $request, string $id, ContentAnalyzerService $analyzer): JsonResponse
     {
+        if ($denied = $this->denyUnlessPermitted($request, ['ai.use'], 'Peran Anda tidak diizinkan menjalankan analisis performa AI.')) {
+            return $denied;
+        }
+
         $item = $this->resolveItem($id);
         if (! $item instanceof ContentItem) {
             return response()->json(['message' => 'Konten tidak ditemukan.'], 404);
@@ -88,6 +107,10 @@ class AiAnalysisController extends Controller
      */
     public function show(Request $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessPermitted($request, ['content.view', 'ai.use'], 'Akses hasil analisis ditolak.')) {
+            return $denied;
+        }
+
         $item = $this->resolveItem($id);
         if (! $item instanceof ContentItem) {
             return response()->json(['message' => 'Konten tidak ditemukan.'], 404);
@@ -111,6 +134,11 @@ class AiAnalysisController extends Controller
     public function digest(Request $request, ContentAnalyzerService $analyzer): JsonResponse
     {
         $cachedOnly = ! $request->boolean('refresh');
+        $required = $cachedOnly ? ['content.view', 'ai.use'] : ['ai.use'];
+
+        if ($denied = $this->denyUnlessPermitted($request, $required, 'Peran Anda tidak diizinkan memperbarui ringkasan strategi AI.')) {
+            return $denied;
+        }
 
         if ($cachedOnly) {
             $analysis = AiAnalysis::query()

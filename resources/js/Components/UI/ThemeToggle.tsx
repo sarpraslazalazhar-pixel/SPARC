@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Moon, Sun } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useOptionalTheme } from '@/Components/ThemeProvider';
 
 export type Theme = 'light' | 'dark';
 
@@ -37,12 +38,16 @@ function getInitialTheme(): boolean {
  * via document.startViewTransition() and CSS clip-path animation.
  */
 export function useThemeToggle(): UseThemeReturn {
-    const [isDark, setIsDark] = useState<boolean>(getInitialTheme);
+    const provider = useOptionalTheme();
+    const [localIsDark, setLocalIsDark] = useState<boolean>(getInitialTheme);
 
-    // Synchronize Tailwind 'dark' class on <html> & color-scheme
+    // Synchronize Tailwind 'dark' class on <html> & color-scheme when used outside ThemeProvider
     useEffect(() => {
+        if (provider) {
+            return;
+        }
         const root = document.documentElement;
-        if (isDark) {
+        if (localIsDark) {
             root.classList.add('dark');
             root.style.colorScheme = 'dark';
         } else {
@@ -50,15 +55,45 @@ export function useThemeToggle(): UseThemeReturn {
             root.style.colorScheme = 'light';
         }
         try {
-            localStorage.setItem(STORAGE_KEY, isDark ? 'dark' : 'light');
+            localStorage.setItem(STORAGE_KEY, localIsDark ? 'dark' : 'light');
         } catch {
             // Ignore storage quota errors
         }
-    }, [isDark]);
+    }, [provider, localIsDark]);
+
+    const extractCoords = (event?: React.MouseEvent | MouseEvent) => {
+        if (typeof window === 'undefined') {
+            return undefined;
+        }
+        if (
+            event &&
+            typeof event.clientX === 'number' &&
+            typeof event.clientY === 'number' &&
+            (event.clientX !== 0 || event.clientY !== 0)
+        ) {
+            return { x: Math.round(event.clientX), y: Math.round(event.clientY) };
+        }
+        if (event) {
+            const el = (event.currentTarget || event.target) as HTMLElement | null;
+            if (el?.getBoundingClientRect) {
+                const rect = el.getBoundingClientRect();
+                return {
+                    x: Math.round(rect.left + rect.width / 2),
+                    y: Math.round(rect.top + rect.height / 2),
+                };
+            }
+        }
+        return { x: Math.round(window.innerWidth / 2), y: Math.round(window.innerHeight / 2) };
+    };
 
     const performTransition = useCallback((nextDark: boolean, event?: React.MouseEvent | MouseEvent) => {
+        if (provider) {
+            provider.setTheme(nextDark ? 'dark' : 'light', extractCoords(event));
+            return;
+        }
+
         if (typeof document === 'undefined') {
-            setIsDark(nextDark);
+            setLocalIsDark(nextDark);
             return;
         }
 
@@ -67,7 +102,6 @@ export function useThemeToggle(): UseThemeReturn {
             typeof window !== 'undefined' &&
             window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-        // Check if View Transitions API is supported by the browser
         const doc = document as Document & {
             startViewTransition?: (callback: () => void) => {
                 ready: Promise<void>;
@@ -78,58 +112,51 @@ export function useThemeToggle(): UseThemeReturn {
         const supportsViewTransitions =
             typeof doc.startViewTransition === 'function' && !reducedMotion;
 
-        // If not supported or user prefers reduced motion, update immediately without animation
         if (!supportsViewTransitions) {
-            setIsDark(nextDark);
+            setLocalIsDark(nextDark);
             return;
         }
 
-        // 1. Get click coordinates from MouseEvent or fallback to button/screen center
-        let x = window.innerWidth / 2;
-        let y = window.innerHeight / 2;
+        const coords = extractCoords(event) || {
+            x: Math.round(window.innerWidth / 2),
+            y: Math.round(window.innerHeight / 2),
+        };
+        const x = coords.x;
+        const y = coords.y;
 
-        if (event && typeof event.clientX === 'number' && typeof event.clientY === 'number' && (event.clientX !== 0 || event.clientY !== 0)) {
-            x = event.clientX;
-            y = event.clientY;
-        } else if (event) {
-            const el = ((event.currentTarget || event.target) as HTMLElement | null);
-            if (el?.getBoundingClientRect) {
-                const rect = el.getBoundingClientRect();
-                x = Math.round(rect.left + rect.width / 2);
-                y = Math.round(rect.top + rect.height / 2);
-            }
-        }
-
-        // 2. Calculate the maximum radius required to reach the furthest screen corner (Pythagoras)
         const maxRadius = Math.hypot(
             Math.max(x, window.innerWidth - x),
             Math.max(y, window.innerHeight - y)
         );
 
-        // 3. Set CSS variables on <html> for @keyframes fino-theme-wipe
         root.style.setProperty('--theme-origin-x', `${x}px`);
         root.style.setProperty('--theme-origin-y', `${y}px`);
         root.style.setProperty('--theme-origin-r', `${maxRadius}px`);
 
-        // 4. Trigger View Transition
         try {
             const transition = doc.startViewTransition(() => {
-                setIsDark(nextDark);
+                setLocalIsDark(nextDark);
             });
 
             transition.finished.catch(() => {
                 // Ignore aborted transitions from rapid clicking
             });
         } catch {
-            setIsDark(nextDark);
+            setLocalIsDark(nextDark);
         }
-    }, []);
+    }, [provider]);
+
+    const effectiveDark = provider ? provider.isDark : localIsDark;
 
     const toggleTheme = useCallback(
         (event?: React.MouseEvent | MouseEvent) => {
-            performTransition(!isDark, event);
+            if (provider) {
+                provider.toggleTheme(extractCoords(event));
+                return;
+            }
+            performTransition(!effectiveDark, event);
         },
-        [isDark, performTransition]
+        [provider, effectiveDark, performTransition]
     );
 
     const setTheme = useCallback(
@@ -140,8 +167,8 @@ export function useThemeToggle(): UseThemeReturn {
     );
 
     return {
-        isDark,
-        theme: isDark ? 'dark' : 'light',
+        isDark: effectiveDark,
+        theme: effectiveDark ? 'dark' : 'light',
         toggleTheme,
         setTheme,
     };
@@ -206,9 +233,9 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({
                     className="inline-flex items-center justify-center shrink-0"
                 >
                     {isDark ? (
-                        <Sun className={cn(iconSizes[size], 'text-amber-400')} />
+                        <Sun className={cn(iconSizes[size], 'text-[var(--sparc-brand-amber)]')} aria-hidden="true" />
                     ) : (
-                        <Moon className={cn(iconSizes[size], 'text-indigo-600')} />
+                        <Moon className={cn(iconSizes[size], 'text-[var(--md-sys-color-primary)]')} aria-hidden="true" />
                     )}
                 </motion.span>
             </AnimatePresence>

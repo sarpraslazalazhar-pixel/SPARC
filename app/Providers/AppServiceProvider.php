@@ -3,7 +3,13 @@
 namespace App\Providers;
 
 use App\Models\AiSetting;
+use App\Models\Role;
+use App\Models\User;
+use App\Policies\RolePolicy;
+use App\Policies\UserPolicy;
 use App\Services\HaloApuClientService;
+use App\Services\RbacService;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -31,6 +37,39 @@ class AppServiceProvider extends ServiceProvider
 
         $this->registerOpenAiCompatibleGateway();
         $this->applyAiSettings();
+        $this->registerRbacAuthorization();
+    }
+
+    /**
+     * Register Gate::before super-admin bypass, dynamic RBAC permission Gates, and core Policies.
+     */
+    private function registerRbacAuthorization(): void
+    {
+        Gate::policy(Role::class, RolePolicy::class);
+        Gate::policy(User::class, UserPolicy::class);
+
+        Gate::before(static function (User $user, string $ability, array $arguments = []): ?bool {
+            if (! $user->isSuperAdmin()) {
+                return null;
+            }
+
+            $subject = $arguments[0] ?? null;
+            if (
+                $subject instanceof Role
+                || $subject instanceof User
+                || $subject === Role::class
+                || $subject === User::class
+            ) {
+                // Keep system-role, in-use role, self-demotion, and last-admin invariants enforced in Policies.
+                return null;
+            }
+
+            return true;
+        });
+
+        foreach (RbacService::catalogKeys() as $permissionKey) {
+            Gate::define($permissionKey, static fn (User $user): bool => $user->hasPermission($permissionKey));
+        }
     }
 
     /**

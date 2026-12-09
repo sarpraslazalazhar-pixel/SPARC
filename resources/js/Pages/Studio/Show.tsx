@@ -8,7 +8,6 @@ import {
     Plus,
     Trash2,
     Sparkles,
-    Grid3x3,
     Search,
 } from 'lucide-react';
 import { AppLayout } from '@/Layouts/AppLayout';
@@ -740,19 +739,6 @@ export default function StudioShow({
                                 value={project.publishedUrl || ''}
                                 onChange={(e) => setProject({ ...project, publishedUrl: e.target.value })}
                             />
-                        </div>
-
-                        <div className="pt-1">
-                            <Link href="/grid" className="w-full block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]">
-                                <Button
-                                    variant="outline"
-                                    size="md"
-                                    icon={<Grid3x3 className="w-4 h-4" aria-hidden="true" />}
-                                    className="w-full"
-                                >
-                                    Susun di Visual Grid
-                                </Button>
-                            </Link>
                         </div>
                     </div>
                 </div>

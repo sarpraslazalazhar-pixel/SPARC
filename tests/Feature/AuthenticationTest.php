@@ -131,4 +131,80 @@ class AuthenticationTest extends TestCase
         $response->assertRedirect(route('dashboard'));
         Http::assertNothingSent();
     }
+
+    public function test_users_can_authenticate_with_username_case_insensitively_and_inertia_exposes_username(): void
+    {
+        $user = User::factory()->create([
+            'name' => 'Siti Rahma Putri',
+            'username' => 'siti.rahma',
+            'email' => 'siti@sparc.go.id',
+            'password' => bcrypt('secret-pass-123'),
+            'role' => 'creator',
+            'is_active' => true,
+        ]);
+
+        // Case-insensitive username login succeeds.
+        $this->post(route('login.store'), [
+            'username' => 'SITI.RAHMA',
+            'password' => 'secret-pass-123',
+        ])->assertRedirect(route('dashboard'));
+
+        $this->assertAuthenticatedAs($user);
+
+        // Shared auth.user exposes separate username and full name.
+        $this->get(route('content.index'))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+                ->where('auth.user.name', 'Siti Rahma Putri')
+                ->where('auth.user.username', 'siti.rahma')
+            );
+    }
+
+    public function test_full_name_cannot_be_used_to_log_in_and_inactive_users_are_blocked(): void
+    {
+        User::factory()->create([
+            'name' => 'Budi Santoso Lengkap',
+            'username' => 'budi.santoso',
+            'email' => 'budi@sparc.go.id',
+            'password' => bcrypt('secret-pass-123'),
+            'is_active' => true,
+        ]);
+
+        // Submitting full name instead of username must fail on username.
+        $this->from(route('login'))
+            ->post(route('login.store'), [
+                'username' => 'Budi Santoso Lengkap',
+                'password' => 'secret-pass-123',
+            ])
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors('username');
+        $this->assertGuest();
+
+        // Wrong password with username returns error on username.
+        $this->from(route('login'))
+            ->post(route('login.store'), [
+                'username' => 'budi.santoso',
+                'password' => 'wrong-pass',
+            ])
+            ->assertSessionHasErrors('username');
+        $this->assertGuest();
+
+        // Inactive user with valid username & password cannot log in.
+        User::factory()->create([
+            'name' => 'Nonaktif User',
+            'username' => 'nonaktif.user',
+            'email' => 'nonaktif@sparc.go.id',
+            'password' => bcrypt('secret-pass-123'),
+            'is_active' => false,
+        ]);
+
+        $this->from(route('login'))
+            ->post(route('login.store'), [
+                'username' => 'nonaktif.user',
+                'password' => 'secret-pass-123',
+            ])
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors('username');
+        $this->assertGuest();
+    }
 }

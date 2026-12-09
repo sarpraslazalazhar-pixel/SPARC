@@ -145,7 +145,7 @@ class ContentMonthScopeTest extends TestCase
             );
     }
 
-    public function test_poll_updates_and_grid_index_do_not_trigger_external_http_calls(): void
+    public function test_poll_updates_and_instagram_library_do_not_trigger_external_http_calls(): void
     {
         InstagramConnection::current()->update([
             'account_id' => '178414',
@@ -160,7 +160,7 @@ class ContentMonthScopeTest extends TestCase
         Http::fake();
 
         $this->getJson('/poll/updates')->assertOk();
-        $this->get('/grid')->assertOk();
+        $this->get('/instagram/library')->assertOk();
         Http::assertNothingSent();
     }
 
@@ -227,13 +227,6 @@ class ContentMonthScopeTest extends TestCase
         $this->get('/content')->assertOk();
         $this->get('/')->assertOk();
         $this->get('/report')->assertOk();
-        $this->get('/grid')
-            ->assertOk()
-            ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-                ->component('Grid/Index')
-                ->has('livePosts', 60)
-                ->where('totalLiveCount', 1500)
-            );
         $target = ContentItem::where('ig_media_id', '9000001')->firstOrFail();
         $target->history()->create([
             'from_status' => 'inbox',

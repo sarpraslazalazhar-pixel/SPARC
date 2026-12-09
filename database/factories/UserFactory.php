@@ -24,8 +24,12 @@ class UserFactory extends Factory
      */
     public function definition(): array
     {
+        $handle = Str::lower(Str::slug(fake()->unique()->userName(), '.'));
+        $handle = substr(trim($handle, '.') ?: 'user', 0, 56);
+
         return [
             'name' => fake()->name(),
+            'username' => $handle.fake()->unique()->numerify('##'),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),

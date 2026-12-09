@@ -1,5 +1,5 @@
 import React from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { type ThemePreference, useTheme } from '@/Components/ThemeProvider';
 import { ThemeToggle, useThemeToggle } from './ThemeToggle';
@@ -89,8 +89,11 @@ export const ThemeSwitcher: React.FC<{ compact?: boolean }> = ({ compact = false
     );
 };
 
-export const ThemeSegmentedControl: React.FC = () => {
+export const ThemeSegmentedControl: React.FC<{ layoutId?: string }> = ({
+    layoutId = 'settings-theme-pill',
+}) => {
     const { theme, setTheme } = useTheme();
+    const shouldReduceMotion = useReducedMotion();
 
     return (
         <div
@@ -123,8 +126,8 @@ export const ThemeSegmentedControl: React.FC = () => {
                     >
                         {isActive && (
                             <motion.span
-                                layoutId="settings-theme-pill"
-                                transition={MD3_SPRING.indicator}
+                                layoutId={layoutId}
+                                transition={shouldReduceMotion ? { duration: 0 } : MD3_SPRING.indicator}
                                 className="absolute inset-0 rounded-xl bg-[var(--md-sys-color-surface)] shadow-[var(--md-elevation-1)] border border-[var(--md-sys-color-outline-variant)]"
                             />
                         )}

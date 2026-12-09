@@ -3,11 +3,9 @@ import { Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
     AtSign,
-    BarChart3,
     CheckCircle2,
     ChevronLeft,
     ChevronRight,
-    Clock,
     Copy,
     DollarSign,
     Download,
@@ -24,7 +22,6 @@ import {
     Plus,
     RefreshCw,
     RotateCcw,
-    Sparkles,
     TrendingUp,
     Upload,
     Users,
@@ -32,6 +29,14 @@ import {
 } from 'lucide-react';
 import { AppLayout, type SharedWorkspaceProps } from '@/Layouts/AppLayout';
 import { ContentDetailSheet } from '@/Components/ContentDetailSheet';
+import {
+    buildReportAnalyticsData,
+    ChannelAndBreakdownCharts,
+    InstagramAccountAnalyticsPanel,
+    KpiAnalyticsRow,
+    PublicationTrendChart,
+    type ReportSummaryPayload,
+} from '@/Components/Report/ReportAnalyticsCharts';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import { Modal } from '@/Components/UI/Modal';
@@ -65,25 +70,7 @@ import type {
     SparcTeamMember,
 } from '@/types/sparc';
 
-export interface ReportSummaryPayload {
-    kpi: {
-        totalSlots: number;
-        measuredCount: number;
-        unmeasuredCount: number;
-        totalReach: number | null;
-        totalViews: number | null;
-        totalInteractions: number | null;
-        avgEr: number | null;
-    };
-    channels: Array<{ platform: string; posts: number; reach: number }>;
-    operational: {
-        byStage: Record<string, number>;
-        pillars: Record<string, number>;
-        overdueCount: number;
-        totalItems: number;
-        onTimeRate: number;
-    };
-}
+export type { ReportSummaryPayload };
 
 export interface ReportPageProps {
     today?: string;
@@ -390,9 +377,15 @@ export default function ReportIndex({
         return filteredPubs.slice(start, start + pubPageSize);
     }, [filteredPubs, pubPageSize, safePubPage]);
 
+    const isClientFilterDirty =
+        platformFilter !== (filters?.platform || 'all') ||
+        formatFilter !== (filters?.format || 'all') ||
+        dateFrom !== (filters?.date_from || '') ||
+        dateTo !== (filters?.date_to || '');
+
     // Aggregate KPI metrics from full-DB SQL summary when available (never truncated by publishedLimit)
     const kpiSummary = useMemo(() => {
-        if (reportSummary && !hasExtraSessionMetrics) {
+        if (reportSummary && !hasExtraSessionMetrics && !isClientFilterDirty) {
             const k = reportSummary.kpi;
 
             return {
@@ -430,30 +423,19 @@ export default function ReportIndex({
                 measured.length > 0 ? totalInteractions.toLocaleString('id-ID') : '—',
             avgEr,
         };
-    }, [reportSummary, hasExtraSessionMetrics, filteredPubs]);
+    }, [reportSummary, hasExtraSessionMetrics, isClientFilterDirty, filteredPubs]);
 
-    // Channel Reach Breakdown for readable bar visualization
-    const channelStats = useMemo(() => {
-        if (reportSummary && !hasExtraSessionMetrics) {
-            const list = [...reportSummary.channels].sort((a, b) => b.reach - a.reach);
-            const maxReach = Math.max(1, ...list.map((c) => c.reach));
-
-            return list.map((c) => ({ ...c, pct: Math.round((c.reach / maxReach) * 100) }));
-        }
-        const map: Record<string, { platform: string; reach: number; posts: number }> = {};
-        filteredPubs.forEach((p) => {
-            if (!map[p.platform]) {
-                map[p.platform] = { platform: p.platform, reach: 0, posts: 0 };
-            }
-            map[p.platform].posts += 1;
-            if (p.metrics?.reach) {
-                map[p.platform].reach += p.metrics.reach;
-            }
-        });
-        const list = Object.values(map).sort((a, b) => b.reach - a.reach);
-        const maxReach = Math.max(1, ...list.map((c) => c.reach));
-        return list.map((c) => ({ ...c, pct: Math.round((c.reach / maxReach) * 100) }));
-    }, [reportSummary, hasExtraSessionMetrics, filteredPubs]);
+    // Aggregate analytics for KPI sparklines, publication timeline, channels, and breakdowns
+    const analyticsData = useMemo(
+        () =>
+            buildReportAnalyticsData({
+                reportSummary,
+                hasExtraSessionMetrics,
+                filteredPubs,
+                useClientFallback: isClientFilterDirty,
+            }),
+        [reportSummary, hasExtraSessionMetrics, filteredPubs, isClientFilterDirty]
+    );
 
     // Operational stage & pillar counts
     const operationalSummary = useMemo(() => {
@@ -868,100 +850,12 @@ export default function ReportIndex({
                                 )}
                             </div>
                         ) : (
-                            <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                                <div className="space-y-2.5 min-w-0">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <Sparkles className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0" />
-                                        <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                                            Wawasan Akun Instagram @{igAccount.username || 'instansi'} (28 Hari Terakhir)
-                                        </span>
-                                        {igAccount.followersCount !== null && igAccount.followersCount !== undefined && (
-                                            <span className="sparc-code-id tabular-nums px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]">
-                                                {igAccount.followersCount.toLocaleString('id-ID')} Pengikut
-                                            </span>
-                                        )}
-                                    </div>
-
-                                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                                        <span>
-                                            Reach Akun:{' '}
-                                            <strong className="sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)]">
-                                                {igAccount.accountInsights?.reach_28d !== undefined &&
-                                                igAccount.accountInsights.reach_28d !== null
-                                                    ? igAccount.accountInsights.reach_28d.toLocaleString('id-ID')
-                                                    : '-'}
-                                            </strong>
-                                        </span>
-                                        <span>
-                                            Views Akun:{' '}
-                                            <strong className="sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)]">
-                                                {igAccount.accountInsights?.views_28d !== undefined &&
-                                                igAccount.accountInsights.views_28d !== null
-                                                    ? igAccount.accountInsights.views_28d.toLocaleString('id-ID')
-                                                    : '-'}
-                                            </strong>
-                                        </span>
-                                        <span>
-                                            Akun Berinteraksi:{' '}
-                                            <strong className="sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)]">
-                                                {igAccount.accountInsights?.accounts_engaged_28d !== undefined &&
-                                                igAccount.accountInsights.accounts_engaged_28d !== null
-                                                    ? igAccount.accountInsights.accounts_engaged_28d.toLocaleString('id-ID')
-                                                    : '-'}
-                                            </strong>
-                                        </span>
-                                        {igAccount.accountInsights?.reach_non_followers !== undefined &&
-                                            igAccount.accountInsights.reach_non_followers !== null && (
-                                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold text-xs tabular-nums">
-                                                    <Users className="w-3.5 h-3.5" />
-                                                    Penonton Baru: {igAccount.accountInsights.reach_non_followers.toLocaleString('id-ID')} akun
-                                                    {igAccount.accountInsights.views_non_followers !== null &&
-                                                        igAccount.accountInsights.views_non_followers !== undefined &&
-                                                        ` (${igAccount.accountInsights.views_non_followers.toLocaleString('id-ID')} views)`}
-                                                </span>
-                                            )}
-                                        {igAccount.accountInsights?.profile_views_28d !== undefined &&
-                                            igAccount.accountInsights.profile_views_28d !== null && (
-                                                <span>
-                                                    Kunjungan Profil:{' '}
-                                                    <strong className="sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface)]">
-                                                        {igAccount.accountInsights.profile_views_28d.toLocaleString('id-ID')}
-                                                    </strong>
-                                                </span>
-                                            )}
-                                    </div>
-
-                                    {(igAccount.bestPostingHours?.length ?? 0) > 0 && (
-                                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-xs">
-                                            <span className="inline-flex items-center gap-1 font-medium text-[var(--md-sys-color-on-surface-muted)]">
-                                                <Clock className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" /> Rekomendasi Jam Tayang Terbaik (WIB):
-                                            </span>
-                                            {igAccount.bestPostingHours?.map((bh) => (
-                                                <span
-                                                    key={bh}
-                                                    className="px-2 py-0.5 rounded-lg bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)] font-semibold tabular-nums"
-                                                >
-                                                    {bh}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-
-                                {(can?.managePublishing || can?.editContent || can?.manageSettings) && (
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="md"
-                                        isLoading={isSyncingIgProfile}
-                                        icon={<RefreshCw className="w-4 h-4" />}
-                                        onClick={handleSyncIgAccountInsights}
-                                        className="shrink-0 self-start lg:self-center"
-                                    >
-                                        Sync Profil &amp; Insights
-                                    </Button>
-                                )}
-                            </div>
+                            <InstagramAccountAnalyticsPanel
+                                igAccount={igAccount}
+                                canSyncInsights={Boolean(can?.managePublishing || can?.editContent || can?.manageSettings)}
+                                isSyncing={isSyncingIgProfile}
+                                onSyncInsights={handleSyncIgAccountInsights}
+                            />
                         )}
 
                         {igAccount?.connected &&
@@ -1027,108 +921,18 @@ export default function ReportIndex({
                                 </div>
                             )}
 
-                        {/* KPI Cards */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                            <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                                        Total jangkauan (Reach)
-                                    </span>
-                                    <TrendingUp className="w-4 h-4 text-[var(--md-sys-color-secondary)]" />
-                                </div>
-                                <p className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-on-surface)] mt-1.5">
-                                    {kpiSummary.totalReach}
-                                </p>
-                                <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] mt-1 tabular-nums">
-                                    Dari {kpiSummary.measuredCount} slot terukur ({kpiSummary.unmeasuredCount} belum diukur)
-                                </p>
-                            </div>
+                        {/* KPI Cards with Inline Sparklines */}
+                        <KpiAnalyticsRow kpiSummary={kpiSummary} timeline={analyticsData.timeline} />
 
-                            <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                                        Total tayangan (Views)
-                                    </span>
-                                    <Eye className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
-                                </div>
-                                <p className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-on-surface)] mt-1.5">
-                                    {kpiSummary.totalViews}
-                                </p>
-                                <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] mt-1">
-                                    Akumulasi video &amp; halaman rilis
-                                </p>
-                            </div>
+                        {/* Chronological Performance Trend Chart */}
+                        <PublicationTrendChart timeline={analyticsData.timeline} />
 
-                            <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                                        Rata-rata engagement
-                                    </span>
-                                    <BarChart3 className="w-4 h-4 text-[var(--md-sys-color-tertiary)]" />
-                                </div>
-                                <p className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-on-surface)] mt-1.5">
-                                    {kpiSummary.avgEr}
-                                </p>
-                                <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] mt-1">
-                                    (Likes + Komentar + Share + Save) / Reach
-                                </p>
-                            </div>
-
-                            <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                                        Total interaksi publik
-                                    </span>
-                                    <CheckCircle2 className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
-                                </div>
-                                <p className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-on-surface)] mt-1.5">
-                                    {kpiSummary.totalInteractions}
-                                </p>
-                                <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] mt-1">
-                                    Nilai belum diukur ditampilkan sebagai tanda kosong
-                                </p>
-                            </div>
-                        </div>
-
-                        {/* Readable Channel Reach Comparison Chart */}
-                        <div className="p-5 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-3.5">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <h3 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                                        Distribusi Jangkauan (Reach) per Kanal
-                                    </h3>
-                                    <p className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
-                                        Perbandingan kontribusi akun unik berdasarkan data terverifikasi
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="space-y-3">
-                                {channelStats.map((ch) => (
-                                    <div key={ch.platform} className="space-y-1">
-                                        <div className="flex items-center justify-between text-xs">
-                                            <div className="flex items-center gap-2">
-                                                <PlatformChip platform={ch.platform} compact />
-                                                <span className="text-[var(--md-sys-color-on-surface-muted)] tabular-nums">
-                                                    {ch.posts} slot publikasi
-                                                </span>
-                                            </div>
-                                            <span className="sparc-code-id tabular-nums font-semibold text-[var(--md-sys-color-on-surface)]">
-                                                {ch.reach > 0
-                                                    ? `${ch.reach.toLocaleString('id-ID')} akun`
-                                                    : 'Belum diukur'}
-                                            </span>
-                                        </div>
-                                        <div className="h-2 rounded-full bg-[var(--md-sys-color-surface-container-high)] overflow-hidden">
-                                            <div
-                                                className="h-full rounded-full bg-[var(--md-sys-color-primary)]"
-                                                style={{ width: `${ch.reach > 0 ? Math.max(4, ch.pct) : 0}%` }}
-                                            />
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
+                        {/* Channel Distribution + Interactions & Format Breakdown */}
+                        <ChannelAndBreakdownCharts
+                            channels={analyticsData.channels}
+                            interactionsBreakdown={analyticsData.interactionsBreakdown}
+                            formats={analyticsData.formats}
+                        />
 
                         {/* Publication Metrics Table (`NULL !== 0` enforced) */}
                         <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">
