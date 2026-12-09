@@ -573,13 +573,6 @@ export default function CommentsIndex({
     return (
         <AppLayout title="Moderasi Komentar Instagram">
             <PageHeader
-                title="Moderasi Komentar Instagram"
-                subtitle="Satu meja kerja terpusat untuk memantau tanggapan audiens publik, deteksi postingan, balasan resmi, dan penjaringan ide konten."
-                meta={
-                    <span className="inline-flex items-center h-7 px-2.5 rounded-lg text-xs font-medium bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] border border-[var(--md-sys-color-outline-variant)]">
-                        {igHandleLabel}
-                    </span>
-                }
                 actions={
                     <Button
                         type="button"
@@ -591,8 +584,7 @@ export default function CommentsIndex({
                     >
                         Tarik Komentar IG
                     </Button>
-                }
-            />
+                } />
 
             <div className="space-y-5">
                 {/* Metrics Summary Strip */}

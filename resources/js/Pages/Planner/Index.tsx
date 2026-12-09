@@ -707,13 +707,6 @@ export default function PlannerIndex({
     return (
         <AppLayout title="Production Board">
             <PageHeader
-                title="Production Board"
-                subtitle="Papan alur produksi 6 tahap HUMAS: seret kartu antar kolom atau buka rincian tugas dan catatan revisi"
-                meta={
-                    <Badge variant="primary" className="tabular-nums">
-                        {items.length} kartu
-                    </Badge>
-                }
                 actions={
                     can?.editContent ? (
                         <>
@@ -789,8 +782,7 @@ export default function PlannerIndex({
                             dari {items.length} kartu
                         </span>
                     </>
-                }
-            />
+                } />
 
             <div className="space-y-4 min-w-0">
                 <MonthNavigator

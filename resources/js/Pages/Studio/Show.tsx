@@ -298,15 +298,6 @@ export default function StudioShow({
             <PageHeader
                 backHref="/studio"
                 backLabel="Kembali ke Script Studio"
-                title={project.title}
-                subtitle={`Format: ${formatLabel}, PIC: ${project.picName}`}
-                meta={
-                    project.haloapuTicketId ? (
-                        <Badge variant="primary" className="sparc-code-id">
-                            Tiket #{project.haloapuTicketId}
-                        </Badge>
-                    ) : undefined
-                }
                 actions={
                     <>
                         <Button
@@ -333,8 +324,7 @@ export default function StudioShow({
                             Simpan
                         </Button>
                     </>
-                }
-            />
+                } />
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 {/* Main Script Editor (8 Cols) */}

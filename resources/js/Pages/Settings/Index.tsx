@@ -286,8 +286,6 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
             <Head title="Settings - SPARC" />
 
             <PageHeader
-                title="System Settings"
-                subtitle="Konfigurasi parameter operasional SPARC v3, standar taksonomi komunikasi, dan pemantauan integrasi REST API HALO APU"
                 actions={
                     canViewIntegrations ? (
                         <Link
@@ -298,8 +296,7 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                             <span>Konektor Kustom</span>
                         </Link>
                     ) : undefined
-                }
-            />
+                } />
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 {/* Left Column: Operational Parameters & Taxonomy */}

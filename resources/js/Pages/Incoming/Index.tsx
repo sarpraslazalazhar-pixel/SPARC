@@ -411,13 +411,6 @@ export default function IncomingIndex({
     return (
         <AppLayout title="Incoming Requests (API)">
             <PageHeader
-                title="Incoming Requests (API)"
-                subtitle="Sinkronisasi pengajuan produksi konten dari portal layanan HaloAPU"
-                meta={
-                    <Badge variant="default" className="tabular-nums">
-                        {filteredTickets.length} tiket
-                    </Badge>
-                }
                 actions={
                     <>
                         <Button
@@ -469,8 +462,7 @@ export default function IncomingIndex({
                             </select>
                         </div>
                     </div>
-                }
-            />
+                } />
 
             <div className="space-y-5">
                 {/* Tickets Table */}

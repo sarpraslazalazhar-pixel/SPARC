@@ -167,13 +167,6 @@ export default function StudioIndex({
             <Head title="Script Studio - SPARC" />
 
             <PageHeader
-                title="Script Studio"
-                subtitle="Studio penulisan naskah video Reels (Hook, Body, CTA) dan struktur slide Carousel"
-                meta={
-                    <Badge variant="default" className="tabular-nums">
-                        {filteredProjects.length} naskah
-                    </Badge>
-                }
                 actions={
                     <Button
                         size="md"
@@ -186,8 +179,7 @@ export default function StudioIndex({
                     >
                         Buat Naskah Baru
                     </Button>
-                }
-            />
+                } />
 
             <div className="space-y-6">
                 {/* Search & Filter Header */}

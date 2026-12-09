@@ -237,13 +237,6 @@ export default function IntegrationsIndex({
             <Head title="Integrasi Eksternal" />
 
             <PageHeader
-                title="Integrasi & Konektor"
-                subtitle="Kelola webhook keluar, konektor REST API eksternal, dan pantau konektor bawaan SPARC dengan kredensial terenkripsi."
-                meta={
-                    <Badge variant="neutral" className="tabular-nums">
-                        {activeCustomCount} Konektor Aktif
-                    </Badge>
-                }
                 actions={
                     <>
                         {canManageSettings && (
@@ -267,8 +260,7 @@ export default function IntegrationsIndex({
                             </Button>
                         )}
                     </>
-                }
-            />
+                } />
 
             {errorMessages.length > 0 && (
                 <div

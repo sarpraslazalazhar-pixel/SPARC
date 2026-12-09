@@ -112,13 +112,6 @@ export default function TrashIndex({ sessionTrash = [] }: TrashPageProps) {
             <Head title="Trash & Recovery - SPARC" />
 
             <PageHeader
-                title="Trash & Recovery"
-                subtitle="Pulihkan konten yang tidak sengaja terhapus atau bersihkan penyimpanan permanen"
-                meta={
-                    <Badge variant="default" className="tabular-nums">
-                        {items.length} berkas
-                    </Badge>
-                }
                 actions={
                     items.length > 0 ? (
                         <Button
@@ -131,8 +124,7 @@ export default function TrashIndex({ sessionTrash = [] }: TrashPageProps) {
                             Kosongkan Trash
                         </Button>
                     ) : undefined
-                }
-            />
+                } />
 
             <div className="space-y-6">
                 <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] overflow-hidden">

@@ -268,8 +268,6 @@ export default function TeamIndex({
             <Head title="Tim Kerja" />
 
             <PageHeader
-                title="Tim Kerja"
-                subtitle="Kelola anggota tim dan kapasitas produksi konten."
                 actions={
                     <>
                         {canInviteMember && (
@@ -285,8 +283,7 @@ export default function TeamIndex({
                             </Button>
                         )}
                     </>
-                }
-            />
+                } />
 
             {/* Ringkasan Tim (3 kartu ringkas, datar) */}
             <section aria-label="Ringkasan tim" className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mb-5">

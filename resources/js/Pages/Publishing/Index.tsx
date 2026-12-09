@@ -83,7 +83,7 @@ export default function PublishingIndex({
     const [activeTab, setActiveTab] = useState<'queue' | 'schedules' | 'published'>('queue');
     const [platformFilter, setPlatformFilter] = useState('all');
     const [searchQuery, setSearchQuery] = useState('');
-    const [showGuide, setShowGuide] = useState(true);
+    const [showGuide, setShowGuide] = useState(false);
     const [expandedCaptions, setExpandedCaptions] = useState<Record<string, boolean>>({});
 
     const [urlInputs, setUrlInputs] = useState<Record<string, string>>({});
@@ -350,26 +350,6 @@ export default function PublishingIndex({
     return (
         <AppLayout title="Publishing & Optimization">
             <PageHeader
-                title="Publishing & Optimization"
-                subtitle="Pusat kendali mutu (QC) pra-publikasi kanal, penayangan otomatis Meta Graph API, dan konfirmasi bukti tayang."
-                meta={
-                    isIgConnected ? (
-                        <Link
-                            href="/instagram/library"
-                            className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] border border-[var(--md-sys-color-outline-variant)]/60 hover:opacity-90 transition-opacity active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
-                        >
-                            <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                            <span>@{igUsername}</span>
-                        </Link>
-                    ) : can?.manageSettings ? (
-                        <Link
-                            href="/settings"
-                            className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] border border-[var(--md-sys-color-outline-variant)]/60 hover:underline transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none`}
-                        >
-                            Hubungkan IG
-                        </Link>
-                    ) : null
-                }
                 actions={
                     <>
                         <Button
@@ -395,8 +375,7 @@ export default function PublishingIndex({
                             </Button>
                         )}
                     </>
-                }
-            />
+                } />
 
             <div className="space-y-5">
                 {/* Visual Pipeline Guide Banner (Flat single container, zero nested cards) */}

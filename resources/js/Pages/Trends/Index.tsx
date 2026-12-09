@@ -139,13 +139,6 @@ export default function TrendsIndex({ trends = [], hooks = [], configured = fals
             <Head title="Tren Konten" />
 
             <PageHeader
-                title="Tren Konten"
-                subtitle="Tren media sosial Indonesia hasil Google Search grounding dengan sumber atribusi terbuka"
-                meta={
-                    <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                        {formatRefreshed(lastRefreshed)}
-                    </span>
-                }
                 actions={
                     <Button
                         size="md"
@@ -186,8 +179,7 @@ export default function TrendsIndex({ trends = [], hooks = [], configured = fals
                             </button>
                         ))}
                     </div>
-                }
-            />
+                } />
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
                 <div className="space-y-4 lg:col-span-8">

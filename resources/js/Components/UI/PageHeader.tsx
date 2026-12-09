@@ -4,12 +4,8 @@ import { ArrowLeft } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export interface PageHeaderProps {
-    title: string;
-    subtitle?: string;
     backHref?: string;
     backLabel?: string;
-    /** Optional contextual chip such as connected account handle or live item count. */
-    meta?: React.ReactNode;
     /** Module command buttons ordered secondary-left to primary-right. */
     actions?: React.ReactNode;
     /** Optional view switcher or period strip attached directly below the header row. */
@@ -18,15 +14,13 @@ export interface PageHeaderProps {
 }
 
 /**
- * Unified in-page module header for SPARC app screens.
- * Houses back navigation, full wrapping title/subtitle, module actions, and optional view toolbar.
+ * Unified in-page module action bar for SPARC app screens.
+ * The page title lives in the global navbar breadcrumb, so this bar carries only
+ * back navigation, module actions, and the optional view toolbar.
  */
 export const PageHeader: React.FC<PageHeaderProps> = ({
-    title,
-    subtitle,
     backHref,
     backLabel = 'Kembali',
-    meta,
     actions,
     toolbar,
     className,
@@ -50,18 +44,6 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
                         </Link>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                        <h1 className="text-xl sm:text-[1.375rem] font-semibold tracking-[-0.02em] text-[var(--md-sys-color-on-surface)] leading-tight [overflow-wrap:break-word] min-w-0">
-                            {title}
-                        </h1>
-                        {meta && <div className="flex items-center gap-2 shrink-0">{meta}</div>}
-                    </div>
-
-                    {subtitle && (
-                        <p className="mt-1 text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed max-w-3xl">
-                            {subtitle}
-                        </p>
-                    )}
                 </div>
 
                 {actions && (

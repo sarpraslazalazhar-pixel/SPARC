@@ -841,24 +841,6 @@ export default function CalendarIndex({
         <AppLayout title="Operational Calendar">
             <div className="space-y-5">
                 <PageHeader
-                    title="Operational Calendar"
-                    subtitle="Kalender 4-lapis HUMAS: agenda kelembagaan, tenggat produksi, jadwal tayang, dan risiko"
-                    meta={
-                        igAccount?.connected ? (
-                            <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs font-medium bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border border-[var(--md-sys-color-outline-variant)]">
-                                <InstagramIcon className="w-3.5 h-3.5 shrink-0" />
-                                <span>@{igAccount.username || 'instagram'}</span>
-                            </span>
-                        ) : can?.manageSettings ? (
-                            <Link
-                                href="/settings"
-                                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs font-medium bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] border border-[var(--md-sys-color-outline-variant)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1"
-                            >
-                                <InstagramIcon className="w-3.5 h-3.5 shrink-0" />
-                                <span>Hubungkan IG</span>
-                            </Link>
-                        ) : undefined
-                    }
                     actions={
                         (can?.editContent || can?.managePublishing) ? (
                             <Button
@@ -995,8 +977,7 @@ export default function CalendarIndex({
                                 })}
                             </div>
                         </div>
-                    }
-                />
+                    } />
 
                 {/* VIEW 1: MONTH GRID */}
                 {viewMode === 'month' && (

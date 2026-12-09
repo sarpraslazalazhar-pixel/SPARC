@@ -349,8 +349,6 @@ export default function InstagramLibraryIndex({
     return (
         <AppLayout title="Konten Instagram">
             <PageHeader
-                title="Konten Instagram"
-                subtitle="Seluruh postingan Instagram yang ditarik dari Meta beserta statistik performanya."
                 actions={
                     (can?.editContent || can?.managePublishing) && (
                         <>
@@ -384,8 +382,7 @@ export default function InstagramLibraryIndex({
                             </Button>
                         </>
                     )
-                }
-            />
+                } />
 
             <div className="space-y-5 min-w-0">
                 {archiveSyncState && (archiveSyncState.savedCursor || (archiveSyncState.igMediaCount !== null && archiveSyncState.dbIgCount < archiveSyncState.igMediaCount) || archiveSyncState.missingInsightsCount > 0) && (

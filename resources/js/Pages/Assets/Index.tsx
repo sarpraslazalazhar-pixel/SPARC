@@ -293,13 +293,6 @@ export default function AssetsIndex({ assets = [], contentItems = [] }: AssetsPa
             <Head title="Visual Assets - SPARC" />
 
             <PageHeader
-                title="Visual Assets"
-                subtitle="Katalog terpusat dokumentasi foto, footage video, template desain, dan infografis resmi HUMAS"
-                meta={
-                    <Badge variant="default" className="tabular-nums">
-                        {filteredAssets.length} / {assets.length} aset
-                    </Badge>
-                }
                 actions={
                     can?.manageAssets ? (
                         <Button
@@ -314,8 +307,7 @@ export default function AssetsIndex({ assets = [], contentItems = [] }: AssetsPa
                             Tambah Aset Visual
                         </Button>
                     ) : undefined
-                }
-            />
+                } />
 
             <div className="space-y-5">
                 {/* Search & Category Filter */}

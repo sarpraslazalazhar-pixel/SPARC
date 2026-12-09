@@ -158,13 +158,6 @@ export default function RolesIndex({
             <Head title="Peran & Hak Akses - SPARC" />
 
             <PageHeader
-                title="Peran & Hak Akses"
-                subtitle="Kelola definisi peran, matriks izin per domain operasional, dan penugasan otorisasi personel HUMAS."
-                meta={
-                    <Badge variant="primary" className="tabular-nums">
-                        {roles.length} peran
-                    </Badge>
-                }
                 actions={
                     can?.manageRoles ? (
                         <Button
@@ -201,8 +194,7 @@ export default function RolesIndex({
                             },
                         ]}
                     />
-                }
-            />
+                } />
 
             {pageErrors.role && (
                 <div

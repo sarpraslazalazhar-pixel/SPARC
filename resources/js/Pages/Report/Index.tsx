@@ -661,8 +661,6 @@ export default function ReportIndex({
     return (
         <AppLayout title={pageTitle}>
             <PageHeader
-                title={pageTitle}
-                subtitle="Pelaporan 3-lapis HUMAS untuk performa distribusi lintas kanal, ketepatan produksi konten, dan beban kerja tim."
                 actions={
                     <>
                         <Button
@@ -728,8 +726,7 @@ export default function ReportIndex({
                         onChange={(id) => setActiveLayer(id as typeof activeLayer)}
                         className="w-full border-b-0 -mb-px"
                     />
-                }
-            />
+                } />
 
             <div className="space-y-5">
                 {/* Filter Strip for Content Performance Layer */}
