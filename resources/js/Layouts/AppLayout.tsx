@@ -313,7 +313,7 @@ const UserAvatar: React.FC<{
                 'rounded-full overflow-hidden border font-semibold flex items-center justify-center shrink-0 select-none'
             )}
         >
-            {variant !== 'navy' && user.avatar ? (
+            {user.avatar ? (
                 <img
                     src={user.avatar}
                     alt={user.name}
