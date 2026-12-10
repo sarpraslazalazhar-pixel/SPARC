@@ -39,6 +39,7 @@ function parseBlocks(raw: string): Block[] {
     let i = 0;
 
     while (i < lines.length) {
+        const startLine = i;
         const line = lines[i];
         const trimmed = line.trim();
 
@@ -47,10 +48,10 @@ function parseBlocks(raw: string): Block[] {
             continue;
         }
 
-        // Fenced code block (handles unclosed blocks gracefully during streaming)
-        const fenceMatch = trimmed.match(/^```([\w+-]*)\s*$/);
+        // Fenced code block (handles info strings and unclosed blocks gracefully during streaming)
+        const fenceMatch = trimmed.match(/^```(.*)$/);
         if (fenceMatch) {
-            const lang = fenceMatch[1] ?? '';
+            const lang = (fenceMatch[1] ?? '').trim().split(/\s+/)[0] ?? '';
             const codeLines: string[] = [];
             i++;
             while (i < lines.length && !lines[i].trim().startsWith('```')) {
@@ -108,7 +109,7 @@ function parseBlocks(raw: string): Block[] {
         }
 
         // Unordered list
-        if (/^[-*+•]\s+/.test(trimmed)) {
+        if (/^[-*+•]\s+(.+)$/.test(trimmed)) {
             const items: string[] = [];
             while (i < lines.length) {
                 const current = lines[i].trim();
@@ -124,6 +125,9 @@ function parseBlocks(raw: string): Block[] {
                     continue;
                 }
                 break;
+            }
+            if (i === startLine) {
+                i++;
             }
             blocks.push({ type: 'ul', items });
             continue;
@@ -153,22 +157,27 @@ function parseBlocks(raw: string): Block[] {
             continue;
         }
 
-        // Paragraph
+        // Paragraph (always advances at least one line to prevent any parser stall)
         const paraLines: string[] = [];
         while (i < lines.length) {
             const current = lines[i].trim();
             if (
-                current === '' ||
-                /^```/.test(current) ||
-                /^#{1,4}\s+/.test(current) ||
-                /^(?:-{3,}|\*{3,}|_{3,})$/.test(current) ||
-                /^>\s?/.test(current) ||
-                /^[-*+•]\s+/.test(current) ||
-                /^\d+[.)]\s+/.test(current) ||
-                (current.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1]))
+                i > startLine &&
+                (current === '' ||
+                    /^```/.test(current) ||
+                    /^#{1,4}\s+/.test(current) ||
+                    /^(?:-{3,}|\*{3,}|_{3,})$/.test(current) ||
+                    /^>\s?/.test(current) ||
+                    /^[-*+•]\s+/.test(current) ||
+                    /^\d+[.)]\s+/.test(current) ||
+                    (current.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])))
             ) {
                 break;
             }
+            paraLines.push(lines[i]);
+            i++;
+        }
+        if (i === startLine) {
             paraLines.push(lines[i]);
             i++;
         }
@@ -178,18 +187,22 @@ function parseBlocks(raw: string): Block[] {
     return blocks;
 }
 
-const INLINE_PATTERN =
-    /(`[^`\n]+`)|(\[([^\]\n]+)\]\(([^)\s]+)\))|(\*\*[^*\n]+\*\*)|(__[^_\n]+__)|(~~[^~\n]+~~)|(\*[^*\n]+\*)/g;
+const INLINE_PATTERN_SOURCE =
+    '(`[^`\\n]+`)|(\\[([^\\]\\n]+)\\]\\(([^)\\s]+)\\))|(\\*\\*[^*\\n]+\\*\\*)|(__[^_\\n]+__)|(~~[^~\\n]+~~)|(\\*[^*\\n]+\\*)';
 
-function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
+function renderInline(text: string, keyPrefix: string, depth = 0): React.ReactNode[] {
+    if (depth > 4 || text === '') {
+        return [text];
+    }
+
+    // Create a fresh RegExp per call so recursive inline formatting never mutates an outer `lastIndex`.
+    const pattern = new RegExp(INLINE_PATTERN_SOURCE, 'g');
     const nodes: React.ReactNode[] = [];
     let lastIndex = 0;
     let matchIndex = 0;
-
-    INLINE_PATTERN.lastIndex = 0;
     let match: RegExpExecArray | null;
 
-    while ((match = INLINE_PATTERN.exec(text)) !== null) {
+    while ((match = pattern.exec(text)) !== null) {
         if (match.index > lastIndex) {
             nodes.push(text.slice(lastIndex, match.index));
         }
@@ -228,26 +241,29 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
             const boldText = (match[5] ?? match[6]).slice(2, -2);
             nodes.push(
                 <strong key={key} className="font-semibold text-[var(--md-sys-color-on-surface)]">
-                    {renderInline(boldText, `${key}-b`)}
+                    {renderInline(boldText, `${key}-b`, depth + 1)}
                 </strong>
             );
         } else if (match[7]) {
             const strikeText = match[7].slice(2, -2);
             nodes.push(
                 <del key={key} className="line-through opacity-75">
-                    {renderInline(strikeText, `${key}-s`)}
+                    {renderInline(strikeText, `${key}-s`, depth + 1)}
                 </del>
             );
         } else if (match[8]) {
             const italicText = match[8].slice(1, -1);
             nodes.push(
                 <em key={key} className="italic">
-                    {renderInline(italicText, `${key}-i`)}
+                    {renderInline(italicText, `${key}-i`, depth + 1)}
                 </em>
             );
         }
 
-        lastIndex = INLINE_PATTERN.lastIndex;
+        if (pattern.lastIndex <= match.index) {
+            pattern.lastIndex = match.index + 1;
+        }
+        lastIndex = pattern.lastIndex;
     }
 
     if (lastIndex < text.length) {
