@@ -206,7 +206,9 @@ export async function refreshTrends(payload?: {
     if (!response.ok || !body) {
         return {
             ok: false,
-            message: body?.message ?? 'Pencarian tren gagal dijalankan. Periksa koneksi dan konfigurasi AI.',
+            message:
+                body?.message ??
+                `Pencarian tren gagal dijalankan (HTTP ${response.status}). Periksa koneksi dan konfigurasi AI.`,
         };
     }
 

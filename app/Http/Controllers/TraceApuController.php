@@ -45,6 +45,10 @@ class TraceApuController extends Controller
 
         $scope = $traceApu->scopeFor($data['scope'] ?? 'global', $request->user());
 
+        if ($request->hasSession()) {
+            $request->session()->save();
+        }
+
         return $traceApu->stream($scope, $data['message'], (bool) ($data['fresh'] ?? false));
     }
 

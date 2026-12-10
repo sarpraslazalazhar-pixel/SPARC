@@ -69,6 +69,10 @@ class TrendsController extends Controller
             @set_time_limit(180);
         }
 
+        if ($request->hasSession()) {
+            $request->session()->save();
+        }
+
         try {
             $saved = $service->fetchAndStore($pillar, $topic !== '' ? $topic : null);
         } catch (Throwable $exception) {
@@ -77,7 +81,7 @@ class TrendsController extends Controller
             $message = 'Gagal mencari tren terbaru: '.$detail;
 
             if ($this->wantsPlainJson($request)) {
-                return response()->json(['message' => $message], 502);
+                return response()->json(['message' => $message], 422);
             }
 
             return redirect()->back()->with('toast', [
@@ -194,6 +198,19 @@ class TrendsController extends Controller
 
         if (str_contains($raw, 'Structured object could not be decoded')) {
             return 'Format respons AI terpotong atau belum sesuai skema JSON. Silakan coba lagi atau persempit topik pencarian.';
+        }
+
+        if (
+            str_contains($raw, '429')
+            || stripos($raw, 'quota') !== false
+            || stripos($raw, 'rate limit') !== false
+            || stripos($raw, 'RESOURCE_EXHAUSTED') !== false
+        ) {
+            return 'Batas kuota (rate limit) API AI tercapai. Tunggu sebentar atau periksa kuota/model di Pengaturan AI.';
+        }
+
+        if (stripos($raw, 'timed out') !== false || stripos($raw, 'timeout') !== false) {
+            return 'Koneksi ke layanan AI melebihi batas waktu. Silakan coba lagi.';
         }
 
         if ($raw === '') {

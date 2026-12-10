@@ -18,6 +18,7 @@ use Prism\Prism\Schema\ObjectSchema;
 use Prism\Prism\Schema\StringSchema;
 use Prism\Prism\Structured\PendingRequest as StructuredPendingRequest;
 use Prism\Prism\Structured\Response as StructuredResponse;
+use Prism\Prism\Text\Response as TextResponse;
 use Prism\Prism\ValueObjects\ProviderTool;
 use Prism\Prism\ValueObjects\Usage;
 use Throwable;
@@ -90,34 +91,37 @@ class TrendFinderService
         $answer = '';
         $groundingMode = TrendInsight::MODE_GEMINI_SEARCH;
         $usages = [];
+        $useHybridFallback = $provider !== AiSetting::PROVIDER_GEMINI;
 
         if ($provider === AiSetting::PROVIDER_GEMINI) {
-            $grounded = Prism::text()
-                ->using($provider, $this->model())
-                ->withProviderTools([new ProviderTool(type: 'google_search')])
-                ->withSystemPrompt($this->groundingPrompt($cleanPillar, $cleanTopic))
-                ->withPrompt($this->userSearchPrompt($cleanPillar, $cleanTopic))
-                ->withMaxTokens(4096)
-                ->withClientOptions(['timeout' => $this->timeout()])
-                ->asText();
+            try {
+                $grounded = $this->executeGeminiSearch($cleanPillar, $cleanTopic);
+                $sources = $this->extractSources((array) $grounded->additionalContent);
+                $answer = trim($grounded->text);
 
-            $sources = $this->extractSources((array) $grounded->additionalContent);
-            $answer = trim($grounded->text);
+                if ($answer !== '') {
+                    $usages[] = $grounded->usage;
 
-            if ($answer === '') {
-                return 0;
+                    $structuredResult = $this->requestStructured(
+                        $provider,
+                        $this->schema($activePillars),
+                        $this->normalizationPrompt($answer, $sources, $cleanPillar, $cleanTopic),
+                    );
+                    $structuredData = $structuredResult['structured'];
+                    $usages[] = $structuredResult['usage'];
+                } else {
+                    $useHybridFallback = true;
+                }
+            } catch (Throwable $exception) {
+                Log::warning('Gemini google_search grounding failed; falling back to hybrid RSS/curated mode.', [
+                    'model' => $this->model(),
+                    'error' => $exception->getMessage(),
+                ]);
+                $useHybridFallback = true;
             }
+        }
 
-            $usages[] = $grounded->usage;
-
-            $structuredResult = $this->requestStructured(
-                $provider,
-                $this->schema($activePillars),
-                $this->normalizationPrompt($answer, $sources, $cleanPillar, $cleanTopic),
-            );
-            $structuredData = $structuredResult['structured'];
-            $usages[] = $structuredResult['usage'];
-        } else {
+        if ($useHybridFallback) {
             $keywords = $this->accountTheme->searchKeywords($cleanPillar, $cleanTopic);
             $feed = $this->publicFeeds->fetch($keywords);
             $sources = $feed['sources'];
@@ -152,12 +156,18 @@ class TrendFinderService
 
         $corpus = app(TraceApuCorpusService::class);
         $saved = 0;
+        $embeddingsAvailable = true;
 
         foreach ($trends as $trend) {
-            $embedding = $corpus->embed($trend['title'].'. '.$trend['summary']);
-            $embedding = $embedding !== null
-                ? array_map(static fn (float $value): float => round($value, 6), $embedding)
-                : null;
+            $embedding = null;
+            if ($embeddingsAvailable) {
+                $embedding = $corpus->embed($trend['title'].'. '.$trend['summary']);
+                if ($embedding === null) {
+                    $embeddingsAvailable = false;
+                } else {
+                    $embedding = array_map(static fn (float $value): float => round($value, 6), $embedding);
+                }
+            }
 
             TrendInsight::updateOrCreate(
                 ['title_hash' => md5(mb_strtolower(trim($trend['title'])))],
@@ -664,6 +674,18 @@ class TrendFinderService
     protected function executeStructuredRequest(StructuredPendingRequest $request): StructuredResponse
     {
         return $request->asStructured();
+    }
+
+    protected function executeGeminiSearch(?string $cleanPillar, string $cleanTopic): TextResponse
+    {
+        return Prism::text()
+            ->using(AiSetting::PROVIDER_GEMINI, $this->model())
+            ->withProviderTools([new ProviderTool(type: 'google_search')])
+            ->withSystemPrompt($this->groundingPrompt($cleanPillar, $cleanTopic))
+            ->withPrompt($this->userSearchPrompt($cleanPillar, $cleanTopic))
+            ->withMaxTokens(2048)
+            ->withClientOptions(['timeout' => min(30, $this->timeout())])
+            ->asText();
     }
 
     /**

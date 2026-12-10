@@ -21,12 +21,14 @@ use Illuminate\Support\Facades\Http;
 use Mockery;
 use Prism\Prism\Enums\FinishReason;
 use Prism\Prism\Exceptions\PrismException;
+use Prism\Prism\Exceptions\PrismRateLimitedException;
 use Prism\Prism\Facades\Prism;
 use Prism\Prism\Structured\PendingRequest as StructuredPendingRequest;
 use Prism\Prism\Structured\Response as StructuredResponse;
 use Prism\Prism\Testing\StructuredResponseFake;
 use Prism\Prism\Testing\TextResponseFake;
 use Prism\Prism\Testing\TextStepFake;
+use Prism\Prism\Text\Response as TextResponse;
 use Prism\Prism\Text\ResponseBuilder;
 use Prism\Prism\ValueObjects\Meta;
 use Prism\Prism\ValueObjects\ToolCall;
@@ -746,5 +748,112 @@ XML;
         $this->assertSame(TrendInsight::MODE_HYBRID_RSS, $trend->grounding_mode);
         $this->assertCount(1, $trend->sources);
         $this->assertSame('https://news.example.org/beasiswa-ppi-2026', $trend->sources[0]['url']);
+    }
+
+    public function test_gemini_falls_back_to_hybrid_rss_when_google_search_grounding_hits_rate_limit(): void
+    {
+        $this->fakeCorpus();
+
+        AiSetting::store([
+            'provider' => AiSetting::PROVIDER_GEMINI,
+            'api_key' => 'google-studio-key',
+            'model' => 'gemini-3.5-flash-lite',
+        ]);
+
+        $rss = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:ht="https://trends.google.com/trending/rss">
+  <channel>
+    <title>Trending</title>
+    <item>
+      <title>Zakat Pendidikan 2026</title>
+      <link>https://trends.google.com/trending/rss?geo=ID</link>
+      <ht:approx_traffic>20K+</ht:approx_traffic>
+      <ht:news_item>
+        <ht:news_item_title>Program Zakat Pendidikan Bantu Pelajar</ht:news_item_title>
+        <ht:news_item_url>https://news.example.org/zakat-pendidikan</ht:news_item_url>
+        <ht:news_item_source>Republika</ht:news_item_source>
+      </ht:news_item>
+    </item>
+  </channel>
+</rss>
+XML;
+
+        Http::fake([
+            '*' => Http::response($rss, 200, ['Content-Type' => 'application/rss+xml']),
+        ]);
+
+        Prism::fake([
+            StructuredResponseFake::make()->withStructured([
+                'trends' => [
+                    [
+                        'title' => 'Dampak Zakat Pendidikan bagi Pelajar',
+                        'summary' => 'Cerita penerima zakat pendidikan meningkatkan kepercayaan donatur.',
+                        'category' => 'topic',
+                        'momentum' => 'rising',
+                        'relevance_score' => 93,
+                        'recommended_pillars' => ['fundraising', 'program'],
+                        'recommended_format' => 'reels_shorts',
+                        'hook_ideas' => [
+                            ['hook' => 'Begini dampak zakatmu untuk pendidikan anak negeri.', 'rationale' => 'Jelas dan menyentuh.'],
+                        ],
+                        'content_ideas' => ['Reels 30 detik kisah penerima zakat pendidikan.'],
+                        'source_ids' => ['S1'],
+                    ],
+                ],
+            ]),
+        ]);
+
+        $service = new class($this->app->make(AccountThemeService::class), $this->app->make(PublicTrendFeedService::class), $this->app->make(UrlSafetyValidator::class)) extends TrendFinderService
+        {
+            protected function executeGeminiSearch(?string $cleanPillar, string $cleanTopic): TextResponse
+            {
+                throw PrismRateLimitedException::make([]);
+            }
+        };
+
+        $saved = $service->fetchAndStore();
+
+        $this->assertSame(1, $saved);
+
+        $trend = TrendInsight::sole();
+        $this->assertSame(TrendInsight::MODE_HYBRID_RSS, $trend->grounding_mode);
+        $this->assertSame('Dampak Zakat Pendidikan bagi Pelajar', $trend->title);
+        $this->assertCount(1, $trend->sources);
+        $this->assertSame('https://news.example.org/zakat-pendidikan', $trend->sources[0]['url']);
+    }
+
+    public function test_scoped_items_skips_embeddings_for_short_greetings_and_bounds_embedding_calls(): void
+    {
+        ContentItem::factory()->count(20)->create([
+            'title' => 'Program Beasiswa Pendidikan LAZ Al Azhar',
+            'caption' => 'Update penyaluran beasiswa dan zakat pendidikan.',
+        ]);
+
+        $embedCalls = 0;
+        $corpus = new class($embedCalls) extends TraceApuCorpusService
+        {
+            public function __construct(public int &$calls) {}
+
+            public function embed(string $text): ?array
+            {
+                $this->calls++;
+
+                return [1.0, 0.0];
+            }
+        };
+        $this->app->instance(TraceApuCorpusService::class, $corpus);
+
+        $greetingItems = $corpus->scopedItems('halo', null, 6);
+        $this->assertCount(6, $greetingItems);
+        $this->assertSame(0, $embedCalls, 'Short greetings must not trigger embedding HTTP calls.');
+
+        $semanticItems = $corpus->scopedItems('program beasiswa pendidikan zakat', null, 6);
+        $this->assertCount(6, $semanticItems);
+        $this->assertLessThanOrEqual(
+            1 + TraceApuCorpusService::MAX_EMBED_CANDIDATES,
+            $embedCalls,
+            'Semantic lookup must bound per-turn embedding calls to the candidate shortlist.'
+        );
     }
 }

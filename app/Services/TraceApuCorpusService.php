@@ -8,6 +8,7 @@ use App\Models\TrendInsight;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Prism\Prism\Facades\Prism;
 use Prism\Prism\ValueObjects\Embedding;
@@ -35,6 +36,10 @@ class TraceApuCorpusService
 
     public const MAX_CHUNKS = 400;
 
+    public const MAX_EMBED_CANDIDATES = 12;
+
+    public const EMBED_CACHE_DAYS = 7;
+
     /**
      * Reach below this is treated as unmeasured: a handful of views skews ER.
      */
@@ -58,13 +63,23 @@ class TraceApuCorpusService
             return null;
         }
 
+        $truncated = mb_substr($text, 0, 4000);
+        $provider = AiSetting::provider();
+        $model = $this->embeddingModel();
+        $cacheKey = 'traceapu:embed:'.$provider.':'.md5($model.'|'.$truncated);
+
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached) && $cached !== []) {
+            return array_map(static fn ($value): float => (float) $value, array_values($cached));
+        }
+
         try {
             $response = Prism::embeddings()
-                ->using(AiSetting::provider(), $this->embeddingModel())
-                ->fromInput(mb_substr($text, 0, 4000))
+                ->using($provider, $model)
+                ->fromInput($truncated)
                 // `outputDimensionality` is Gemini-only; OpenAI-compatible gateways reject it.
                 ->whenProvider(AiSetting::PROVIDER_GEMINI, fn ($request) => $request->withProviderOptions(['outputDimensionality' => self::EMBEDDING_DIMENSIONS]))
-                ->withClientOptions(['timeout' => 20])
+                ->withClientOptions(['timeout' => 8])
                 ->asEmbeddings();
         } catch (\Throwable) {
             return null;
@@ -76,7 +91,10 @@ class TraceApuCorpusService
             return null;
         }
 
-        return array_map(static fn ($value): float => (float) $value, array_values($vector->embedding));
+        $values = array_map(static fn ($value): float => (float) $value, array_values($vector->embedding));
+        Cache::put($cacheKey, $values, now()->addDays(self::EMBED_CACHE_DAYS));
+
+        return $values;
     }
 
     /**
@@ -95,19 +113,33 @@ class TraceApuCorpusService
             ->limit(self::MAX_CHUNKS)
             ->get();
 
-        if ($items->isEmpty() || trim((string) $query) === '') {
+        $trimmedQuery = trim((string) $query);
+        if ($items->isEmpty() || $trimmedQuery === '') {
             return $items->take($limit);
         }
 
-        $vector = $this->embed($query);
-
-        if ($vector === null) {
-            return $this->keywordRank($items, $query)->take($limit);
+        $ranked = $this->keywordRank($items, $trimmedQuery);
+        if (! $this->shouldUseSemanticRanking($trimmedQuery)) {
+            return $ranked->take($limit)->values();
         }
 
-        return $items
-            ->map(function (ContentItem $item) use ($vector): array {
-                $embedding = $item->embedForTraceApu();
+        $vector = $this->embed($trimmedQuery);
+        if ($vector === null) {
+            return $ranked->take($limit)->values();
+        }
+
+        $shortlist = $ranked->take(max($limit, self::MAX_EMBED_CANDIDATES));
+        $embeddingsAvailable = true;
+
+        return $shortlist
+            ->map(function (ContentItem $item) use ($vector, &$embeddingsAvailable): array {
+                $embedding = null;
+                if ($embeddingsAvailable) {
+                    $embedding = $item->embedForTraceApu();
+                    if ($embedding === null) {
+                        $embeddingsAvailable = false;
+                    }
+                }
 
                 return [
                     'item' => $item,
@@ -118,6 +150,20 @@ class TraceApuCorpusService
             ->pluck('item')
             ->take($limit)
             ->values();
+    }
+
+    private function shouldUseSemanticRanking(string $query): bool
+    {
+        if (mb_strlen($query) < 8) {
+            return false;
+        }
+
+        $tokens = array_filter(
+            preg_split('/\W+/u', mb_strtolower($query)) ?: [],
+            static fn (string $token): bool => mb_strlen($token) >= 4
+        );
+
+        return count($tokens) >= 2;
     }
 
     /**
