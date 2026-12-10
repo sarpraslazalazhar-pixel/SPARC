@@ -175,11 +175,17 @@ export function AiProviderCard({ ai, onSaved }: AiProviderCardProps) {
                     placeholder={
                         provider === 'openai'
                             ? 'http://gateway.domain/v1'
-                            : 'https://generativelanguage.googleapis.com/v1beta'
+                            : 'https://generativelanguage.googleapis.com/v1beta/models'
                     }
                     value={baseUrl}
                     onChange={(event) => setBaseUrl(event.target.value)}
-                    helperText={`Kosongkan untuk memakai default ${saved?.resolved_base_url ?? ai?.resolved_base_url ?? (provider === 'openai' ? 'endpoint OpenAI-compatible' : 'endpoint Gemini')}.`}
+                    helperText={`Kosongkan untuk memakai default ${
+                        provider === (saved?.provider ?? ai?.provider) && (saved?.resolved_base_url ?? ai?.resolved_base_url)
+                            ? (saved?.resolved_base_url ?? ai?.resolved_base_url)
+                            : (provider === 'openai'
+                                ? 'endpoint OpenAI-compatible'
+                                : 'https://generativelanguage.googleapis.com/v1beta/models')
+                    }.`}
                 />
 
                 <SecretInput

@@ -138,4 +138,53 @@ class AiProviderSettingsTest extends TestCase
                 ->where('settings.ai.model', 'gemini-2.5-pro')
                 ->missing('settings.ai.api_key'));
     }
+
+    public function test_gemini_model_discovery_avoids_duplicate_models_segment_and_normalizes_google_ai_studio_url(): void
+    {
+        AiSetting::store([
+            'provider' => AiSetting::PROVIDER_GEMINI,
+            'base_url' => 'https://generativelanguage.googleapis.com/v1beta',
+            'api_key' => 'google-studio-key',
+            'model' => 'gemini-3.5-flash-lite',
+        ]);
+
+        $this->assertSame(
+            'https://generativelanguage.googleapis.com/v1beta/models',
+            config('prism.providers.gemini.url')
+        );
+
+        AiSetting::store([
+            'provider' => AiSetting::PROVIDER_GEMINI,
+            'base_url' => null,
+            'api_key' => 'google-studio-key',
+        ]);
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/v1beta/models*' => Http::response([
+                'models' => [
+                    [
+                        'name' => 'models/gemini-3.5-flash-lite',
+                        'displayName' => 'Gemini 3.5 Flash-Lite',
+                        'supportedGenerationMethods' => ['generateContent'],
+                    ],
+                    [
+                        'name' => 'models/gemini-embedding-001',
+                        'displayName' => 'Gemini Embedding 001',
+                        'supportedGenerationMethods' => ['embedContent'],
+                    ],
+                ],
+            ]),
+        ]);
+
+        $this->getJson('/trace-apu/provider/models')
+            ->assertOk()
+            ->assertJsonPath('count', 2)
+            ->assertJsonPath('models.0.id', 'gemini-3.5-flash-lite')
+            ->assertJsonPath('models.1.id', 'gemini-embedding-001');
+
+        Http::assertSent(fn ($request): bool => str_starts_with(
+            $request->url(),
+            'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200'
+        ));
+    }
 }

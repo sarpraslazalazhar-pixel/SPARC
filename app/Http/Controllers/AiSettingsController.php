@@ -91,7 +91,13 @@ class AiSettingsController extends Controller
         }
 
         try {
-            $response = $this->client($apiKey, $baseUrl)
+            $provider = $setting->provider ?: AiSetting::PROVIDER_GEMINI;
+            $modelsBaseUrl = rtrim($baseUrl, '/');
+            if ($provider === AiSetting::PROVIDER_GEMINI && str_ends_with(strtolower($modelsBaseUrl), '/models')) {
+                $modelsBaseUrl = substr($modelsBaseUrl, 0, -strlen('/models'));
+            }
+
+            $response = $this->client($apiKey, $modelsBaseUrl)
                 ->get('models', ['pageSize' => 200]);
 
             if ($response->failed()) {
@@ -100,8 +106,6 @@ class AiSettingsController extends Controller
                     'models' => [],
                 ], 422);
             }
-
-            $provider = $setting->provider ?: AiSetting::PROVIDER_GEMINI;
 
             $models = collect($provider === AiSetting::PROVIDER_OPENAI
                 ? array_map(fn (array $model): array => [
@@ -210,7 +214,7 @@ class AiSettingsController extends Controller
         return match ($status) {
             400 => 'API key tidak valid atau endpoint menolak permintaan.',
             401, 403 => 'API key ditolak. Periksa kembali kuncinya.',
-            404 => 'Endpoint tidak ditemukan. Pastikan URL berakhir di versi API, misalnya .../v1beta/.',
+            404 => 'Endpoint tidak ditemukan. Pastikan URL sesuai format provider, misalnya .../v1beta/models atau .../v1.',
             default => is_string($message) && $message !== '' ? 'Permintaan ditolak (HTTP '.$status.').' : 'Permintaan ditolak (HTTP '.$status.').',
         };
     }

@@ -102,7 +102,7 @@ class AiSetting extends Model
         }
 
         if ($baseUrl !== '') {
-            config(["prism.providers.{$provider}.url" => $baseUrl]);
+            config(["prism.providers.{$provider}.url" => self::normalizePrismUrl($provider, $baseUrl)]);
         }
 
         if (filled($setting->model)) {
@@ -112,6 +112,26 @@ class AiSetting extends Model
         if (filled($setting->embedding_model)) {
             config(['services.gemini.embedding_model' => (string) $setting->embedding_model]);
         }
+    }
+
+    /**
+     * Prism's Gemini handlers append `{model}:generateContent` directly to the base URL,
+     * so official Google AI Studio URLs ending in `/v1` or `/v1beta` need `/models`.
+     */
+    private static function normalizePrismUrl(string $provider, string $baseUrl): string
+    {
+        if ($provider !== self::PROVIDER_GEMINI) {
+            return $baseUrl;
+        }
+
+        $host = strtolower((string) parse_url($baseUrl, PHP_URL_HOST));
+        $path = rtrim((string) parse_url($baseUrl, PHP_URL_PATH), '/');
+
+        if ($host === 'generativelanguage.googleapis.com' && in_array($path, ['/v1', '/v1beta'], true)) {
+            return $baseUrl.'/models';
+        }
+
+        return $baseUrl;
     }
 
     /**
