@@ -62,6 +62,9 @@ class TraceApuTest extends TestCase
     {
         $corpus = Mockery::mock(TraceApuCorpusService::class);
         $corpus->shouldReceive('embed')->andReturn([1.0, 0.0])->byDefault();
+        $corpus->shouldReceive('embedMany')->andReturnUsing(
+            static fn (array $texts): array => array_fill(0, count($texts), [1.0, 0.0])
+        )->byDefault();
         $corpus->shouldReceive('scopedItems')->andReturn(collect())->byDefault();
         $corpus->shouldReceive('contextBlock')->andReturn('Konteks workspace SPARC (uji).');
         $corpus->shouldReceive('activeTrends')->andReturn(collect())->byDefault();

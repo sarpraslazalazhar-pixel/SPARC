@@ -209,6 +209,14 @@ class TrendsController extends Controller
             return 'Batas kuota (rate limit) API AI tercapai. Tunggu sebentar atau periksa kuota/model di Pengaturan AI.';
         }
 
+        if (stripos($raw, 'overloaded') !== false || str_contains($raw, '503')) {
+            return 'Server AI sedang padat (HTTP 503). Tunggu beberapa detik lalu klik Coba lagi.';
+        }
+
+        if (stripos($raw, 'Unknown column') !== false || stripos($raw, 'no such column') !== false) {
+            return 'Skema database belum diperbarui. Jalankan "php artisan migrate" di server lalu coba lagi.';
+        }
+
         if (stripos($raw, 'timed out') !== false || stripos($raw, 'timeout') !== false) {
             return 'Koneksi ke layanan AI melebihi batas waktu. Silakan coba lagi.';
         }

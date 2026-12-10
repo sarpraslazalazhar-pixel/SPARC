@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\Pool;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use SimpleXMLElement;
@@ -42,11 +44,31 @@ class PublicTrendFeedService
             $urls[] = 'https://news.google.com/rss/search?q='.rawurlencode($clean).'&hl=id&gl=ID&ceid=ID:id';
         }
 
+        $safeFeedUrls = [];
+        $validatedHosts = [];
+        foreach ($urls as $feedUrl) {
+            try {
+                $host = strtolower((string) parse_url($feedUrl, PHP_URL_HOST));
+                if ($host === '') {
+                    continue;
+                }
+                if (! isset($validatedHosts[$host])) {
+                    $this->urlValidator->assertSafeOrFail($feedUrl);
+                    $validatedHosts[$host] = true;
+                }
+                $safeFeedUrls[] = $feedUrl;
+            } catch (Throwable) {
+                continue;
+            }
+        }
+
+        $responses = $this->fetchFeedsInParallel($safeFeedUrls);
+
         $items = [];
         $seenUrls = [];
 
-        foreach ($urls as $feedUrl) {
-            $parsed = $this->fetchSingleFeed($feedUrl);
+        foreach ($responses as $xmlBody) {
+            $parsed = $this->parseRssXml($xmlBody);
             foreach ($parsed as $item) {
                 $url = $item['url'];
                 if ($url === '' || isset($seenUrls[$url])) {
@@ -99,29 +121,43 @@ class PublicTrendFeedService
     }
 
     /**
-     * @return list<array{title: string, source: string, url: string, published_at: string, snippet: string}>
+     * Fetch all RSS feeds concurrently so slow feeds never stack timeouts sequentially.
+     *
+     * @param  list<string>  $feedUrls
+     * @return list<string>
      */
-    private function fetchSingleFeed(string $feedUrl): array
+    private function fetchFeedsInParallel(array $feedUrls): array
     {
+        if ($feedUrls === []) {
+            return [];
+        }
+
         try {
-            $this->urlValidator->assertSafeOrFail($feedUrl);
-
-            $response = Http::timeout(8)
-                ->connectTimeout(5)
-                ->withHeaders([
-                    'Accept' => 'application/rss+xml, application/xml, text/xml;q=0.9',
-                    'User-Agent' => 'SPARC-TrendFinder/1.0',
-                ])
-                ->get($feedUrl);
-
-            if (! $response->successful()) {
-                return [];
-            }
-
-            return $this->parseRssXml($response->body());
+            $responses = Http::pool(static function (Pool $pool) use ($feedUrls): array {
+                return array_map(
+                    static fn (string $url) => $pool
+                        ->timeout(4)
+                        ->connectTimeout(3)
+                        ->withHeaders([
+                            'Accept' => 'application/rss+xml, application/xml, text/xml;q=0.9',
+                            'User-Agent' => 'SPARC-TrendFinder/1.0',
+                        ])
+                        ->get($url),
+                    $feedUrls
+                );
+            });
         } catch (Throwable) {
             return [];
         }
+
+        $bodies = [];
+        foreach ($responses as $response) {
+            if ($response instanceof Response && $response->successful()) {
+                $bodies[] = $response->body();
+            }
+        }
+
+        return $bodies;
     }
 
     /**
@@ -201,9 +237,25 @@ class PublicTrendFeedService
         }
     }
 
+    /**
+     * Fast structural URL check for external display links (avoids 30+ blocking DNS lookups per refresh).
+     */
     private function isSafeUrl(string $url): bool
     {
-        return $this->urlValidator->validateExternalUrl($url)['safe'] ?? false;
+        if (! $this->urlValidator->isSafeHttpUrl($url)) {
+            return false;
+        }
+
+        $host = strtolower(trim((string) parse_url($url, PHP_URL_HOST), '[]'));
+        if ($host === '' || $host === 'localhost' || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+            return false;
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+        }
+
+        return true;
     }
 
     private function cleanText(string $text): string

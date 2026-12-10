@@ -192,27 +192,34 @@ export async function refreshTrends(payload?: {
     pillar?: string;
     topic?: string;
 }): Promise<{ ok: boolean; feed?: TrendFeed; message?: string }> {
-    const response = await fetch('/trends/refresh', {
-        method: 'POST',
-        headers: jsonHeaders(),
-        credentials: 'same-origin',
-        body: JSON.stringify({
-            pillar: payload?.pillar && payload.pillar !== 'all' ? payload.pillar : null,
-            topic: payload?.topic?.trim() || null,
-        }),
-    });
-    const body = await parseJsonSafe<TrendFeed & { message?: string }>(response);
+    try {
+        const response = await fetch('/trends/refresh', {
+            method: 'POST',
+            headers: jsonHeaders(),
+            credentials: 'same-origin',
+            body: JSON.stringify({
+                pillar: payload?.pillar && payload.pillar !== 'all' ? payload.pillar : null,
+                topic: payload?.topic?.trim() || null,
+            }),
+        });
+        const body = await parseJsonSafe<TrendFeed & { message?: string }>(response);
 
-    if (!response.ok || !body) {
+        if (!response.ok || !body) {
+            return {
+                ok: false,
+                message:
+                    body?.message ??
+                    `Pencarian tren gagal dijalankan (HTTP ${response.status}). Periksa koneksi dan konfigurasi AI.`,
+            };
+        }
+
+        return { ok: true, feed: body };
+    } catch {
         return {
             ok: false,
-            message:
-                body?.message ??
-                `Pencarian tren gagal dijalankan (HTTP ${response.status}). Periksa koneksi dan konfigurasi AI.`,
+            message: 'Koneksi ke server terputus saat mencari tren. Silakan coba lagi.',
         };
     }
-
-    return { ok: true, feed: body };
 }
 
 export async function dismissTrend(id: number): Promise<boolean> {

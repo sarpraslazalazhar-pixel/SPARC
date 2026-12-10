@@ -375,7 +375,7 @@ class TraceApuService
         $lines[] = 'Pilar konten yang aktif saat ini (pakai persis kunci ini saat memfilter): '.implode(', ', $this->tools->pillarKeys()).'.';
         $lines[] = '5. Bila kamu merevisi caption, WAJIB akhiri dengan memanggil suggest_caption agar pengguna bisa menerapkannya sekali klik.';
         $lines[] = '6. Revisi caption harus mempertahankan fakta, nama layanan, dan hashtag relevan; jangan menambah klaim yang tidak ada di brief.';
-        $lines[] = 'Jawab dalam Bahasa Indonesia yang ringkas, pakai poin-poin, selalu actionable.';
+        $lines[] = 'Jawab dalam Bahasa Indonesia yang rapi menggunakan format Markdown: gunakan subjudul singkat (`###`), daftar poin (`-` atau `1.`), cetak tebal (`**...**`) untuk istilah penting, dan tabel Markdown saat membandingkan opsi atau metrik. Selalu langsung actionable.';
         $lines[] = $this->corpus->contextBlock($items, $focus);
 
         return implode("\n", $lines);

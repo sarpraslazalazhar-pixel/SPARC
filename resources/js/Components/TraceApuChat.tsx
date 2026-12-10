@@ -14,6 +14,7 @@ import {
     TrendingUp,
 } from 'lucide-react';
 import { Button } from '@/Components/UI/Button';
+import { MarkdownContent } from '@/Components/UI/MarkdownContent';
 import { useToast } from '@/Components/UI/Toast';
 import {
     applyTraceApuCaption,
@@ -184,7 +185,21 @@ export function TraceApuChat({ scope = 'global', onApplyHook, onApplyCaption, cl
         [onApplyCaption, success, toastError]
     );
 
-    const hooks = (turns.at(-1)?.content.match(/^[^\n]{15,160}$/gm) ?? []).slice(0, 3);
+    const lastAssistantContent = turns.at(-1)?.role === 'assistant' ? turns.at(-1)?.content ?? '' : '';
+    const hooks = lastAssistantContent
+        .split('\n')
+        .map((line) =>
+            line
+                .trim()
+                .replace(/^#{1,6}\s+/, '')
+                .replace(/^[-*+•]\s+/, '')
+                .replace(/^\d+[.)]\s+/, '')
+                .replace(/\*\*([^*]+)\*\*/g, '$1')
+                .replace(/`([^`]+)`/g, '$1')
+                .trim()
+        )
+        .filter((line) => line.length >= 15 && line.length <= 160 && !line.startsWith('|') && !/^[-_=*]{3,}$/.test(line))
+        .slice(0, 3);
     const notConfigured = panel !== null && !panel.configured;
 
     return (
@@ -280,18 +295,28 @@ export function TraceApuChat({ scope = 'global', onApplyHook, onApplyCaption, cl
                     </p>
                 )}
 
-                {turns.map((turn, index) => (
-                    <div
-                        key={`turn-${index}`}
-                        className={
-                            turn.role === 'user'
-                                ? 'ml-auto max-w-[85%] rounded-2xl bg-[var(--md-sys-color-primary-container)] px-3 py-2 text-xs text-[var(--md-sys-color-on-primary-container)]'
-                                : 'mr-auto max-w-[90%] rounded-2xl border border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface)] px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-[var(--md-sys-color-on-surface)]'
-                        }
-                    >
-                        {turn.content}
-                    </div>
-                ))}
+                {turns.map((turn, index) => {
+                    if (turn.role === 'assistant' && turn.content.trim() === '') {
+                        return null;
+                    }
+
+                    return (
+                        <div
+                            key={`turn-${index}`}
+                            className={
+                                turn.role === 'user'
+                                    ? 'ml-auto max-w-[85%] rounded-2xl bg-[var(--md-sys-color-primary-container)] px-3 py-2 text-xs whitespace-pre-wrap text-[var(--md-sys-color-on-primary-container)]'
+                                    : 'mr-auto max-w-[94%] rounded-2xl border border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface)] px-3.5 py-2.5 text-[var(--md-sys-color-on-surface)]'
+                            }
+                        >
+                            {turn.role === 'assistant' ? (
+                                <MarkdownContent content={turn.content} />
+                            ) : (
+                                turn.content
+                            )}
+                        </div>
+                    );
+                })}
 
                 {activity && (
                     <div className="flex items-center gap-2 text-[11px] text-[var(--md-sys-color-on-surface-variant)]">

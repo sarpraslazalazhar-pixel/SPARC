@@ -423,6 +423,12 @@ export default function TrendsIndex({
                             placeholder="Fokus topik (opsional)…"
                             value={refreshTopic}
                             onChange={(e) => setRefreshTopic(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    void handleRefresh();
+                                }
+                            }}
                             disabled={!configured || !canUseAi || isRefreshing}
                             className="h-9 w-full sm:w-48 rounded-lg border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] px-3 text-xs text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-muted)] outline-none hover:border-[var(--md-sys-color-outline)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] disabled:opacity-50"
                         />

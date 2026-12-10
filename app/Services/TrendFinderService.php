@@ -7,9 +7,12 @@ use App\Models\ContentPillar;
 use App\Models\TrendInsight;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Prism\Prism\Exceptions\PrismException;
+use Prism\Prism\Exceptions\PrismProviderOverloadedException;
+use Prism\Prism\Exceptions\PrismRateLimitedException;
 use Prism\Prism\Facades\Prism;
 use Prism\Prism\Schema\ArraySchema;
 use Prism\Prism\Schema\EnumSchema;
@@ -91,9 +94,10 @@ class TrendFinderService
         $answer = '';
         $groundingMode = TrendInsight::MODE_GEMINI_SEARCH;
         $usages = [];
-        $useHybridFallback = $provider !== AiSetting::PROVIDER_GEMINI;
+        $searchCooldownKey = 'traceapu:gemini_search_cooldown:'.md5($this->model());
+        $useHybridFallback = $provider !== AiSetting::PROVIDER_GEMINI || (bool) Cache::get($searchCooldownKey, false);
 
-        if ($provider === AiSetting::PROVIDER_GEMINI) {
+        if (! $useHybridFallback) {
             try {
                 $grounded = $this->executeGeminiSearch($cleanPillar, $cleanTopic);
                 $sources = $this->extractSources((array) $grounded->additionalContent);
@@ -113,6 +117,15 @@ class TrendFinderService
                     $useHybridFallback = true;
                 }
             } catch (Throwable $exception) {
+                if (
+                    $exception instanceof PrismRateLimitedException
+                    || str_contains($exception->getMessage(), '429')
+                    || stripos($exception->getMessage(), 'quota') !== false
+                    || stripos($exception->getMessage(), 'RESOURCE_EXHAUSTED') !== false
+                ) {
+                    Cache::put($searchCooldownKey, true, now()->addMinutes(30));
+                }
+
                 Log::warning('Gemini google_search grounding failed; falling back to hybrid RSS/curated mode.', [
                     'model' => $this->model(),
                     'error' => $exception->getMessage(),
@@ -155,18 +168,32 @@ class TrendFinderService
         $this->pruneExpired();
 
         $corpus = app(TraceApuCorpusService::class);
+        $embedInputs = array_map(
+            static fn (array $trend): string => $trend['title'].'. '.$trend['summary'],
+            $trends
+        );
+
+        try {
+            $batchEmbeddings = $corpus->embedMany($embedInputs);
+        } catch (Throwable) {
+            $batchEmbeddings = [];
+        }
+
         $saved = 0;
         $embeddingsAvailable = true;
 
-        foreach ($trends as $trend) {
-            $embedding = null;
-            if ($embeddingsAvailable) {
-                $embedding = $corpus->embed($trend['title'].'. '.$trend['summary']);
+        foreach ($trends as $index => $trend) {
+            $embedding = $batchEmbeddings[$index] ?? null;
+
+            if ($embedding === null && $batchEmbeddings === [] && $embeddingsAvailable) {
+                $embedding = $corpus->embed($embedInputs[$index]);
                 if ($embedding === null) {
                     $embeddingsAvailable = false;
-                } else {
-                    $embedding = array_map(static fn (float $value): float => round($value, 6), $embedding);
                 }
+            }
+
+            if (is_array($embedding)) {
+                $embedding = array_map(static fn (float $value): float => round($value, 6), $embedding);
             }
 
             TrendInsight::updateOrCreate(
@@ -647,7 +674,7 @@ class TrendFinderService
         }
 
         try {
-            $structured = $this->executeStructuredRequest($request);
+            $structured = $this->executeStructuredWithRetry($request);
 
             return [
                 'structured' => (array) ($structured->structured ?? []),
@@ -668,6 +695,17 @@ class TrendFinderService
             }
 
             throw $exception;
+        }
+    }
+
+    protected function executeStructuredWithRetry(StructuredPendingRequest $request): StructuredResponse
+    {
+        try {
+            return $this->executeStructuredRequest($request);
+        } catch (PrismProviderOverloadedException) {
+            usleep(1_200_000);
+
+            return $this->executeStructuredRequest($request);
         }
     }
 

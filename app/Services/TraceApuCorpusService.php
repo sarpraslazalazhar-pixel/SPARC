@@ -98,6 +98,74 @@ class TraceApuCorpusService
     }
 
     /**
+     * Batch-embed multiple texts in a single provider round-trip, honoring the embedding cache.
+     *
+     * @param  list<string>  $texts
+     * @return list<list<float>|null>
+     */
+    public function embedMany(array $texts): array
+    {
+        if ($texts === []) {
+            return [];
+        }
+
+        $provider = AiSetting::provider();
+        $model = $this->embeddingModel();
+        $results = array_fill(0, count($texts), null);
+        $missingIndices = [];
+        $missingInputs = [];
+        $missingCacheKeys = [];
+
+        foreach (array_values($texts) as $index => $raw) {
+            $clean = trim($raw);
+            if ($clean === '') {
+                continue;
+            }
+
+            $truncated = mb_substr($clean, 0, 4000);
+            $cacheKey = 'traceapu:embed:'.$provider.':'.md5($model.'|'.$truncated);
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached) && $cached !== []) {
+                $results[$index] = array_map(static fn ($value): float => (float) $value, array_values($cached));
+
+                continue;
+            }
+
+            $missingIndices[] = $index;
+            $missingInputs[] = $truncated;
+            $missingCacheKeys[] = $cacheKey;
+        }
+
+        if ($missingInputs === []) {
+            return $results;
+        }
+
+        try {
+            $response = Prism::embeddings()
+                ->using($provider, $model)
+                ->fromArray($missingInputs)
+                ->whenProvider(AiSetting::PROVIDER_GEMINI, fn ($request) => $request->withProviderOptions(['outputDimensionality' => self::EMBEDDING_DIMENSIONS]))
+                ->withClientOptions(['timeout' => 8])
+                ->asEmbeddings();
+
+            foreach ($missingIndices as $offset => $resultIndex) {
+                $vector = $response->embeddings[$offset] ?? null;
+                if (! $vector instanceof Embedding || $vector->embedding === []) {
+                    continue;
+                }
+
+                $values = array_map(static fn ($value): float => (float) $value, array_values($vector->embedding));
+                Cache::put($missingCacheKeys[$offset], $values, now()->addDays(self::EMBED_CACHE_DAYS));
+                $results[$resultIndex] = $values;
+            }
+        } catch (\Throwable) {
+            // Embeddings are optional for ranking/storage; never fail callers when unavailable.
+        }
+
+        return $results;
+    }
+
+    /**
      * Select the content items worth grounding an answer in.
      *
      * @param  string|null  $query  Retrieval query; null keeps the newest rows without embedding.
