@@ -33,6 +33,11 @@ class OpenAiCompatibleGateway extends OpenAI
      */
     private bool $streaming = false;
 
+    /**
+     * Penanda request structured JSON (`json_schema`/`json_object`); dibaca middleware respons.
+     */
+    private bool $structured = false;
+
     public function __construct(string $apiKey, string $url, ?string $organization = null, ?string $project = null)
     {
         parent::__construct(
@@ -82,6 +87,7 @@ class OpenAiCompatibleGateway extends OpenAI
         $isResponses = str_ends_with($path, '/responses');
         $this->translated = $isResponses;
         $this->streaming = $isResponses && (bool) ($body['stream'] ?? false);
+        $this->structured = $isResponses && in_array($body['text']['format']['type'] ?? null, ['json_schema', 'json_object'], true);
 
         $chat = $isResponses ? $this->chatPayload($body) : null;
 
@@ -388,8 +394,9 @@ class OpenAiCompatibleGateway extends OpenAI
             return null;
         }
 
-        $instruction = "\n\nBalas HANYA satu objek JSON valid, tanpa prosa atau code fence"
-            .($schema === null ? '.' : " sesuai skema:\n".json_encode($schema, JSON_UNESCAPED_UNICODE));
+        $instruction = "\n\nBalas HANYA satu objek JSON data yang valid tanpa prosa atau code fence. "
+            .'Jangan membungkus jawaban dalam wrapper definisi skema seperti "type", "properties", "description", atau "required"; kembalikan langsung field data di root objek JSON'
+            .($schema === null ? '.' : " sesuai kontrak skema berikut:\n".json_encode($schema, JSON_UNESCAPED_UNICODE));
 
         if (($messages[0]['role'] ?? null) === 'system') {
             $messages[0]['content'] .= $instruction;
@@ -401,15 +408,80 @@ class OpenAiCompatibleGateway extends OpenAI
     }
 
     /**
-     * Prism's structured parser needs bare JSON; gateways wrap it in ``` fences.
+     * Prism's structured parser needs bare JSON matching the data contract.
+     * Gateways may wrap JSON in ``` fences, surround it with prose, or echo the
+     * JSON Schema envelope (`{"type":"object","properties":{...}}`).
      */
-    private function jsonBody(string $text): string
+    private function jsonBody(string $text, bool $structured = false): string
     {
-        if (preg_match('/```(?:json)?\s*(.+?)\s*```/s', $text, $match) === 1) {
-            return $match[1];
+        $candidate = $text;
+
+        if (preg_match('/```(?:json)?\s*(.+?)\s*```/s', $candidate, $match) === 1) {
+            $candidate = $match[1];
         }
 
-        return $text;
+        $trimmed = trim($candidate);
+        $decoded = json_decode($trimmed, true);
+
+        if (! is_array($decoded) && $structured) {
+            $start = strpos($trimmed, '{');
+            $end = strrpos($trimmed, '}');
+            if ($start !== false && $end !== false && $end > $start) {
+                $slice = substr($trimmed, $start, $end - $start + 1);
+                $decodedSlice = json_decode($slice, true);
+                if (is_array($decodedSlice)) {
+                    $decoded = $decodedSlice;
+                }
+            }
+        }
+
+        if (! is_array($decoded)) {
+            return $candidate;
+        }
+
+        $unwrapped = $this->unwrapSchemaEnvelope($decoded);
+
+        if ($unwrapped !== $decoded || $structured) {
+            return json_encode($unwrapped, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: $candidate;
+        }
+
+        return $candidate;
+    }
+
+    /**
+     * Unwrap models that echo the JSON Schema root envelope around actual data
+     * (e.g. `{"type":"object","description":"...","properties":{"trends":[...]}}`).
+     *
+     * @param  array<string, mixed>  $decoded
+     * @return array<string, mixed>
+     */
+    private function unwrapSchemaEnvelope(array $decoded): array
+    {
+        if (
+            ($decoded['type'] ?? null) !== 'object'
+            || ! isset($decoded['properties'])
+            || ! is_array($decoded['properties'])
+            || array_is_list($decoded['properties'])
+        ) {
+            return $decoded;
+        }
+
+        $schemaMetaKeys = [
+            '$schema',
+            'additionalProperties',
+            'description',
+            'name',
+            'properties',
+            'required',
+            'title',
+            'type',
+        ];
+
+        if (array_diff(array_keys($decoded), $schemaMetaKeys) !== []) {
+            return $decoded;
+        }
+
+        return $decoded['properties'];
     }
 
     /**
@@ -421,6 +493,8 @@ class OpenAiCompatibleGateway extends OpenAI
     private function asResponsesPayload(array $chat): array
     {
         $message = (array) ($chat['choices'][0]['message'] ?? []);
+        $isStructured = $this->structured;
+        $this->structured = false;
 
         return [
             'id' => (string) ($chat['id'] ?? 'chatcmpl_'.Str::random(12)),
@@ -433,7 +507,7 @@ class OpenAiCompatibleGateway extends OpenAI
                 'status' => 'completed',
                 'content' => [[
                     'type' => 'output_text',
-                    'text' => $this->jsonBody((string) ($message['content'] ?? '')),
+                    'text' => $this->jsonBody((string) ($message['content'] ?? ''), $isStructured),
                 ]],
             ]],
             'usage' => [

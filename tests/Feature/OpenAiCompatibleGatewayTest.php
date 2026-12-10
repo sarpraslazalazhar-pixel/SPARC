@@ -101,4 +101,41 @@ class OpenAiCompatibleGatewayTest extends TestCase
         $this->assertSame('function', $payload['tools'][0]['type']);
         $this->assertSame('search_content', $payload['tools'][0]['function']['name']);
     }
+
+    public function test_structured_response_unwraps_schema_envelope_without_breaking_plain_chat(): void
+    {
+        $gateway = $this->gateway();
+        $asResponses = new ReflectionMethod($gateway, 'asResponsesPayload');
+        $asResponses->setAccessible(true);
+
+        $wrapped = json_encode([
+            'description' => 'Kurasi tren akun',
+            'type' => 'object',
+            'properties' => [
+                'trends' => [
+                    ['title' => 'Beasiswa PPI 2026', 'category' => 'topic'],
+                ],
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+
+        $translated = $asResponses->invoke($gateway, [
+            'id' => 'chatcmpl_1',
+            'model' => 'cbai/deepseek-v4.1-flash',
+            'choices' => [['message' => ['content' => $wrapped]]],
+        ]);
+
+        $decoded = json_decode((string) $translated['output'][0]['content'][0]['text'], true);
+        $this->assertSame('Beasiswa PPI 2026', $decoded['trends'][0]['title']);
+
+        $plainChat = $asResponses->invoke($gateway, [
+            'id' => 'chatcmpl_2',
+            'model' => 'cbai/deepseek-v4.1-flash',
+            'choices' => [['message' => ['content' => 'Halo tim, ini saran konten {singkat} untuk minggu ini.']]],
+        ]);
+
+        $this->assertSame(
+            'Halo tim, ini saran konten {singkat} untuk minggu ini.',
+            $plainChat['output'][0]['content'][0]['text']
+        );
+    }
 }

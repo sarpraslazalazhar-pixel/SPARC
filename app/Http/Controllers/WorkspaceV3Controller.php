@@ -17,6 +17,7 @@ use App\Models\InstagramSchedule;
 use App\Models\Role;
 use App\Models\User;
 use App\Rules\SafeExternalUrl;
+use App\Services\AccountThemeService;
 use App\Services\HaloApuClientService;
 use App\Services\InstagramGraphService;
 use App\Services\RbacService;
@@ -2644,6 +2645,7 @@ class WorkspaceV3Controller extends Controller
         $settings['instagram'] = self::resolveInstagramSettingsPayload($request);
         $settings['haloApu'] = self::resolveHaloApuSettingsPayload();
         $settings['ai'] = self::resolveAiSettingsPayload();
+        $settings['accountTheme'] = app(AccountThemeService::class)->profile();
 
         return Inertia::render('Settings/Index', [
             'settings' => $settings,
@@ -2879,7 +2881,11 @@ class WorkspaceV3Controller extends Controller
             'activity_title' => ['nullable', 'string'],
             'campaign_title' => ['nullable', 'string'],
             'status' => ['nullable', 'string'],
+            'redirect_to' => ['nullable', 'string', 'in:content,stay'],
         ]);
+
+        $redirectTo = $validated['redirect_to'] ?? 'content';
+        unset($validated['redirect_to']);
 
         $targetStatus = self::normalizeStatus((string) ($validated['status'] ?? 'inbox'));
         if ($targetStatus === 'ready_to_publish' && ! ($state['can']['approveContent'] ?? false)) {
@@ -2911,6 +2917,10 @@ class WorkspaceV3Controller extends Controller
         );
 
         self::flashToast($request, 'success', 'Konten dibuat', $item->content_id);
+
+        if ($redirectTo === 'stay') {
+            return back();
+        }
 
         return redirect()->route('content.index');
     }

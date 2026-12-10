@@ -5,6 +5,7 @@ import type {
     SocialPlatform,
     UserRoleKey,
 } from '@/Components/UI/Semantics';
+import type { AccountThemeProfile } from '@/types/traceApu';
 
 export interface ProductionTaskItem {
     id: string;
@@ -661,6 +662,7 @@ export interface SparcSystemSettings {
         has_api_key: boolean;
         key_source: 'database' | 'env' | 'none' | string;
     };
+    accountTheme?: AccountThemeProfile;
     instagram?: {
         appId?: string;
         hasAppSecret?: boolean;

@@ -29,12 +29,14 @@ class AiSetting extends Model
         'api_key',
         'model',
         'embedding_model',
+        'brand_profile',
     ];
 
     protected function casts(): array
     {
         return [
             'api_key' => 'encrypted',
+            'brand_profile' => 'array',
         ];
     }
 
@@ -67,6 +69,19 @@ class AiSetting extends Model
 
         $setting->fill($attributes)->save();
         self::apply($setting);
+
+        return $setting;
+    }
+
+    /**
+     * Persist the workspace brand/account theme profile independently of API credentials.
+     *
+     * @param  array<string, mixed>  $profile
+     */
+    public static function storeBrandProfile(array $profile): self
+    {
+        $setting = self::current();
+        $setting->forceFill(['brand_profile' => $profile])->save();
 
         return $setting;
     }

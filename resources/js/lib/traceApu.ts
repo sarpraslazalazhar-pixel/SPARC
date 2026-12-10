@@ -1,4 +1,11 @@
-import type { TraceApuHistoryEntry, TraceApuPanelPayload, TraceApuStreamEvent, TrendFeed } from '@/types/traceApu';
+import type {
+    AccountThemeProfile,
+    BrandProfileFormPayload,
+    TraceApuHistoryEntry,
+    TraceApuPanelPayload,
+    TraceApuStreamEvent,
+    TrendFeed,
+} from '@/types/traceApu';
 
 export function resolveXsrfToken(): string {
     if (typeof document === 'undefined') {
@@ -153,8 +160,15 @@ export async function applyTraceApuCaption(
     return { ok: true, message: body.message ?? `Caption ${body.content_ref} tersimpan.` };
 }
 
-export async function fetchTrends(category?: string): Promise<TrendFeed | null> {
-    const query = category && category !== 'all' ? `?category=${encodeURIComponent(category)}` : '';
+export async function fetchTrends(category?: string, pillar?: string): Promise<TrendFeed | null> {
+    const params = new URLSearchParams();
+    if (category && category !== 'all') {
+        params.set('category', category);
+    }
+    if (pillar && pillar !== 'all') {
+        params.set('pillar', pillar);
+    }
+    const query = params.toString() ? `?${params.toString()}` : '';
     const response = await fetch(`/trace-apu/trends${query}`, {
         headers: jsonHeaders(),
         credentials: 'same-origin',
@@ -174,19 +188,66 @@ export async function forgetTraceApuHistory(scope: string): Promise<boolean> {
     return response.ok;
 }
 
-export async function refreshTrends(): Promise<{ saved: number } | { message: string }> {
+export async function refreshTrends(payload?: {
+    pillar?: string;
+    topic?: string;
+}): Promise<{ ok: boolean; feed?: TrendFeed; message?: string }> {
     const response = await fetch('/trends/refresh', {
         method: 'POST',
         headers: jsonHeaders(),
         credentials: 'same-origin',
+        body: JSON.stringify({
+            pillar: payload?.pillar && payload.pillar !== 'all' ? payload.pillar : null,
+            topic: payload?.topic?.trim() || null,
+        }),
     });
-    const body = await parseJsonSafe<{ saved?: number; message?: string }>(response);
+    const body = await parseJsonSafe<TrendFeed & { message?: string }>(response);
 
-    if (!response.ok) {
-        return { message: body?.message ?? 'Pencarian tren gagal dimulai.' };
+    if (!response.ok || !body) {
+        return {
+            ok: false,
+            message: body?.message ?? 'Pencarian tren gagal dijalankan. Periksa koneksi dan konfigurasi AI.',
+        };
     }
 
-    return { saved: body?.saved ?? 0 };
+    return { ok: true, feed: body };
+}
+
+export async function dismissTrend(id: number): Promise<boolean> {
+    const response = await fetch(`/trends/${id}`, {
+        method: 'DELETE',
+        headers: jsonHeaders(),
+        credentials: 'same-origin',
+    });
+
+    return response.ok;
+}
+
+export async function saveBrandProfile(payload: BrandProfileFormPayload): Promise<{
+    ok: boolean;
+    message?: string;
+    accountTheme?: AccountThemeProfile;
+}> {
+    const response = await fetch('/settings/brand-profile', {
+        method: 'PUT',
+        headers: jsonHeaders(),
+        credentials: 'same-origin',
+        body: JSON.stringify(payload),
+    });
+    const body = await parseJsonSafe<{
+        message?: string;
+        accountTheme?: AccountThemeProfile;
+        errors?: Record<string, string[]>;
+    }>(response);
+
+    if (!response.ok) {
+        return {
+            ok: false,
+            message: body?.message ?? Object.values(body?.errors ?? {})[0]?.[0] ?? 'Gagal menyimpan profil tema akun.',
+        };
+    }
+
+    return { ok: true, message: body?.message, accountTheme: body?.accountTheme };
 }
 
 export function historyTurns(history: TraceApuHistoryEntry[]): TraceApuHistoryEntry[] {

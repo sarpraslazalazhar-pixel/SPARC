@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\Integration\UpdateAiProviderRequest;
+use App\Http\Requests\Integration\UpdateBrandProfileRequest;
 use App\Models\AiSetting;
 use App\Models\User;
 use App\Policies\TeamPolicy;
+use App\Services\AccountThemeService;
 use App\Services\UrlSafetyValidator;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\JsonResponse;
@@ -36,6 +38,28 @@ class AiSettingsController extends Controller
         return response()->json([
             'message' => 'Konfigurasi AI disimpan.',
             'aiProvider' => $this->payload($setting),
+        ]);
+    }
+
+    /**
+     * Persist workspace brand/account theme metadata for Trends and TRACE APU.
+     */
+    public function updateBrandProfile(UpdateBrandProfileRequest $request, AccountThemeService $theme): JsonResponse
+    {
+        $data = $request->validated();
+
+        AiSetting::storeBrandProfile([
+            'account_name' => trim((string) ($data['account_name'] ?? '')),
+            'niche' => trim((string) ($data['niche'] ?? '')),
+            'target_audience' => trim((string) ($data['target_audience'] ?? '')),
+            'tone_of_voice' => trim((string) ($data['tone_of_voice'] ?? '')),
+            'focus_topics' => trim((string) ($data['focus_topics'] ?? '')),
+            'avoid_topics' => trim((string) ($data['avoid_topics'] ?? '')),
+        ]);
+
+        return response()->json([
+            'message' => 'Profil & tema akun berhasil disimpan.',
+            'accountTheme' => $theme->profile(),
         ]);
     }
 

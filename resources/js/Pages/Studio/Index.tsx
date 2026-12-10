@@ -17,7 +17,9 @@ import { Button } from '@/Components/UI/Button';
 import { Badge } from '@/Components/UI/Badge';
 import { Modal } from '@/Components/UI/Modal';
 import { Input } from '@/Components/UI/Input';
+import { PillarSelect } from '@/Components/UI/PillarSelect';
 import { Select } from '@/Components/UI/Select';
+import { pillarLabel, usePillars } from '@/Components/UI/Semantics';
 import { useToast } from '@/Components/UI/Toast';
 import { MD3_SPRING, staggerContainerVariants, staggerItemVariants } from '@/lib/motion';
 
@@ -25,7 +27,7 @@ export interface CreativeProject {
     id: string;
     title: string;
     format: 'reels_shorts' | 'carousel_feed' | 'single_feed';
-    pillar: 'edukasi' | 'event_liputan' | 'sosialisasi_prestasi' | 'pengumuman' | 'human_touch';
+    pillar: string;
     status: 'drafting' | 'in_scripting' | 'in_design' | 'ready_to_publish' | 'published';
     picName: string;
     targetDate?: string;
@@ -56,6 +58,7 @@ export default function StudioIndex({
     sessionProjects = [],
 }: StudioIndexProps) {
     const { error } = useToast();
+    const pillars = usePillars();
 
     const projects = useMemo(
         () => [...sessionProjects, ...(initialProjects || DEFAULT_PROJECTS)],
@@ -147,20 +150,7 @@ export default function StudioIndex({
         }
     };
 
-    const getPillarLabel = (pillar: CreativeProject['pillar']) => {
-        switch (pillar) {
-            case 'edukasi':
-                return 'Edukasi Publik';
-            case 'event_liputan':
-                return 'Liputan Event';
-            case 'sosialisasi_prestasi':
-                return 'Sosialisasi & Prestasi';
-            case 'pengumuman':
-                return 'Pengumuman Resmi';
-            case 'human_touch':
-                return 'Human Touch';
-        }
-    };
+    const getPillarLabel = (pillar: string) => pillarLabel(pillar, pillars);
 
     return (
         <AppLayout title="Script Studio">
@@ -343,21 +333,13 @@ export default function StudioIndex({
                             <option value="single_feed">Single Feed</option>
                         </Select>
 
-                        <Select
-                            label="Pilar Konten Humas"
+                        <PillarSelect
+                            label="Pilar Konten"
                             required
                             value={createForm.data.pillar}
-                            onChange={(e) =>
-                                createForm.setData('pillar', e.target.value as CreativeProject['pillar'])
-                            }
+                            onChange={(e) => createForm.setData('pillar', e.target.value)}
                             error={createForm.errors.pillar}
-                        >
-                            <option value="edukasi">Pilar 1: Edukasi Publik</option>
-                            <option value="event_liputan">Pilar 2: Liputan Event</option>
-                            <option value="sosialisasi_prestasi">Pilar 3: Sosialisasi & Prestasi</option>
-                            <option value="pengumuman">Pilar 4: Pengumuman Resmi</option>
-                            <option value="human_touch">Pilar 5: Human Touch</option>
-                        </Select>
+                        />
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

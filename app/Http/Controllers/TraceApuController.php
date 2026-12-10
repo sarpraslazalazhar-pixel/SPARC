@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\AccountThemeService;
 use App\Services\TraceApuCorpusService;
 use App\Services\TraceApuService;
 use App\Services\TrendFinderService;
@@ -114,6 +115,30 @@ class TraceApuController extends Controller
         $traceApu->forget($scope);
 
         return response()->json(['forgotten' => true]);
+    }
+
+    /**
+     * Active trends feed exposed to TRACE APU polling (`GET /trace-apu/trends`).
+     */
+    public function trends(Request $request, TrendFinderService $trends, AccountThemeService $theme): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user instanceof User || ! $user->hasAnyPermission(['content.view', 'ai.use'])) {
+            return response()->json(['message' => 'Akses data tren ditolak.'], 403);
+        }
+
+        $category = $request->query('category');
+        $pillar = $request->query('pillar');
+        $cleanCategory = is_string($category) && $category !== '' && $category !== 'all' ? $category : null;
+        $cleanPillar = is_string($pillar) && $pillar !== '' && $pillar !== 'all' ? $pillar : null;
+
+        return response()->json([
+            'trends' => $trends->latest(TrendFinderService::MAX_TRENDS, $cleanPillar, $cleanCategory)->values(),
+            'hooks' => $trends->hookIdeas($cleanCategory),
+            'configured' => $trends->isConfigured(),
+            'lastRefreshed' => $trends->lastRefreshed()?->toISOString(),
+            'accountTheme' => $theme->profile(),
+        ]);
     }
 
     /**

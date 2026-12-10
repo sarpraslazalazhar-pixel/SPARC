@@ -28,6 +28,12 @@ class TrendInsight extends Model
 
     public const MOMENTUM_DECLINING = 'declining';
 
+    public const MODE_GEMINI_SEARCH = 'gemini_search';
+
+    public const MODE_HYBRID_RSS = 'hybrid_rss';
+
+    public const MODE_AI_CURATED = 'ai_curated';
+
     protected $fillable = [
         'title',
         'title_hash',
@@ -37,12 +43,17 @@ class TrendInsight extends Model
         'relevance_score',
         'hook_ideas',
         'content_ideas',
+        'recommended_pillars',
+        'recommended_format',
+        'search_focus',
+        'grounding_mode',
         'sources',
         'embedding',
         'raw',
         'usage',
         'refreshed_at',
         'expires_at',
+        'dismissed_at',
     ];
 
     public function casts(): array
@@ -50,17 +61,21 @@ class TrendInsight extends Model
         return [
             'hook_ideas' => 'array',
             'content_ideas' => 'array',
+            'recommended_pillars' => 'array',
             'sources' => 'array',
             'embedding' => 'array',
             'usage' => 'array',
             'relevance_score' => 'integer',
             'refreshed_at' => 'datetime',
             'expires_at' => 'datetime',
+            'dismissed_at' => 'datetime',
         ];
     }
 
     public function scopeActive(Builder $query): Builder
     {
-        return $query->where('expires_at', '>', now());
+        return $query
+            ->where('expires_at', '>', now())
+            ->whereNull('dismissed_at');
     }
 }

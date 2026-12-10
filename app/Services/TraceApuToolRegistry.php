@@ -114,18 +114,25 @@ class TraceApuToolRegistry
     private function findTrends(): Tool
     {
         return (new Tool)->as('find_trends')
-            ->for('Cari tren konten media sosial Indonesia terbaru lewat Google Search grounding dan simpan ke halaman Tren.')
+            ->for('Cari tren konten media sosial Indonesia terbaru yang sesuai tema akun dan simpan ke halaman Tren.')
             ->withBooleanParameter('force', 'true untuk memaksa pencarian baru walau tren aktif sudah ada.', false)
-            ->using(function (bool $force = false): string {
+            ->withStringParameter('pillar', 'Opsional: kunci pilar konten fokus pencarian.', false)
+            ->withStringParameter('topic', 'Opsional: topik atau kata kunci fokus pencarian.', false)
+            ->using(function (bool $force = false, ?string $pillar = null, ?string $topic = null): string {
                 if (! $this->trends->isConfigured()) {
-                    return 'GEMINI_API_KEY belum dikonfigurasi, pencarian tren tidak bisa dilakukan.';
+                    return 'Kredensial AI belum dikonfigurasi di Pengaturan › Konfigurasi TRACE APU.';
                 }
 
-                if (! $force && $this->trends->latest()->isNotEmpty()) {
+                $hasCustomFocus = trim((string) $pillar) !== '' || trim((string) $topic) !== '';
+
+                if (! $force && ! $hasCustomFocus && $this->trends->latest()->isNotEmpty()) {
                     return 'Tren aktif sudah tersedia di basis data dan ada di konteks. Panggil dengan force=true hanya bila pengguna minta data segar.';
                 }
 
-                return sprintf('Pencarian tren selesai: %d tren disimpan atau diperbarui.', $this->trends->fetchAndStore());
+                return sprintf(
+                    'Pencarian tren selesai: %d tren disimpan atau diperbarui.',
+                    $this->trends->fetchAndStore($pillar, $topic)
+                );
             });
     }
 

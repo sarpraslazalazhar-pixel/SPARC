@@ -40,8 +40,8 @@ interface ChatTurn {
 }
 
 const SUGGESTIONS = [
-    'Tren apa yang cocok untuk konten edukasi minggu ini?',
-    'Tulis 3 hook untuk konten pengumuman layanan baru.',
+    'Tren apa yang paling cocok untuk pilar konten kita minggu ini?',
+    'Tulis 3 hook pembuka untuk program atau edukasi terbaru.',
     'Caption mana di workspace yang paling berisiko?',
 ];
 
@@ -264,7 +264,13 @@ export function TraceApuChat({ scope = 'global', onApplyHook, onApplyCaption, cl
                 {notConfigured && (
                     <div className="flex items-start gap-2 rounded-2xl border border-[var(--md-sys-color-error)]/30 bg-[var(--md-sys-color-error-container)]/40 p-3 text-xs text-[var(--md-sys-color-on-surface)]">
                         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--md-sys-color-error)]" />
-                        <span>Isi <code>GEMINI_API_KEY</code> di server agar TRACE APU bisa menjawab.</span>
+                        <span>
+                            Layanan AI belum dikonfigurasi. Lengkapi API key pada menu{' '}
+                            <Link href="/settings" className="font-semibold text-[var(--md-sys-color-primary)] hover:underline">
+                                Pengaturan TRACE APU
+                            </Link>
+                            .
+                        </span>
                     </div>
                 )}
 

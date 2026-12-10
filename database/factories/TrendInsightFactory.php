@@ -40,6 +40,10 @@ class TrendInsightFactory extends Factory
                 ['hook' => $this->faker->sentence(), 'rationale' => $this->faker->sentence()],
             ],
             'content_ideas' => [$this->faker->sentence()],
+            'recommended_pillars' => ['edukasi'],
+            'recommended_format' => 'reels_shorts',
+            'search_focus' => null,
+            'grounding_mode' => TrendInsight::MODE_GEMINI_SEARCH,
             'sources' => [
                 ['title' => $this->faker->domainName(), 'url' => $this->faker->url()],
             ],

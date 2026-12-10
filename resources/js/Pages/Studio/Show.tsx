@@ -44,7 +44,7 @@ export interface StudioProjectDetail {
     id: string;
     title: string;
     format: 'reels_shorts' | 'carousel_feed' | 'single_feed';
-    pillar: 'edukasi' | 'event_liputan' | 'sosialisasi_prestasi' | 'pengumuman' | 'human_touch';
+    pillar: string;
     status: 'drafting' | 'in_scripting' | 'in_design' | 'ready_to_publish' | 'published';
     picName: string;
     targetDate?: string;
@@ -59,22 +59,28 @@ export interface StudioProjectDetail {
     reelsScript: ReelsScript;
 }
 
+interface StudioSessionProject extends Partial<StudioProjectDetail> {
+    hookText?: string;
+    bodyBrief?: string;
+    sourceTrendTitle?: string;
+}
+
 interface StudioShowProps {
     projectId?: string;
     project?: StudioProjectDetail;
-    sessionProject?: Partial<StudioProjectDetail> | null;
+    sessionProject?: StudioSessionProject | null;
     trendHooks?: TrendHook[];
 }
 
 const SAMPLE_HOOKS = [
-    { id: 'h1', category: 'Pertanyaan Ajakan', text: 'Pernahkah kamu bertanya-tanya kenapa layanan ini sering antre?' },
-    { id: 'h2', category: 'Pertanyaan Ajakan', text: 'Apakah kamu tahu kalau sekarang urus dokumen ini cuma butuh 5 menit?' },
-    { id: 'h3', category: 'Personalisasi', text: 'Kamu pasti pernah mengalami ribetnya cari berkas verifikasi...' },
-    { id: 'h4', category: 'Personalisasi', text: 'Kalau kamu masih urus berkas dengan cara lama, kamu wajib tonton video ini!' },
-    { id: 'h5', category: 'Edukasi & Rahasia', text: '3 Fitur rahasia di portal layanan yang belum banyak orang tahu!' },
-    { id: 'h6', category: 'Edukasi & Rahasia', text: 'Jangan lakukan 3 kesalahan ini saat mengunggah dokumen pendaftaran!' },
-    { id: 'h7', category: 'Pain & Gain', text: 'Capek bolak-balik kantor dinas? Coba cara pendaftaran online ini!' },
-    { id: 'h8', category: 'Storytelling', text: 'Gini jadinya kalau tim Humas lembur demi memastikan siaran pers tayang tepat waktu...' },
+    { id: 'h1', category: 'Pertanyaan Ajakan', text: 'Pernahkah kamu bertanya-tanya kenapa proses ini sering memakan waktu lama?' },
+    { id: 'h2', category: 'Pertanyaan Ajakan', text: 'Tahukah kamu kalau sekarang langkah ini bisa diselesaikan cuma dalam 5 menit?' },
+    { id: 'h3', category: 'Personalisasi', text: 'Kalau kamu masih pakai cara lama untuk urusan ini, simak poin penting berikut...' },
+    { id: 'h4', category: 'Personalisasi', text: 'Satu detail kecil ini sering terlewat, padahal dampaknya paling terasa.' },
+    { id: 'h5', category: 'Edukasi & Tips', text: '3 hal penting yang jarang dibahas sebelum kamu mulai ikut program ini.' },
+    { id: 'h6', category: 'Edukasi & Tips', text: 'Jangan lakukan 3 kesalahan ini supaya hasilnya lebih maksimal.' },
+    { id: 'h7', category: 'Pain & Gain', text: 'Bingung mulai dari mana? Ini panduan ringkas dalam 3 langkah.' },
+    { id: 'h8', category: 'Storytelling', text: 'Di balik layar persiapan program tim hari ini agar manfaatnya menjangkau lebih luas...' },
 ];
 
 const DEFAULT_PROJECT: StudioProjectDetail = {
@@ -151,16 +157,58 @@ export default function StudioShow({
             return initialProject;
         }
         if (sessionProject) {
+            const hookText = sessionProject.hookText ?? '';
+            const bodyBrief = sessionProject.bodyBrief ?? '';
+            const trendNote = sessionProject.sourceTrendTitle
+                ? `Referensi tren: ${sessionProject.sourceTrendTitle}`
+                : '';
+
             return {
-                ...DEFAULT_PROJECT,
-                id: sessionProject.id ?? projectId ?? DEFAULT_PROJECT.id,
-                title: sessionProject.title ?? DEFAULT_PROJECT.title,
-                format: sessionProject.format ?? DEFAULT_PROJECT.format,
-                pillar: sessionProject.pillar ?? DEFAULT_PROJECT.pillar,
+                id: sessionProject.id ?? projectId ?? 'proj-new',
+                title: sessionProject.title ?? 'Proyek Naskah Baru',
+                format: sessionProject.format ?? 'reels_shorts',
+                pillar: sessionProject.pillar ?? 'edukasi',
                 status: sessionProject.status ?? 'drafting',
-                picName: sessionProject.picName ?? DEFAULT_PROJECT.picName,
+                picName: sessionProject.picName ?? 'Tim Konten',
                 targetDate: sessionProject.targetDate ?? undefined,
-                haloapuTicketId: undefined,
+                haloapuTicketId: sessionProject.haloapuTicketId,
+                haloapuBrief: bodyBrief || sessionProject.haloapuBrief || '',
+                caption: sessionProject.caption ?? '',
+                hashtags: sessionProject.hashtags ?? '',
+                referenceUrl: sessionProject.referenceUrl ?? '',
+                canvaUrl: sessionProject.canvaUrl ?? '',
+                publishedUrl: sessionProject.publishedUrl ?? '',
+                slides: sessionProject.slides ?? [
+                    {
+                        id: 's1',
+                        orderIndex: 1,
+                        title: 'Slide 1: Hook / Cover',
+                        textContent: hookText,
+                        visualNotes: trendNote,
+                    },
+                    {
+                        id: 's2',
+                        orderIndex: 2,
+                        title: 'Slide 2: Inti Pesan',
+                        textContent: bodyBrief,
+                        visualNotes: '',
+                    },
+                    {
+                        id: 's3',
+                        orderIndex: 3,
+                        title: 'Slide 3: Call to Action',
+                        textContent: '',
+                        visualNotes: '',
+                    },
+                ],
+                reelsScript: sessionProject.reelsScript ?? {
+                    hookText,
+                    hookVisualNotes: '',
+                    bodyText: bodyBrief,
+                    bodyVisualNotes: trendNote,
+                    ctaText: '',
+                    ctaVisualNotes: '',
+                },
             };
         }
         if (projectId === 'proj-2') {

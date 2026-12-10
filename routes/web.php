@@ -232,6 +232,7 @@ Route::middleware('auth')->group(function () {
     // =====================================================================
     Route::get('/settings', [WorkspaceV3Controller::class, 'settings'])->middleware('permission:settings.manage')->name('settings.index');
     Route::patch('/settings', [WorkspaceV3Controller::class, 'updateSettings'])->middleware('permission:settings.manage')->name('settings.update');
+    Route::put('/settings/brand-profile', [AiSettingsController::class, 'updateBrandProfile'])->middleware('permission:settings.manage|ai.configure')->name('settings.brandProfile.update');
     Route::post('/settings/pilars', [ContentPillarController::class, 'store'])->middleware('permission:pillars.manage')->name('settings.pilars.store');
     Route::patch('/settings/pilars/{contentPillar}', [ContentPillarController::class, 'update'])->middleware('permission:pillars.manage')->name('settings.pilars.update');
     Route::delete('/settings/pilars/{contentPillar}', [ContentPillarController::class, 'destroy'])->middleware('permission:pillars.manage')->name('settings.pilars.destroy');
@@ -294,6 +295,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/trends/refresh', [TrendsController::class, 'refresh'])
         ->middleware(['permission:ai.use', 'throttle:10,1'])->name('trends.refresh');
     Route::get('/trends/data', [TrendsController::class, 'data'])->middleware('permission:content.view|ai.use')->name('trends.data');
+    Route::delete('/trends/{trendInsight}', [TrendsController::class, 'dismiss'])
+        ->middleware('permission:ai.use|content.edit')->name('trends.dismiss');
 
     // =====================================================================
     // 10. AI CONTENT ANALYZER — draft review, performance read, period digest

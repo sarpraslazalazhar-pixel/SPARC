@@ -31,11 +31,6 @@ class TraceApuService
 
     public const MAX_TURNS = 10;
 
-    private const INSTRUCTIONS_DEFAULT = [
-        'persona' => 'Analis konten media sosial tim Humas kepolisian. Bahasa Indonesia santai-profesional, jawaban padat, selalu actionable.',
-        'rules' => [],
-    ];
-
     /**
      * Last completed turn: tool calls, focused content, caption proposals.
      *
@@ -53,6 +48,7 @@ class TraceApuService
     public function __construct(
         private readonly TraceApuCorpusService $corpus,
         private readonly TraceApuToolRegistry $tools,
+        private readonly AccountThemeService $accountTheme,
     ) {}
 
     public function isConfigured(): bool
@@ -70,7 +66,7 @@ class TraceApuService
         $stored = (array) Cache::get($this->instructionsKey($scope), []);
 
         return [
-            'persona' => trim((string) ($stored['persona'] ?? '')) ?: self::INSTRUCTIONS_DEFAULT['persona'],
+            'persona' => trim((string) ($stored['persona'] ?? '')) ?: $this->accountTheme->defaultPersona(),
             'rules' => array_values(array_filter(array_map(
                 static fn ($rule): string => trim((string) $rule),
                 (array) ($stored['rules'] ?? [])
@@ -85,7 +81,7 @@ class TraceApuService
     public function saveInstructions(string $scope, array $patch): array
     {
         $instructions = [
-            'persona' => trim((string) ($patch['persona'] ?? '')) ?: self::INSTRUCTIONS_DEFAULT['persona'],
+            'persona' => trim((string) ($patch['persona'] ?? '')) ?: $this->accountTheme->defaultPersona(),
             'rules' => array_values(array_filter(array_map(
                 static fn ($rule): string => trim((string) $rule),
                 (array) ($patch['rules'] ?? [])
@@ -359,8 +355,9 @@ class TraceApuService
         $items = $this->corpus->scopedItems($question);
 
         $lines = [
-            'Kamu TRACE APU, asisten konten SPARC untuk tim Humas kepolisian.',
+            'Kamu TRACE APU, asisten strategi dan analisis konten media sosial di SPARC.',
             $instructions['persona'],
+            $this->accountTheme->promptBlock(),
         ];
 
         if ($instructions['rules'] !== []) {

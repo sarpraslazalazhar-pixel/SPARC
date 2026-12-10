@@ -504,11 +504,18 @@ class WorkspaceActionController extends Controller
                 'pillar' => ['required', 'string'],
                 'pic_name' => ['required', 'string', 'max:100'],
                 'target_date' => ['nullable', 'date'],
+                'hook_text' => ['nullable', 'string', 'max:500'],
+                'body_brief' => ['nullable', 'string', 'max:2000'],
+                'caption' => ['nullable', 'string', 'max:4000'],
+                'hashtags' => ['nullable', 'string', 'max:500'],
+                'reference_url' => ['nullable', 'url:http,https', 'max:500'],
+                'source_trend_title' => ['nullable', 'string', 'max:200'],
             ],
             [
                 'title.required' => 'Judul proyek naskah wajib diisi.',
                 'title.min' => 'Judul proyek minimal 3 karakter.',
                 'target_date.date' => 'Format tanggal tayang tidak valid.',
+                'reference_url.url' => 'URL referensi harus diawali http:// atau https://.',
             ]
         );
 
@@ -516,16 +523,22 @@ class WorkspaceActionController extends Controller
 
         /** @var array<int, array<string, mixed>> $projects */
         $projects = $request->session()->get('sparc.studio_projects', []);
-        array_unshift($projects, [
+        array_unshift($projects, array_filter([
             'id' => $newId,
             'title' => $validated['title'],
             'format' => $validated['format'],
             'pillar' => $validated['pillar'],
             'status' => 'drafting',
             'picName' => $validated['pic_name'],
-            'targetDate' => $validated['target_date'] ?: null,
+            'targetDate' => ($validated['target_date'] ?? null) ?: null,
+            'hookText' => $validated['hook_text'] ?? null,
+            'bodyBrief' => $validated['body_brief'] ?? null,
+            'caption' => $validated['caption'] ?? null,
+            'hashtags' => $validated['hashtags'] ?? null,
+            'referenceUrl' => $validated['reference_url'] ?? null,
+            'sourceTrendTitle' => $validated['source_trend_title'] ?? null,
             'updatedAt' => 'Baru saja',
-        ]);
+        ], static fn (mixed $value): bool => $value !== null && $value !== ''));
         $request->session()->put('sparc.studio_projects', $projects);
 
         $this->flashToast(

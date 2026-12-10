@@ -23,6 +23,7 @@ import { Button } from '@/Components/UI/Button';
 import { ConfirmDialog } from '@/Components/UI/ConfirmDialog';
 import { Input } from '@/Components/UI/Input';
 import { AiProviderCard } from '@/Components/AiProviderCard';
+import { BrandProfileCard } from '@/Components/BrandProfileCard';
 import { SecretInput } from '@/Components/Integrations/SecretInput';
 import { PillarManager } from '@/Components/PillarManager';
 import { PlatformChip } from '@/Components/UI/Semantics';
@@ -302,6 +303,8 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                 {/* Left Column: Operational Parameters & Taxonomy */}
                 <div className="lg:col-span-7 space-y-5">
                     <AiProviderCard ai={settings.ai} />
+
+                    <BrandProfileCard accountTheme={settings.accountTheme} />
 
                     <form
                         onSubmit={handleSaveSettings}
