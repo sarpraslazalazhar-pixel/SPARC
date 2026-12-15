@@ -31,6 +31,7 @@ import {
     type RightQueueMode,
 } from '@/Components/Dashboard/HaloApuQueueCard';
 import { InstagramStatusStrip } from '@/Components/Dashboard/InstagramStatusStrip';
+import { YouTubeStatusStrip } from '@/Components/Dashboard/YouTubeStatusStrip';
 import { KpiSummaryGrid, type KpiCounts } from '@/Components/Dashboard/KpiSummaryGrid';
 import { PillarMixCard } from '@/Components/Dashboard/PillarMixCard';
 import {
@@ -57,6 +58,7 @@ import { Textarea } from '@/Components/UI/Textarea';
 import { useToast } from '@/Components/UI/Toast';
 import { AppLayout, type SharedWorkspaceProps } from '@/Layouts/AppLayout';
 import { runChunkedInstagramSync, runQuickNewPostCheck } from '@/lib/instagramSync';
+import { runChunkedYouTubeSync } from '@/lib/youtubeSync';
 import { MD3_EASING } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import type {
@@ -170,8 +172,11 @@ export default function DashboardIndex({
     const [selectedTicket, setSelectedTicket] = useState<DashboardIncomingTicket | null>(null);
     const [isSyncingIgDash, setIsSyncingIgDash] = useState(false);
     const [igSyncProgress, setIgSyncProgress] = useState(0);
+    const [isSyncingYtDash, setIsSyncingYtDash] = useState(false);
+    const [ytSyncProgress, setYtSyncProgress] = useState(0);
 
     const igDash = settings?.instagram ?? props.instagramStatus;
+    const ytDash = (settings as { youtube?: typeof props.youtubeStatus } | undefined)?.youtube ?? props.youtubeStatus;
     const unrepliedIgCount = props.workspaceBadges?.unrepliedComments ?? 0;
 
     useEffect(() => {
@@ -213,6 +218,26 @@ export default function DashboardIndex({
         toastSuccess(
             'Instagram Disinkronkan',
             `${res.syncedCount.toLocaleString('id-ID')} postingan diperbarui (${res.importedCount.toLocaleString('id-ID')} postingan baru diimpor).`
+        );
+        router.reload();
+    };
+
+    const handleSyncYtFromDashboard = async () => {
+        setIsSyncingYtDash(true);
+        setYtSyncProgress(0);
+        const res = await runChunkedYouTubeSync({
+            mode: 'smart',
+            includeProfile: true,
+            onProgress: (p) => setYtSyncProgress(p.fetchedCount),
+        });
+        setIsSyncingYtDash(false);
+        if (!res.success) {
+            toastError('Sinkronisasi YouTube Gagal', res.error || 'Gagal menyinkronkan data YouTube.');
+            return;
+        }
+        toastSuccess(
+            'YouTube Disinkronkan',
+            `${res.syncedCount.toLocaleString('id-ID')} video diperbarui (${res.importedCount.toLocaleString('id-ID')} video baru diimpor).`
         );
         router.reload();
     };
@@ -926,6 +951,15 @@ export default function DashboardIndex({
                         isSyncing={isSyncingIgDash}
                         syncProgress={igSyncProgress}
                         onSync={() => void handleSyncIgFromDashboard()}
+                    />
+
+                    <YouTubeStatusStrip
+                        ytDash={ytDash}
+                        canManageSettings={Boolean(can?.manageSettings)}
+                        canSync={Boolean(can?.managePublishing || can?.editContent || can?.manageSettings)}
+                        isSyncing={isSyncingYtDash}
+                        syncProgress={ytSyncProgress}
+                        onSync={() => void handleSyncYtFromDashboard()}
                     />
 
                     <DashboardAiDigestWidget aiConfigured={settings?.ai?.has_api_key ?? true} />

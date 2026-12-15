@@ -37,6 +37,16 @@ class ContentItem extends Model
         'ig_media_id',
         'ig_media_url',
         'ig_thumbnail_url',
+        'external_id',
+        'external_media_url',
+        'external_thumbnail_url',
+        'duration_seconds',
+        'watch_time_seconds',
+        'avg_view_duration_seconds',
+        'subscribers_gained',
+        'impressions',
+        'clicks',
+        'external_meta',
         'ref_design_url',
         'result_design_url',
         'revision_note',
@@ -69,6 +79,13 @@ class ContentItem extends Model
         'ad_spend' => 'float',
         'grid_position' => 'integer',
         'kanban_order' => 'integer',
+        'duration_seconds' => 'integer',
+        'watch_time_seconds' => 'integer',
+        'avg_view_duration_seconds' => 'float',
+        'subscribers_gained' => 'integer',
+        'impressions' => 'integer',
+        'clicks' => 'integer',
+        'external_meta' => 'array',
     ];
 
     /**
@@ -115,6 +132,12 @@ class ContentItem extends Model
     public function igSchedules(): HasMany
     {
         return $this->hasMany(InstagramSchedule::class, 'content_item_id')
+            ->orderByDesc('created_at');
+    }
+
+    public function ytSchedules(): HasMany
+    {
+        return $this->hasMany(YouTubeSchedule::class, 'content_item_id')
             ->orderByDesc('created_at');
     }
 

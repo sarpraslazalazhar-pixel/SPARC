@@ -41,7 +41,12 @@ export const PlatformBreakdownCard: React.FC<PlatformBreakdownCardProps> = ({
                 posts: val.posts,
                 sharePct,
                 barColor: tint.accentVar,
-                href: key === 'instagram' ? '/instagram/library' : '/report',
+                href:
+                    key === 'instagram'
+                        ? '/instagram/library'
+                        : key === 'youtube'
+                          ? '/youtube/library'
+                          : '/report',
             };
         });
     }, [channelMap]);

@@ -171,12 +171,17 @@ class TraceApuCorpusService
      * @param  string|null  $query  Retrieval query; null keeps the newest rows without embedding.
      * @return Collection<int, ContentItem>
      */
-    public function scopedItems(string $query, ?Carbon $since = null, int $limit = 6, ?string $status = null): Collection
+    public function scopedItems(string $query, ?Carbon $since = null, int $limit = 6, ?string $status = null, ?string $platform = null): Collection
     {
         $items = ContentItem::query()
-            ->select(['id', 'content_id', 'title', 'caption', 'brief', 'format', 'pillar', 'status', 'publish_date', 'metrics_synced_at', 'reach', 'likes', 'comments_count', 'shares', 'saves'])
+            ->select([
+                'id', 'content_id', 'title', 'caption', 'brief', 'platform', 'format', 'pillar',
+                'status', 'publish_date', 'metrics_synced_at', 'reach', 'views', 'likes',
+                'comments_count', 'shares', 'saves', 'watch_time_seconds', 'avg_view_duration_seconds',
+            ])
             ->when($since !== null, fn (Builder $builder) => $builder->where('updated_at', '>=', $since))
             ->when($status, fn (Builder $builder, string $value) => $builder->where('status', $value))
+            ->when($platform, fn (Builder $builder, string $value) => $builder->whereRaw('LOWER(platform) = ?', [strtolower($value)]))
             ->latest('updated_at')
             ->limit(self::MAX_CHUNKS)
             ->get();
@@ -242,12 +247,17 @@ class TraceApuCorpusService
      *
      * @return Collection<int, ContentItem>
      */
-    public function topPerforming(?string $format = null, ?string $pillar = null, int $limit = 5): Collection
+    public function topPerforming(?string $format = null, ?string $pillar = null, int $limit = 5, ?string $platform = null): Collection
     {
         return ContentItem::query()
-            ->select(['id', 'content_id', 'title', 'format', 'pillar', 'status', 'caption', 'reach', 'likes', 'comments_count', 'shares', 'saves'])
+            ->select([
+                'id', 'content_id', 'title', 'platform', 'format', 'pillar', 'status', 'caption',
+                'reach', 'views', 'likes', 'comments_count', 'shares', 'saves',
+                'watch_time_seconds', 'avg_view_duration_seconds',
+            ])
             ->when($format, fn (Builder $builder, string $value) => $builder->where('format', $value))
             ->when($pillar, fn (Builder $builder, string $value) => $builder->where('pillar', $value))
+            ->when($platform, fn (Builder $builder, string $value) => $builder->whereRaw('LOWER(platform) = ?', [strtolower($value)]))
             ->whereNotNull('metrics_synced_at')
             ->orderByRaw('(COALESCE(likes, 0) + COALESCE(comments_count, 0) + COALESCE(shares, 0) + COALESCE(saves, 0)) DESC')
             ->limit($limit)
@@ -256,32 +266,48 @@ class TraceApuCorpusService
 
     /**
      * Portfolio-level metric aggregates, including the average interaction rate
-     * of published items that have Instagram metrics.
+     * of published items that have Instagram or YouTube metrics.
      *
-     * Rates come from items with rankable reach; `stated_reach` is the sum of
+     * Rates come from items with rankable reach (or views for YouTube); `stated_reach` is the sum of
      * whatever reach the workspace stored (partial IG imports are common).
      *
-     * @return array{total: int, measured: int, by_format: array<string, int>, by_pillar: array<string, int>, avg_engagement_rate: float|null, avg_reach: float|null, stated_reach: int, stated_interactions: int}
+     * @return array{total: int, measured: int, by_platform: array<string, int>, by_format: array<string, int>, by_pillar: array<string, int>, avg_engagement_rate: float|null, avg_reach: float|null, stated_reach: int, stated_views: int, stated_interactions: int}
      */
-    public function portfolio(): array
+    public function portfolio(?string $platform = null): array
     {
         $rows = ContentItem::query()
-            ->select(['format', 'pillar', 'reach', 'likes', 'comments_count', 'shares', 'saves'])
+            ->select(['platform', 'format', 'pillar', 'reach', 'views', 'likes', 'comments_count', 'shares', 'saves'])
+            ->when($platform, fn (Builder $builder, string $value) => $builder->whereRaw('LOWER(platform) = ?', [strtolower($value)]))
             ->get();
 
-        $measured = $rows->filter(static fn (ContentItem $row): bool => (int) $row->reach >= self::MIN_RANKABLE_REACH);
-        $rates = $measured->map(static fn (ContentItem $row): float => (
-            (int) $row->likes + (int) $row->comments_count + (int) $row->shares + (int) $row->saves
-        ) / (int) $row->reach);
+        $measured = $rows->filter(static function (ContentItem $row): bool {
+            if ((int) $row->reach >= self::MIN_RANKABLE_REACH) {
+                return true;
+            }
+
+            return strtolower((string) $row->platform) === 'youtube' && (int) $row->views >= self::MIN_RANKABLE_REACH;
+        });
+
+        $rates = $measured->map(static function (ContentItem $row): float {
+            $denom = (int) $row->reach >= self::MIN_RANKABLE_REACH ? (int) $row->reach : (int) $row->views;
+
+            return (
+                (int) $row->likes + (int) $row->comments_count + (int) $row->shares + (int) $row->saves
+            ) / max(1, $denom);
+        });
+
+        $reachRows = $rows->filter(static fn (ContentItem $row): bool => (int) $row->reach >= self::MIN_RANKABLE_REACH);
 
         return [
             'total' => $rows->count(),
             'measured' => $measured->count(),
+            'by_platform' => $rows->countBy(fn (ContentItem $row): string => strtolower((string) $row->platform))->all(),
             'by_format' => $rows->countBy(fn (ContentItem $row): string => (string) $row->format)->all(),
             'by_pillar' => $rows->countBy(fn (ContentItem $row): string => (string) $row->pillar)->all(),
             'avg_engagement_rate' => $rates->isEmpty() ? null : round((float) $rates->avg() * 100, 2),
-            'avg_reach' => $measured->isEmpty() ? null : round((float) $measured->avg('reach')),
+            'avg_reach' => $reachRows->isEmpty() ? null : round((float) $reachRows->avg('reach')),
             'stated_reach' => (int) $rows->sum(fn (ContentItem $row): int => (int) $row->reach),
+            'stated_views' => (int) $rows->sum(fn (ContentItem $row): int => (int) $row->views),
             'stated_interactions' => (int) $rows->sum(fn (ContentItem $row): int => (int) $row->likes + (int) $row->comments_count + (int) $row->shares + (int) $row->saves),
         ];
     }
@@ -320,6 +346,7 @@ class TraceApuCorpusService
         foreach ($items as $item) {
             $parts = implode(' · ', array_filter([
                 $item->content_id,
+                $item->platform,
                 $item->format,
                 $item->pillar,
                 $item->status,
@@ -390,10 +417,14 @@ class TraceApuCorpusService
 
         return [
             'title' => (string) $item->title,
+            'platform' => (string) $item->platform,
             'format' => (string) $item->format,
             'pillar' => (string) $item->pillar,
             'brief' => (string) $item->brief,
             'caption' => $caption,
+            'views' => (int) $item->views,
+            'watch_time_seconds' => $item->watch_time_seconds,
+            'avg_view_duration_seconds' => $item->avg_view_duration_seconds,
             'hashtags' => preg_match_all('/#(\w+)/u', $caption, $matches) ? array_slice($matches[1], 0, 20) : [],
             'include_trends' => $includeTrends,
             'trends' => $includeTrends

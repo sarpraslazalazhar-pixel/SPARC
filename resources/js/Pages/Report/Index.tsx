@@ -24,6 +24,7 @@ import {
 import { AppLayout, type SharedWorkspaceProps } from '@/Layouts/AppLayout';
 import { ContentDetailSheet } from '@/Components/ContentDetailSheet';
 import { MetaAdsMonitoringPanel } from '@/Components/Report/MetaAdsMonitoringPanel';
+import { YouTubeAnalyticsPanel } from '@/Components/Report/YouTubeAnalyticsPanel';
 import {
     buildReportAnalyticsData,
     ChannelAndBreakdownCharts,
@@ -58,6 +59,11 @@ import {
     runQuickNewPostCheck,
     type InstagramSyncMode,
 } from '@/lib/instagramSync';
+import {
+    runChunkedYouTubeSync,
+    runYouTubeAnalyticsBackfill,
+    type YouTubeSyncMode,
+} from '@/lib/youtubeSync';
 import type {
     SparcContentItem,
     SparcPublication,
@@ -79,6 +85,13 @@ export interface ReportPageProps {
         dbIgCount: number;
         igMediaCount: number | null;
         missingInsightsCount: number;
+    };
+    youtubeSettings?: SparcSystemSettings['youtube'];
+    youtubeArchiveSyncState?: {
+        savedCursor: string | null;
+        dbYtCount: number;
+        ytVideoCount: number | null;
+        missingAnalyticsCount: number;
     };
     reportSummary?: ReportSummaryPayload;
     filters?: {
@@ -107,12 +120,18 @@ function publicationDate(pub: SparcPublication): string {
 
 function computeEngagementRate(pub: SparcPublication): string {
     const m = pub.metrics;
-    if (!m || m.reach === null || m.reach <= 0) {
+    if (!m) {
         return '—';
     }
     const interactions =
         (m.likes ?? 0) + (m.comments ?? 0) + (m.shares ?? 0) + (m.saves ?? 0);
-    return `${((interactions / m.reach) * 100).toFixed(1)}%`;
+    if (m.reach !== null && m.reach > 0) {
+        return `${((interactions / m.reach) * 100).toFixed(1)}%`;
+    }
+    if (pub.platform === 'youtube' && m.views !== null && m.views > 0) {
+        return `${((interactions / m.views) * 100).toFixed(1)}%`;
+    }
+    return '—';
 }
 export default function ReportIndex({
     today = '2026-10-27',
@@ -122,6 +141,8 @@ export default function ReportIndex({
     pageTitle = 'Performance Report',
     instagramSettings,
     archiveSyncState,
+    youtubeSettings,
+    youtubeArchiveSyncState,
     reportSummary,
     filters,
     basePath = '/report',
@@ -173,9 +194,20 @@ export default function ReportIndex({
     const [insightsProgress, setInsightsProgress] = useState<{ updated: number; remaining: number } | null>(null);
     const [syncProgressCount, setSyncProgressCount] = useState(0);
     const [isSyncingIgProfile, setIsSyncingIgProfile] = useState(false);
+    const [isSyncingYtProfile, setIsSyncingYtProfile] = useState(false);
+    const [isSyncingYtDemographics, setIsSyncingYtDemographics] = useState(false);
+    const [isSyncingYtArchive, setIsSyncingYtArchive] = useState(false);
+    const [ytSyncProgressCount, setYtSyncProgressCount] = useState(0);
+    const [isBackfillingYtAnalytics, setIsBackfillingYtAnalytics] = useState(false);
+    const [ytAnalyticsProgress, setYtAnalyticsProgress] = useState<{
+        updated: number;
+        remaining: number;
+    } | null>(null);
 
     const igAccount: SparcSystemSettings['instagram'] | undefined =
         instagramSettings ?? (props.instagramStatus as SparcSystemSettings['instagram'] | undefined);
+    const ytAccount: SparcSystemSettings['youtube'] | undefined =
+        youtubeSettings ?? (props.youtubeStatus as SparcSystemSettings['youtube'] | undefined);
 
     const serverAdsPreset = igAccount?.adsData?.summary?.date_preset;
     const serverAdsDateFrom = igAccount?.adsData?.summary?.date_from || '';
@@ -270,6 +302,77 @@ export default function ReportIndex({
                 onFinish: () => setIsSyncingIgProfile(false),
             }
         );
+    };
+
+    const handleSyncYtProfile = () => {
+        setIsSyncingYtProfile(true);
+        router.post(
+            '/settings/youtube/sync-profile',
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setIsSyncingYtProfile(false),
+            }
+        );
+    };
+
+    const handleSyncYtDemographics = () => {
+        setIsSyncingYtDemographics(true);
+        router.post(
+            '/settings/youtube/sync-demographics',
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setIsSyncingYtDemographics(false),
+            }
+        );
+    };
+
+    const handleSyncYouTubeArchive = async (mode: YouTubeSyncMode = 'archive') => {
+        setIsSyncingYtArchive(true);
+        setYtSyncProgressCount(0);
+        const res = await runChunkedYouTubeSync({
+            mode,
+            onProgress: (p) => setYtSyncProgressCount(p.fetchedCount),
+        });
+        setIsSyncingYtArchive(false);
+        if (!res.success) {
+            toastError(
+                'Sinkronisasi YouTube Terhenti',
+                res.error || 'Terjadi kesalahan saat menarik arsip video YouTube.'
+            );
+            router.reload();
+            return;
+        }
+        toastSuccess(
+            'Arsip YouTube Diperbarui',
+            `${res.syncedCount.toLocaleString('id-ID')} video diperbarui (${res.importedCount.toLocaleString('id-ID')} video baru diimpor).`
+        );
+        router.reload();
+    };
+
+    const handleBackfillYtAnalytics = async () => {
+        setIsBackfillingYtAnalytics(true);
+        setYtAnalyticsProgress({
+            updated: 0,
+            remaining: youtubeArchiveSyncState?.missingAnalyticsCount ?? 0,
+        });
+        const res = await runYouTubeAnalyticsBackfill({
+            onProgress: (updated, remaining) => setYtAnalyticsProgress({ updated, remaining }),
+        });
+        setIsBackfillingYtAnalytics(false);
+        if (!res.success) {
+            toastError(
+                'Backfill Analitik YouTube Terhenti',
+                res.error || 'Terjadi kesalahan saat mengambil watch time video.'
+            );
+        } else {
+            toastSuccess(
+                'Analitik Video YouTube Diperbarui',
+                `${res.updatedCount.toLocaleString('id-ID')} video berhasil dilengkapi data Watch Time & Subscriber.`
+            );
+        }
+        router.reload();
     };
 
     const handleSyncInstagram = async (mode: InstagramSyncMode = 'smart', resetCursor = false) => {
@@ -463,7 +566,12 @@ export default function ReportIndex({
                 avgEr: k.avgEr !== null ? `${k.avgEr.toFixed(1)}%` : '—',
             };
         }
-        const measured = filteredPubs.filter((p) => p.metrics !== null && p.metrics.reach !== null);
+        const measured = filteredPubs.filter(
+            (p) =>
+                p.metrics !== null &&
+                (p.metrics.reach !== null ||
+                    (p.platform === 'youtube' && (p.metrics.views ?? 0) > 0))
+        );
         const unmeasuredCount = filteredPubs.length - measured.length;
 
         const totalReach = measured.reduce((sum, p) => sum + (p.metrics?.reach ?? 0), 0);
@@ -477,8 +585,15 @@ export default function ReportIndex({
                 (p.metrics?.saves ?? 0),
             0
         );
+        const erDenominator = measured.reduce((sum, p) => {
+            const reachVal = p.metrics?.reach ?? 0;
+            if (reachVal > 0) {
+                return sum + reachVal;
+            }
+            return p.platform === 'youtube' ? sum + (p.metrics?.views ?? 0) : sum;
+        }, 0);
         const avgEr =
-            totalReach > 0 ? `${((totalInteractions / totalReach) * 100).toFixed(1)}%` : '—';
+            erDenominator > 0 ? `${((totalInteractions / erDenominator) * 100).toFixed(1)}%` : '—';
 
         return {
             measuredCount: measured.length,
@@ -695,7 +810,7 @@ export default function ReportIndex({
         }
         toastSuccess(
             'Laporan Excel (.xlsx) Diunduh',
-            'Berkas Excel rapi berisi 5 lembar kerja (Performa, Wawasan, Iklan, Operasional & Tim) sedang diunduh.'
+            'Berkas Excel rapi berisi 6 lembar kerja (Performa, Wawasan, Iklan, Operasional, Tim & Analitik YouTube) sedang diunduh.'
         );
     };
 
@@ -812,6 +927,7 @@ export default function ReportIndex({
                             <option value="instagram">Instagram</option>
                             <option value="tiktok">TikTok</option>
                             <option value="youtube">YouTube</option>
+                            <option value="facebook">Facebook</option>
                             <option value="website">Website Resmi</option>
                             <option value="whatsapp">WhatsApp</option>
                         </select>
@@ -983,6 +1099,107 @@ export default function ReportIndex({
                                     )}
                                 </div>
                             )}
+
+                        {(platformFilter === 'all' || platformFilter === 'youtube') &&
+                            (ytAccount?.connected ? (
+                                <>
+                                    <YouTubeAnalyticsPanel
+                                        ytAccount={ytAccount}
+                                        canSync={Boolean(can?.managePublishing || can?.editContent || can?.manageSettings)}
+                                        isSyncing={isSyncingYtProfile}
+                                        onSyncProfile={handleSyncYtProfile}
+                                        onSyncDemographics={handleSyncYtDemographics}
+                                        isSyncingDemographics={isSyncingYtDemographics}
+                                    />
+
+                                    {youtubeArchiveSyncState &&
+                                        (youtubeArchiveSyncState.savedCursor ||
+                                            (youtubeArchiveSyncState.ytVideoCount !== null &&
+                                                youtubeArchiveSyncState.dbYtCount < youtubeArchiveSyncState.ytVideoCount) ||
+                                            youtubeArchiveSyncState.missingAnalyticsCount > 0) && (
+                                            <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] flex flex-wrap items-center justify-between gap-3 text-xs">
+                                                <div className="space-y-0.5">
+                                                    <div className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                                                        Sinkronisasi Arsip &amp; Watch Time YouTube:{' '}
+                                                        <span className="sparc-code-id tabular-nums text-[var(--md-sys-color-primary)]">
+                                                            {youtubeArchiveSyncState.dbYtCount.toLocaleString('id-ID')}
+                                                            {youtubeArchiveSyncState.ytVideoCount
+                                                                ? ` / ${youtubeArchiveSyncState.ytVideoCount.toLocaleString('id-ID')}`
+                                                                : ''}
+                                                        </span>{' '}
+                                                        video tersimpan
+                                                    </div>
+                                                    <div className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
+                                                        {youtubeArchiveSyncState.missingAnalyticsCount > 0
+                                                            ? `${youtubeArchiveSyncState.missingAnalyticsCount.toLocaleString('id-ID')} video YouTube belum dilengkapi data Watch Time & Subscriber.`
+                                                            : 'Ada arsip video YouTube lama yang dapat ditarik ke Laporan.'}
+                                                    </div>
+                                                </div>
+                                                {can?.managePublishing && (
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        {(youtubeArchiveSyncState.savedCursor ||
+                                                            (youtubeArchiveSyncState.ytVideoCount !== null &&
+                                                                youtubeArchiveSyncState.dbYtCount <
+                                                                    youtubeArchiveSyncState.ytVideoCount)) && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="outline"
+                                                                size="sm"
+                                                                disabled={isSyncingYtArchive || isBackfillingYtAnalytics}
+                                                                isLoading={isSyncingYtArchive}
+                                                                onClick={() => handleSyncYouTubeArchive('archive')}
+                                                            >
+                                                                {isSyncingYtArchive
+                                                                    ? `Menarik Arsip YT (${ytSyncProgressCount})...`
+                                                                    : youtubeArchiveSyncState.savedCursor
+                                                                      ? 'Lanjutkan Arsip YT'
+                                                                      : 'Tarik Arsip YouTube'}
+                                                            </Button>
+                                                        )}
+                                                        {youtubeArchiveSyncState.missingAnalyticsCount > 0 && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="secondary"
+                                                                size="sm"
+                                                                disabled={isSyncingYtArchive || isBackfillingYtAnalytics}
+                                                                isLoading={isBackfillingYtAnalytics}
+                                                                onClick={handleBackfillYtAnalytics}
+                                                            >
+                                                                {isBackfillingYtAnalytics && ytAnalyticsProgress
+                                                                    ? `Watch Time +${ytAnalyticsProgress.updated} (sisa ${ytAnalyticsProgress.remaining})...`
+                                                                    : `Lengkapi Watch Time (${youtubeArchiveSyncState.missingAnalyticsCount.toLocaleString('id-ID')})`}
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                </>
+                            ) : (
+                                platformFilter === 'youtube' && (
+                                    <div className="p-4 rounded-xl bg-[var(--md-sys-color-tertiary-container)]/55 border border-[var(--md-sys-color-tertiary)]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                                        <div className="flex items-start gap-2.5">
+                                            <AlertCircle className="w-4 h-4 text-[var(--md-sys-color-tertiary)] shrink-0 mt-0.5" />
+                                            <div>
+                                                <p className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                                                    Kanal YouTube Belum Terhubung ke Laporan
+                                                </p>
+                                                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
+                                                    Hubungkan akun Google / YouTube Studio via OAuth 2.0 untuk menarik views, watch time, demografi penonton, dan sumber trafik otomatis.
+                                                </p>
+                                            </div>
+                                        </div>
+                                        {can?.manageSettings && (
+                                            <Link
+                                                href="/settings"
+                                                className="inline-flex items-center justify-center h-9 px-3.5 rounded-lg bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)] font-semibold whitespace-nowrap self-start sm:self-center active:scale-[0.98] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none"
+                                            >
+                                                Hubungkan di Pengaturan
+                                            </Link>
+                                        )}
+                                    </div>
+                                )
+                            ))}
 
                         {/* KPI Cards with Inline Sparklines */}
                         <KpiAnalyticsRow kpiSummary={kpiSummary} timeline={analyticsData.timeline} />

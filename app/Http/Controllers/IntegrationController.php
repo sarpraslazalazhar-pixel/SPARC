@@ -73,6 +73,7 @@ class IntegrationController extends Controller
         $ai = WorkspaceV3Controller::resolveAiSettingsPayload();
         $haloApu = WorkspaceV3Controller::resolveHaloApuSettingsPayload();
         $ig = WorkspaceV3Controller::resolveInstagramSettingsPayload($request);
+        $yt = WorkspaceV3Controller::resolveYouTubeSettingsPayload($request);
 
         return Inertia::render('Integrations/Index', [
             'integrations' => $integrations,
@@ -101,6 +102,17 @@ class IntegrationController extends Controller
                         : 'Belum terhubung',
                     'hasAccessToken' => (bool) ($ig['hasAccessToken'] ?? false),
                     'lastSyncedAt' => (string) ($ig['lastSyncedAt'] ?? ''),
+                ],
+                'youtube' => [
+                    'isConnected' => (bool) ($yt['connected'] ?? false),
+                    'channelTitle' => (string) ($yt['channelTitle'] ?? ''),
+                    'customUrl' => (string) ($yt['customUrl'] ?? ''),
+                    'subscriberCount' => $yt['subscriberCount'] ?? null,
+                    'tokenStatus' => ($yt['connected'] ?? false)
+                        ? (($yt['hasRefreshToken'] ?? false) ? 'OAuth Aktif (Auto-Refresh)' : 'Token Sementara')
+                        : 'Belum terhubung',
+                    'hasRefreshToken' => (bool) ($yt['hasRefreshToken'] ?? false),
+                    'lastSyncedAt' => (string) ($yt['lastSyncedAt'] ?? ''),
                 ],
             ],
             'providers' => Integration::providerOptions(),

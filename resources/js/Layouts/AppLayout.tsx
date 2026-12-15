@@ -36,6 +36,7 @@ import {
     Users,
     X,
 } from 'lucide-react';
+import { YoutubeIcon } from '@/Components/Icons';
 import { CommandPalette, type CommandPaletteItem } from '@/Components/CommandPalette';
 import { ProfileModal } from '@/Components/ProfileModal';
 import { SparcLogo } from '@/Components/SparcLogo';
@@ -199,6 +200,28 @@ export interface SharedWorkspaceProps {
             views_followers?: number | null;
             best_posting_hours?: string[];
             best_hours_source?: string;
+        };
+    };
+    youtubeStatus?: {
+        connected: boolean;
+        channelId: string;
+        channelTitle: string;
+        customUrl: string;
+        thumbnailUrl?: string | null;
+        subscriberCount?: number | null;
+        viewCount?: number | null;
+        videoCount?: number | null;
+        lastSyncedAt?: string | null;
+        capabilities?: {
+            basic: boolean;
+            analytics: boolean;
+            upload: boolean;
+        };
+        channelInsights?: {
+            views_28d?: number | null;
+            watch_time_hours_28d?: number | null;
+            avg_view_duration_seconds?: number | null;
+            net_subscribers_28d?: number | null;
         };
     };
     [key: string]: unknown;
@@ -803,6 +826,12 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                         matchHref: ['/instagram/library'],
                         label: 'Konten Instagram',
                         icon: Images,
+                    },
+                    {
+                        href: '/youtube/library',
+                        matchHref: ['/youtube/library'],
+                        label: 'Konten YouTube',
+                        icon: YoutubeIcon,
                     },
                     {
                         href: '/report',

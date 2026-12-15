@@ -25,6 +25,7 @@ import {
     Video,
 } from 'lucide-react';
 import type { SharedWorkspaceProps } from '@/Layouts/AppLayout';
+import { YoutubeIcon } from '@/Components/Icons';
 import { Button } from '@/Components/UI/Button';
 import { AiInsightPanel, AiScoreBadge } from '@/Components/AiInsightPanel';
 import { TraceApuChat } from '@/Components/TraceApuChat';
@@ -67,6 +68,18 @@ function resolvePicAvatar(item: SparcContentItem, team: SparcTeamMember[] = []):
         (m) => m.name.toLowerCase() === (item.picName || '').toLowerCase()
     );
     return matched?.avatar ?? null;
+}
+
+function formatYtDuration(seconds?: number | null): string {
+    if (seconds === null || seconds === undefined) {
+        return '-';
+    }
+    if (seconds < 60) {
+        return `${seconds} dtk`;
+    }
+    const mins = Math.floor(seconds / 60);
+    const rem = seconds % 60;
+    return `${mins}m ${rem}s`;
 }
 
 function getInitials(name: string): string {
@@ -176,6 +189,7 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
     const [showRevisionInput, setShowRevisionInput] = useState(false);
     const [isSavingPerf, setIsSavingPerf] = useState(false);
     const [isSyncingIg, setIsSyncingIg] = useState(false);
+    const [isSyncingYt, setIsSyncingYt] = useState(false);
     const [recentIgMedia, setRecentIgMedia] = useState<Array<{
         id: string;
         permalink: string;
@@ -514,6 +528,21 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                 preserveScroll: true,
                 preserveState: true,
                 onFinish: () => setIsSyncingIg(false),
+            }
+        );
+    };
+    const handleSyncYouTubeMetrics = () => {
+        if (!item || (!perfForm.published_url && !item.externalId)) {
+            return;
+        }
+        setIsSyncingYt(true);
+        router.post(
+            `/content/${item.id}/sync-youtube`,
+            perfForm.published_url ? { published_url: perfForm.published_url } : {},
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onFinish: () => setIsSyncingYt(false),
             }
         );
     };
@@ -1792,7 +1821,91 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                     {/* TAB 5: PERFORMA & EVALUASI */}
                     {activeTab === 'performa' && (
                         <div className="space-y-4">
-                            {/* Meta / Instagram Graph API Sync Banner */}
+                            {item.platform === 'youtube' ? (
+                                <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] space-y-3">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                            <div className="w-8 h-8 rounded-lg bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] flex items-center justify-center shrink-0">
+                                                <YoutubeIcon className="w-4 h-4" />
+                                            </div>
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-2">
+                                                    <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
+                                                        YouTube Data &amp; Analytics v3
+                                                    </p>
+                                                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
+                                                        {props.youtubeStatus?.channelTitle || 'Channel YouTube'}
+                                                    </span>
+                                                </div>
+                                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] truncate">
+                                                    {perfForm.published_url || item.externalId
+                                                        ? 'Tarik views, watch time, durasi rata-rata, subscriber baru, dan interaksi terbaru.'
+                                                        : 'Tempel tautan youtube.com/watch?v=... atau youtu.be/... di bawah untuk menyinkronkan.'}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <Button
+                                            type="button"
+                                            variant="primary"
+                                            size="sm"
+                                            disabled={(!perfForm.published_url && !item.externalId) || isSyncingYt}
+                                            isLoading={isSyncingYt}
+                                            icon={<RefreshCw className="w-3.5 h-3.5" />}
+                                            onClick={handleSyncYouTubeMetrics}
+                                        >
+                                            Tarik Metrik YT
+                                        </Button>
+                                    </div>
+
+                                    {((item.views ?? 0) > 0 ||
+                                        Boolean(item.metricsSyncedAt) ||
+                                        item.watchTimeSeconds !== null && item.watchTimeSeconds !== undefined) && (
+                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-[var(--md-sys-color-outline-variant)] text-[11px]">
+                                            <div className="px-2.5 py-1.5 rounded-lg bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]">
+                                                <span className="text-[var(--md-sys-color-on-surface-muted)] block">
+                                                    Views (YouTube)
+                                                </span>
+                                                <strong className="sparc-code-id tabular-nums text-xs text-[var(--md-sys-color-on-surface)]">
+                                                    {(item.views ?? 0).toLocaleString('id-ID')}
+                                                </strong>
+                                            </div>
+                                            <div className="px-2.5 py-1.5 rounded-lg bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]">
+                                                <span className="text-[var(--md-sys-color-on-surface-muted)] block">
+                                                    Watch Time
+                                                </span>
+                                                <strong className="sparc-code-id tabular-nums text-xs text-[var(--md-sys-color-on-surface)]">
+                                                    {item.watchTimeSeconds !== null && item.watchTimeSeconds !== undefined
+                                                        ? `${(item.watchTimeSeconds / 3600).toFixed(1)} jam`
+                                                        : '-'}
+                                                </strong>
+                                            </div>
+                                            <div className="px-2.5 py-1.5 rounded-lg bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]">
+                                                <span className="text-[var(--md-sys-color-on-surface-muted)] block">
+                                                    Avg Duration
+                                                </span>
+                                                <strong className="sparc-code-id tabular-nums text-xs text-[var(--md-sys-color-on-surface)]">
+                                                    {formatYtDuration(item.avgViewDurationSeconds)}
+                                                </strong>
+                                            </div>
+                                            <div className="px-2.5 py-1.5 rounded-lg bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]">
+                                                <span className="text-[var(--md-sys-color-on-surface-muted)] block">
+                                                    Net Subs / ER
+                                                </span>
+                                                <strong className="sparc-code-id tabular-nums text-xs text-[var(--md-sys-color-secondary)]">
+                                                    {item.subscribersGained !== null && item.subscribersGained !== undefined
+                                                        ? `+${item.subscribersGained.toLocaleString('id-ID')}`
+                                                        : '0'}{' '}
+                                                    /{' '}
+                                                    {item.views && item.views > 0
+                                                        ? `${((((item.likes ?? 0) + (item.commentsCount ?? 0) + (item.shares ?? 0)) / item.views) * 100).toFixed(1)}%`
+                                                        : '-'}
+                                                </strong>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            ) : (
+                            /* Meta / Instagram Graph API Sync Banner */
                             <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] space-y-3">
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                                     <div className="flex items-center gap-2.5 min-w-0">
@@ -1930,6 +2043,7 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                     </div>
                                 )}
                             </div>
+                            )}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <Input
                                     label="Link Hasil Desain"
@@ -1941,7 +2055,11 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                 />
                                 <Input
                                     label="Link Upload (Published)"
-                                    placeholder="https://instagram.com/p/..."
+                                    placeholder={
+                                        item.platform === 'youtube'
+                                            ? 'https://youtube.com/watch?v=...'
+                                            : 'https://instagram.com/p/...'
+                                    }
                                     value={perfForm.published_url}
                                     onChange={(e) =>
                                         setPerfForm((f) => ({ ...f, published_url: e.target.value }))

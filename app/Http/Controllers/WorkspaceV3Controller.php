@@ -16,12 +16,15 @@ use App\Models\InstagramConnection;
 use App\Models\InstagramSchedule;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\YouTubeConnection;
+use App\Models\YouTubeSchedule;
 use App\Rules\SafeExternalUrl;
 use App\Services\AccountThemeService;
 use App\Services\HaloApuClientService;
 use App\Services\InstagramGraphService;
 use App\Services\RbacService;
 use App\Services\SparcExcelReportService;
+use App\Services\YouTubeApiService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -629,6 +632,252 @@ class WorkspaceV3Controller extends Controller
     }
 
     /**
+     * Compute lightweight archive & missing-analytics status for YouTube library, report, and analytics banners.
+     *
+     * @return array{savedCursor: string|null, dbYtCount: int, ytVideoCount: int|null, missingAnalyticsCount: int}
+     */
+    public static function buildYouTubeArchiveSyncState(): array
+    {
+        $savedCursor = null;
+        $ytVideoCount = null;
+        if (Schema::hasTable('youtube_connections')) {
+            try {
+                $conn = YouTubeConnection::current();
+                $savedCursor = is_string($conn->archive_next_page_token) && $conn->archive_next_page_token !== ''
+                    ? $conn->archive_next_page_token
+                    : null;
+                $ytVideoCount = $conn->video_count !== null ? (int) $conn->video_count : null;
+            } catch (\Throwable) {
+                $savedCursor = null;
+            }
+        }
+
+        $dbYtCount = Schema::hasTable('content_items')
+            ? ContentItem::query()
+                ->whereRaw('LOWER(platform) = ?', ['youtube'])
+                ->whereNotNull('external_id')
+                ->count()
+            : 0;
+        $missingAnalyticsCount = Schema::hasTable('content_items')
+            ? ContentItem::query()
+                ->whereRaw('LOWER(platform) = ?', ['youtube'])
+                ->whereNotNull('external_id')
+                ->whereNull('watch_time_seconds')
+                ->count()
+            : 0;
+
+        return [
+            'savedCursor' => $savedCursor,
+            'dbYtCount' => $dbYtCount,
+            'ytVideoCount' => $ytVideoCount,
+            'missingAnalyticsCount' => $missingAnalyticsCount,
+        ];
+    }
+
+    /**
+     * Server-side paginated query for the YouTube Video & Shorts Library (`GET /youtube/library`).
+     *
+     * @return array{
+     *   contentItems: array<int, array<string, mixed>>,
+     *   monthOptions: array<int, string>,
+     *   kpi: array{totalVideos: int, measuredCount: int, totalViews: int|null, totalWatchTimeHours: float|null, avgEr: float|null},
+     *   pagination: array{currentPage: int, lastPage: int, perPage: int, total: int, from: int, to: int},
+     *   filters: array{q: string, month: string, format: string, sort: string}
+     * }
+     */
+    public static function queryYouTubeLibraryPage(Request $request, int $perPage = 50): array
+    {
+        $q = trim((string) $request->query('q', ''));
+        $month = trim((string) $request->query('month', 'all')) ?: 'all';
+        $format = trim((string) $request->query('format', 'all')) ?: 'all';
+        $sort = trim((string) $request->query('sort', 'newest')) ?: 'newest';
+        if (! in_array($sort, ['newest', 'views', 'watch_time', 'er'], true)) {
+            $sort = 'newest';
+        }
+        $page = max(1, (int) $request->query('page', 1));
+
+        if (! Schema::hasTable('content_items')) {
+            return [
+                'contentItems' => [],
+                'monthOptions' => [],
+                'kpi' => ['totalVideos' => 0, 'measuredCount' => 0, 'totalViews' => null, 'totalWatchTimeHours' => null, 'avgEr' => null],
+                'pagination' => ['currentPage' => 1, 'lastPage' => 1, 'perPage' => $perPage, 'total' => 0, 'from' => 0, 'to' => 0],
+                'filters' => ['q' => $q, 'month' => $month, 'format' => $format, 'sort' => $sort],
+            ];
+        }
+
+        $monthOptions = ContentItem::query()
+            ->whereRaw('LOWER(platform) = ?', ['youtube'])
+            ->whereNotNull('publish_date')
+            ->selectRaw('DISTINCT SUBSTR(publish_date, 1, 7) as ym')
+            ->orderByDesc('ym')
+            ->toBase()
+            ->pluck('ym')
+            ->filter(static fn ($ym): bool => is_string($ym) && preg_match('/^\d{4}-\d{2}$/', $ym) === 1)
+            ->values()
+            ->all();
+
+        $baseQuery = ContentItem::query()->whereRaw('LOWER(platform) = ?', ['youtube']);
+        if ($month !== 'all' && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) === 1) {
+            $monthStart = $month.'-01';
+            $nextMonthStart = Carbon::createFromFormat('Y-m', $month)->addMonthNoOverflow()->format('Y-m-01');
+            $baseQuery->where('publish_date', '>=', $monthStart)->where('publish_date', '<', $nextMonthStart);
+        } else {
+            $month = 'all';
+        }
+
+        $formatGroups = [
+            'shorts' => ['reels_shorts', 'shorts', 'reels', 'video_short'],
+            'video_long' => ['video_long', 'video'],
+        ];
+        if (isset($formatGroups[$format])) {
+            $baseQuery->whereIn(DB::raw('LOWER(format)'), $formatGroups[$format]);
+        } else {
+            $format = 'all';
+        }
+
+        if ($q !== '') {
+            $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $q).'%';
+            $baseQuery->where(function ($sub) use ($like): void {
+                $sub->where('title', 'like', $like)
+                    ->orWhere('caption', 'like', $like)
+                    ->orWhere('content_id', 'like', $like);
+            });
+        }
+
+        $kpiRow = (clone $baseQuery)->selectRaw('
+            COUNT(*) as total_videos,
+            SUM(CASE WHEN metrics_synced_at IS NOT NULL OR COALESCE(views, 0) > 0 THEN 1 ELSE 0 END) as measured_count,
+            COALESCE(SUM(views), 0) as total_views,
+            COALESCE(SUM(watch_time_seconds), 0) as total_watch_seconds,
+            COALESCE(SUM(CASE WHEN views > 0 THEN views ELSE 0 END), 0) as er_views_sum,
+            COALESCE(SUM(CASE WHEN views > 0 THEN (COALESCE(likes, 0) + COALESCE(comments_count, 0) + COALESCE(shares, 0)) ELSE 0 END), 0) as er_interaction_sum
+        ')->toBase()->first();
+
+        $total = (int) ($kpiRow->total_videos ?? 0);
+        $measuredCount = (int) ($kpiRow->measured_count ?? 0);
+        $totalViews = (int) ($kpiRow->total_views ?? 0);
+        $totalWatchSeconds = (int) ($kpiRow->total_watch_seconds ?? 0);
+        $erViewsSum = (float) ($kpiRow->er_views_sum ?? 0);
+        $erInteractionSum = (float) ($kpiRow->er_interaction_sum ?? 0);
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $safePage = min($page, $lastPage);
+
+        $itemsQuery = (clone $baseQuery)->select([
+            'id', 'content_id', 'title', 'status', 'priority',
+            'platform', 'format', 'pillar', 'pic_name', 'pic_avatar',
+            'production_deadline', 'publish_date', 'publish_time', 'caption',
+            'published_url', 'external_id', 'external_thumbnail_url',
+            'duration_seconds', 'watch_time_seconds', 'avg_view_duration_seconds', 'subscribers_gained',
+            'views', 'likes', 'comments_count', 'shares', 'metrics_synced_at',
+        ]);
+
+        if ($sort === 'views') {
+            $itemsQuery->orderByDesc('views')->orderByDesc('id');
+        } elseif ($sort === 'watch_time') {
+            $itemsQuery->orderByRaw('CASE WHEN watch_time_seconds IS NULL THEN 1 ELSE 0 END ASC')
+                ->orderByDesc('watch_time_seconds')
+                ->orderByDesc('id');
+        } elseif ($sort === 'er') {
+            $itemsQuery->orderByRaw('CASE WHEN views IS NULL OR views <= 0 THEN 1 ELSE 0 END ASC')
+                ->orderByRaw('(COALESCE(likes, 0) + COALESCE(comments_count, 0) + COALESCE(shares, 0)) * 1.0 / NULLIF(views, 0) DESC')
+                ->orderByDesc('id');
+        } else {
+            $itemsQuery->orderByDesc('publish_date')->orderByDesc('id');
+        }
+
+        $rows = $itemsQuery
+            ->offset(($safePage - 1) * $perPage)
+            ->limit($perPage)
+            ->toBase()
+            ->get();
+
+        $items = [];
+        foreach ($rows as $row) {
+            $pubDate = $row->publish_date ? substr((string) $row->publish_date, 0, 10) : '';
+            $entry = [
+                'id' => (string) $row->id,
+                'contentId' => (string) $row->content_id,
+                'title' => (string) $row->title,
+                'status' => (string) $row->status,
+                'priority' => (string) ($row->priority ?? 'normal'),
+                'platform' => (string) ($row->platform ?? 'youtube'),
+                'format' => (string) ($row->format ?? 'video_long'),
+                'pillar' => (string) ($row->pillar ?? 'edukasi'),
+                'picName' => (string) ($row->pic_name ?? 'Tim HUMAS'),
+                'picAvatar' => (string) ($row->pic_avatar ?? ''),
+                'productionDeadline' => $row->production_deadline ? substr((string) $row->production_deadline, 0, 10) : $pubDate,
+                'publishDate' => $pubDate,
+                'views' => (int) ($row->views ?? 0),
+                'likes' => (int) ($row->likes ?? 0),
+                'commentsCount' => (int) ($row->comments_count ?? 0),
+                'shares' => (int) ($row->shares ?? 0),
+                'hasFullDetail' => false,
+            ];
+            if ($row->publish_time) {
+                $entry['publishTime'] = $row->publish_time;
+            }
+            if ($row->caption) {
+                $entry['caption'] = Str::limit((string) $row->caption, 140);
+            }
+            if ($row->published_url) {
+                $entry['publishedUrl'] = $row->published_url;
+            }
+            if ($row->external_id) {
+                $entry['externalId'] = $row->external_id;
+            }
+            if ($row->external_thumbnail_url) {
+                $entry['externalThumbnailUrl'] = $row->external_thumbnail_url;
+            }
+            if ($row->duration_seconds !== null) {
+                $entry['durationSeconds'] = (int) $row->duration_seconds;
+            }
+            if ($row->watch_time_seconds !== null) {
+                $entry['watchTimeSeconds'] = (int) $row->watch_time_seconds;
+            }
+            if ($row->avg_view_duration_seconds !== null) {
+                $entry['avgViewDurationSeconds'] = (float) $row->avg_view_duration_seconds;
+            }
+            if ($row->subscribers_gained !== null) {
+                $entry['subscribersGained'] = (int) $row->subscribers_gained;
+            }
+            if ($row->metrics_synced_at) {
+                $entry['metricsSyncedAt'] = (string) $row->metrics_synced_at;
+            }
+            $items[] = $entry;
+        }
+
+        $from = $total === 0 ? 0 : (($safePage - 1) * $perPage) + 1;
+        $to = min($total, ($safePage - 1) * $perPage + count($items));
+
+        return [
+            'contentItems' => $items,
+            'monthOptions' => $monthOptions,
+            'kpi' => [
+                'totalVideos' => $total,
+                'measuredCount' => $measuredCount,
+                'totalViews' => $measuredCount > 0 ? $totalViews : null,
+                'totalWatchTimeHours' => $totalWatchSeconds > 0 ? round($totalWatchSeconds / 3600, 1) : null,
+                'avgEr' => $erViewsSum > 0 ? round(($erInteractionSum / $erViewsSum) * 100, 1) : null,
+            ],
+            'pagination' => [
+                'currentPage' => $safePage,
+                'lastPage' => $lastPage,
+                'perPage' => $perPage,
+                'total' => $total,
+                'from' => $from,
+                'to' => $to,
+            ],
+            'filters' => [
+                'q' => $q,
+                'month' => $month,
+                'format' => $format,
+                'sort' => $sort,
+            ],
+        ];
+    }
+
+    /**
      * Ensure the SPARC v3 operational workspace state is initialized in session.
      *
      * @param  array{includePublications?: bool, includeRelations?: bool, liteRelations?: bool, month?: string|null, currentMonth?: string|null, publishedLimit?: int|null, dateFrom?: string|null, dateTo?: string|null, platformFilter?: string|null, formatFilter?: string|null}  $options
@@ -781,6 +1030,9 @@ class WorkspaceV3Controller extends Controller
                             'platform', 'format', 'pillar', 'pic_name', 'pic_role', 'pic_avatar',
                             'production_deadline', 'publish_date', 'publish_time', 'activity_title', 'campaign_title',
                             'brief', 'caption', 'published_url', 'ig_media_id', 'ig_media_url', 'ig_thumbnail_url',
+                            'external_id', 'external_media_url', 'external_thumbnail_url',
+                            'duration_seconds', 'watch_time_seconds', 'avg_view_duration_seconds',
+                            'subscribers_gained', 'impressions', 'clicks',
                             'ref_design_url', 'result_design_url', 'revision_note', 'performance_notes',
                             'reach', 'views', 'likes', 'comments_count', 'shares', 'saves',
                             'reels_watch_time', 'reels_avg_watch_time', 'is_ad_boosted', 'ad_spend',
@@ -825,7 +1077,7 @@ class WorkspaceV3Controller extends Controller
                             }
                             if ($formatFilter !== null) {
                                 $formatGroups = [
-                                    'reels' => ['reels', 'reels_shorts', 'video_reels', 'video_short', 'video'],
+                                    'reels' => ['reels', 'reels_shorts', 'video_reels', 'video_short', 'video', 'video_long', 'shorts'],
                                     'carousel' => ['carousel', 'carousel_feed'],
                                     'feed' => ['feed', 'single', 'single_image', 'single_feed'],
                                 ];
@@ -1006,6 +1258,36 @@ class WorkspaceV3Controller extends Controller
                             if ($row->ig_thumbnail_url) {
                                 $entry['igThumbnailUrl'] = $row->ig_thumbnail_url;
                             }
+                            if ($row->external_id) {
+                                $entry['externalId'] = $row->external_id;
+                            }
+                            if ($row->external_media_url) {
+                                $entry['externalMediaUrl'] = $row->external_media_url;
+                            }
+                            if ($row->external_thumbnail_url) {
+                                $entry['externalThumbnailUrl'] = $row->external_thumbnail_url;
+                            }
+                            if ($row->duration_seconds !== null) {
+                                $entry['durationSeconds'] = (int) $row->duration_seconds;
+                            }
+                            if ($row->watch_time_seconds !== null) {
+                                $entry['watchTimeSeconds'] = (int) $row->watch_time_seconds;
+                            }
+                            if ($row->avg_view_duration_seconds !== null) {
+                                $entry['avgViewDurationSeconds'] = (float) $row->avg_view_duration_seconds;
+                            }
+                            if ($row->subscribers_gained !== null) {
+                                $entry['subscribersGained'] = (int) $row->subscribers_gained;
+                            }
+                            if ($row->impressions !== null) {
+                                $entry['impressions'] = (int) $row->impressions;
+                            }
+                            if ($row->clicks !== null) {
+                                $entry['clicks'] = (int) $row->clicks;
+                            }
+                            if ($row->metrics_synced_at) {
+                                $entry['metricsSyncedAt'] = (string) $row->metrics_synced_at;
+                            }
                             if ($row->ref_design_url) {
                                 $entry['refDesignUrl'] = $row->ref_design_url;
                             }
@@ -1079,7 +1361,9 @@ class WorkspaceV3Controller extends Controller
                         $effectiveViews = ($row->reach === null && $rawViews === 0 && ((int) $row->likes > 0 || (int) $row->comments_count > 0))
                             ? null
                             : $rawViews;
-                        $effectiveImpressions = (int) $row->views > 0 ? (int) $row->views : $effectiveReach;
+                        $effectiveImpressions = $row->impressions !== null
+                            ? (int) $row->impressions
+                            : ((int) $row->views > 0 ? (int) $row->views : $effectiveReach);
 
                         $schedStr = ($pubDate ?? now()->toDateString()).' '.($row->publish_time ?: '10:00');
                         $recordedAtStr = $row->metrics_synced_at
@@ -1120,7 +1404,7 @@ class WorkspaceV3Controller extends Controller
                             'platform' => (string) $row->platform,
                             'format' => (string) $row->format,
                             'caption' => $row->caption ? Str::limit((string) $row->caption, 140) : '',
-                            'mediaPreviewUrl' => $row->result_design_url ?: $row->ig_thumbnail_url ?: $row->ig_media_url,
+                            'mediaPreviewUrl' => $row->result_design_url ?: $row->ig_thumbnail_url ?: $row->external_thumbnail_url ?: $row->ig_media_url,
                             'scheduledAt' => $schedStr,
                             'publishedActualAt' => $isLive ? $schedStr : null,
                             'publishedUrl' => $row->published_url,
@@ -1286,7 +1570,7 @@ class WorkspaceV3Controller extends Controller
                                 'platform' => (string) $dbItem->platform,
                                 'format' => (string) $dbItem->format,
                                 'caption' => $dbItem->caption ? Str::limit((string) $dbItem->caption, 140) : '',
-                                'mediaPreviewUrl' => $dbItem->result_design_url ?: $dbItem->ig_thumbnail_url ?: $dbItem->ig_media_url,
+                                'mediaPreviewUrl' => $dbItem->result_design_url ?: $dbItem->ig_thumbnail_url ?: $dbItem->external_thumbnail_url ?: $dbItem->ig_media_url,
                                 'scheduledAt' => $schedStr,
                                 'publishedActualAt' => $isLive ? $schedStr : null,
                                 'publishedUrl' => $dbItem->published_url,
@@ -1343,6 +1627,7 @@ class WorkspaceV3Controller extends Controller
             'settings' => (function () use ($session, $request) {
                 $s = $session->get('sparc_v3.settings', []);
                 $s['instagram'] = self::resolveOperationalInstagramPayload($request);
+                $s['youtube'] = self::resolveYouTubeSettingsPayload($request);
                 $aiPayload = self::resolveAiSettingsPayload();
                 $s['ai'] = [
                     'has_api_key' => (bool) ($aiPayload['has_api_key'] ?? false),
@@ -1513,6 +1798,7 @@ class WorkspaceV3Controller extends Controller
                 'pollingIntervalSeconds' => (int) ($state['settings']['pollingIntervalSeconds'] ?? 30),
                 'ai' => $state['settings']['ai'] ?? ['has_api_key' => false, 'configured' => false],
                 'instagram' => self::resolveLightweightInstagramStatus($request),
+                'youtube' => self::resolveLightweightYouTubeStatus($request),
             ],
             'incomingTickets' => self::defaultIncomingTickets($request),
             'performanceTrend' => self::buildPerformanceTrendFromDb($request->hasSession() ? $request->session()->get('sparc_v3.publications', []) : []),
@@ -1549,6 +1835,7 @@ class WorkspaceV3Controller extends Controller
             'youtube' => ['posts' => 0, 'reach' => 0],
             'tiktok' => ['posts' => 0, 'reach' => 0],
             'website' => ['posts' => 0, 'reach' => 0],
+            'facebook' => ['posts' => 0, 'reach' => 0],
             'whatsapp' => ['posts' => 0, 'reach' => 0],
         ];
         $overdueCount = 0;
@@ -1756,6 +2043,7 @@ class WorkspaceV3Controller extends Controller
                     'youtube' => ['reach' => 0, 'interactions' => 0],
                     'tiktok' => ['reach' => 0, 'interactions' => 0],
                     'website' => ['reach' => 0, 'interactions' => 0],
+                    'facebook' => ['reach' => 0, 'interactions' => 0],
                 ],
             ];
             $byKey[$key] = count($historical) - 1;
@@ -2036,6 +2324,7 @@ class WorkspaceV3Controller extends Controller
     {
         $state = self::hydrateWorkspace($request, ['includeRelations' => false, 'publishedLimit' => 60]);
         $igSchedules = [];
+        $ytSchedules = [];
 
         if (Schema::hasTable('instagram_schedules')) {
             $igSchedules = InstagramSchedule::with('contentItem')
@@ -2060,6 +2349,32 @@ class WorkspaceV3Controller extends Controller
                 ->all();
         }
 
+        if (Schema::hasTable('youtube_schedules')) {
+            $ytSchedules = YouTubeSchedule::with('contentItem')
+                ->orderByDesc('created_at')
+                ->limit(40)
+                ->get()
+                ->map(fn (YouTubeSchedule $s): array => [
+                    'id' => (string) $s->id,
+                    'publicationSlotId' => $s->publication_slot_id,
+                    'contentItemId' => $s->content_item_id ? (string) $s->content_item_id : null,
+                    'contentCode' => $s->contentItem?->content_id,
+                    'contentTitle' => $s->contentItem?->title,
+                    'videoType' => $s->video_type,
+                    'title' => $s->title,
+                    'privacyStatus' => $s->privacy_status,
+                    'publishMode' => $s->publish_mode,
+                    'status' => $s->status,
+                    'scheduledAt' => $s->scheduled_at?->format('Y-m-d H:i'),
+                    'publishedAt' => $s->published_at?->format('Y-m-d H:i'),
+                    'ytVideoId' => $s->yt_video_id,
+                    'permalink' => $s->permalink,
+                    'errorMessage' => $s->error_message,
+                ])
+                ->values()
+                ->all();
+        }
+
         $sampleHost = strtolower((string) parse_url((string) Storage::disk('public')->url('probe.jpg'), PHP_URL_HOST));
         $isLocalStorage = in_array($sampleHost, ['localhost', '127.0.0.1', '::1', '0.0.0.0'], true)
             || str_ends_with($sampleHost, '.test')
@@ -2070,8 +2385,10 @@ class WorkspaceV3Controller extends Controller
             'contentItems' => $state['contentItems'],
             'publications' => $state['publications'],
             'igSchedules' => $igSchedules,
+            'ytSchedules' => $ytSchedules,
             'isLocalStorage' => $isLocalStorage,
             'instagramSettings' => $state['settings']['instagram'] ?? [],
+            'youtubeSettings' => $state['settings']['youtube'] ?? self::resolveYouTubeSettingsPayload($request),
         ]);
     }
 
@@ -2103,6 +2420,8 @@ class WorkspaceV3Controller extends Controller
             'team' => self::buildRealTeamWorkloadFromDb($state['team']),
             'instagramSettings' => $state['settings']['instagram'] ?? [],
             'archiveSyncState' => self::buildInstagramArchiveSyncState(),
+            'youtubeSettings' => $state['settings']['youtube'] ?? self::resolveYouTubeSettingsPayload($request),
+            'youtubeArchiveSyncState' => self::buildYouTubeArchiveSyncState(),
             'reportSummary' => self::buildReportSummaryFromDb(
                 $cleanDateFrom,
                 $cleanDateTo,
@@ -2137,7 +2456,7 @@ class WorkspaceV3Controller extends Controller
     ): array {
         $todayStr = now()->toDateString();
         $formatGroups = [
-            'reels' => ['reels', 'reels_shorts', 'video_reels', 'video_short', 'video'],
+            'reels' => ['reels', 'reels_shorts', 'video_reels', 'video_short', 'video', 'video_long', 'shorts'],
             'carousel' => ['carousel', 'carousel_feed'],
             'feed' => ['feed', 'single', 'single_image', 'single_feed'],
         ];
@@ -2147,6 +2466,7 @@ class WorkspaceV3Controller extends Controller
         $totalReach = 0;
         $totalViews = 0;
         $totalInteractions = 0;
+        $totalErDenominator = 0;
         $interactionsBreakdown = [
             'likes' => 0,
             'comments' => 0,
@@ -2227,32 +2547,35 @@ class WorkspaceV3Controller extends Controller
                 $pubBase->whereIn(DB::raw('LOWER(format)'), $formatGroups[$formatFilter]);
             }
 
-            $metricSelectSql = '
+            $measuredCond = "(reach IS NOT NULL OR (LOWER(platform) = 'youtube' AND (metrics_synced_at IS NOT NULL OR COALESCE(views, 0) > 0)))";
+            $metricSelectSql = "
                 COUNT(*) as cnt,
-                SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN 1 ELSE 0 END) as measured_cnt,
+                SUM(CASE WHEN status = ? AND {$measuredCond} THEN 1 ELSE 0 END) as measured_cnt,
                 COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN reach ELSE 0 END), 0) as sum_reach,
-                COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN COALESCE(views, 0) ELSE 0 END), 0) as sum_views,
-                COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN (COALESCE(likes, 0) + COALESCE(comments_count, 0) + COALESCE(shares, 0) + COALESCE(saves, 0)) ELSE 0 END), 0) as sum_interactions
-            ';
+                COALESCE(SUM(CASE WHEN status = ? AND {$measuredCond} THEN COALESCE(views, 0) ELSE 0 END), 0) as sum_views,
+                COALESCE(SUM(CASE WHEN status = ? AND {$measuredCond} THEN (COALESCE(likes, 0) + COALESCE(comments_count, 0) + COALESCE(shares, 0) + COALESCE(saves, 0)) ELSE 0 END), 0) as sum_interactions
+            ";
             $publishedBindings = ['published', 'published', 'published', 'published'];
 
-            $kpiRow = (clone $pubBase)->selectRaw('
+            $kpiRow = (clone $pubBase)->selectRaw("
                 COUNT(*) as total_slots,
-                SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN 1 ELSE 0 END) as measured_cnt,
+                SUM(CASE WHEN status = ? AND {$measuredCond} THEN 1 ELSE 0 END) as measured_cnt,
                 COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN reach ELSE 0 END), 0) as sum_reach,
-                COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN COALESCE(views, 0) ELSE 0 END), 0) as sum_views,
-                COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN COALESCE(likes, 0) ELSE 0 END), 0) as sum_likes,
-                COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN COALESCE(comments_count, 0) ELSE 0 END), 0) as sum_comments,
-                COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN COALESCE(shares, 0) ELSE 0 END), 0) as sum_shares,
-                COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN COALESCE(saves, 0) ELSE 0 END), 0) as sum_saves,
-                COALESCE(SUM(CASE WHEN status = ? AND reach IS NOT NULL THEN (COALESCE(likes, 0) + COALESCE(comments_count, 0) + COALESCE(shares, 0) + COALESCE(saves, 0)) ELSE 0 END), 0) as sum_interactions
-            ', array_fill(0, 8, 'published'))->toBase()->first();
+                COALESCE(SUM(CASE WHEN status = ? AND {$measuredCond} THEN COALESCE(views, 0) ELSE 0 END), 0) as sum_views,
+                COALESCE(SUM(CASE WHEN status = ? AND {$measuredCond} THEN COALESCE(likes, 0) ELSE 0 END), 0) as sum_likes,
+                COALESCE(SUM(CASE WHEN status = ? AND {$measuredCond} THEN COALESCE(comments_count, 0) ELSE 0 END), 0) as sum_comments,
+                COALESCE(SUM(CASE WHEN status = ? AND {$measuredCond} THEN COALESCE(shares, 0) ELSE 0 END), 0) as sum_shares,
+                COALESCE(SUM(CASE WHEN status = ? AND {$measuredCond} THEN COALESCE(saves, 0) ELSE 0 END), 0) as sum_saves,
+                COALESCE(SUM(CASE WHEN status = ? AND {$measuredCond} THEN (COALESCE(likes, 0) + COALESCE(comments_count, 0) + COALESCE(shares, 0) + COALESCE(saves, 0)) ELSE 0 END), 0) as sum_interactions,
+                COALESCE(SUM(CASE WHEN status = ? AND COALESCE(reach, 0) > 0 THEN reach WHEN status = ? AND LOWER(platform) = 'youtube' AND COALESCE(views, 0) > 0 THEN views ELSE 0 END), 0) as sum_er_denom
+            ", array_fill(0, 10, 'published'))->toBase()->first();
 
             $totalSlots = (int) ($kpiRow->total_slots ?? 0);
             $measuredCount = (int) ($kpiRow->measured_cnt ?? 0);
             $totalReach = (int) ($kpiRow->sum_reach ?? 0);
             $totalViews = (int) ($kpiRow->sum_views ?? 0);
             $totalInteractions = (int) ($kpiRow->sum_interactions ?? 0);
+            $totalErDenominator = (int) ($kpiRow->sum_er_denom ?? 0);
             $interactionsBreakdown = [
                 'likes' => (int) ($kpiRow->sum_likes ?? 0),
                 'comments' => (int) ($kpiRow->sum_comments ?? 0),
@@ -2374,8 +2697,12 @@ class WorkspaceV3Controller extends Controller
 
             $totalSlots += 1;
             $m = is_array($pub['metrics'] ?? null) ? $pub['metrics'] : null;
-            $hasMeasured = $m !== null && isset($m['reach']) && $m['reach'] !== null;
-            $pubReach = $hasMeasured ? (int) $m['reach'] : 0;
+            $isYtSession = $plat === 'youtube';
+            $hasMeasured = $m !== null && (
+                (isset($m['reach']) && $m['reach'] !== null)
+                || ($isYtSession && isset($m['views']) && $m['views'] !== null)
+            );
+            $pubReach = ($m !== null && isset($m['reach']) && $m['reach'] !== null) ? (int) $m['reach'] : 0;
             $pubViews = $hasMeasured ? (int) ($m['views'] ?? 0) : 0;
             $pubLikes = $hasMeasured ? (int) ($m['likes'] ?? 0) : 0;
             $pubComments = $hasMeasured ? (int) ($m['comments'] ?? 0) : 0;
@@ -2388,6 +2715,7 @@ class WorkspaceV3Controller extends Controller
                 $totalReach += $pubReach;
                 $totalViews += $pubViews;
                 $totalInteractions += $pubInteractions;
+                $totalErDenominator += $pubReach > 0 ? $pubReach : ($isYtSession && $pubViews > 0 ? $pubViews : 0);
                 $interactionsBreakdown['likes'] += $pubLikes;
                 $interactionsBreakdown['comments'] += $pubComments;
                 $interactionsBreakdown['shares'] += $pubShares;
@@ -2466,10 +2794,10 @@ class WorkspaceV3Controller extends Controller
                 'totalSlots' => $totalSlots,
                 'measuredCount' => $measuredCount,
                 'unmeasuredCount' => max(0, $totalSlots - $measuredCount),
-                'totalReach' => $measuredCount > 0 ? $totalReach : null,
+                'totalReach' => $measuredCount > 0 && ($totalReach > 0 || $platformFilter !== 'youtube') ? $totalReach : null,
                 'totalViews' => $measuredCount > 0 ? $totalViews : null,
                 'totalInteractions' => $measuredCount > 0 ? $totalInteractions : null,
-                'avgEr' => $totalReach > 0 ? round(($totalInteractions / $totalReach) * 100, 1) : null,
+                'avgEr' => $totalErDenominator > 0 ? round(($totalInteractions / $totalErDenominator) * 100, 1) : null,
             ],
             'channels' => $channelList,
             'interactionsBreakdown' => $interactionsBreakdown,
@@ -2643,6 +2971,7 @@ class WorkspaceV3Controller extends Controller
             'pollingIntervalSeconds' => 30,
         ], $settings);
         $settings['instagram'] = self::resolveInstagramSettingsPayload($request);
+        $settings['youtube'] = self::resolveYouTubeSettingsPayload($request);
         $settings['haloApu'] = self::resolveHaloApuSettingsPayload();
         $settings['ai'] = self::resolveAiSettingsPayload();
         $settings['accountTheme'] = app(AccountThemeService::class)->profile();
@@ -4439,7 +4768,7 @@ class WorkspaceV3Controller extends Controller
         $validated = $request->validate(
             [
                 'content_item_id' => ['required', 'string'],
-                'platform' => ['required', 'string', 'in:instagram,tiktok,youtube,website,whatsapp'],
+                'platform' => ['required', 'string', 'in:instagram,tiktok,youtube,website,whatsapp,facebook'],
                 'scheduled_at' => ['required', 'string'],
             ],
             [
@@ -4641,6 +4970,7 @@ class WorkspaceV3Controller extends Controller
             'contentItems' => $state['contentItems'],
             'team' => self::buildRealTeamWorkloadFromDb($state['team']),
             'instagramSettings' => $state['settings']['instagram'] ?? [],
+            'youtubeSettings' => $state['settings']['youtube'] ?? self::resolveYouTubeSettingsPayload($request),
         ]);
         if (! empty($dateFrom) || ! empty($dateTo)) {
             $filename = sprintf(
@@ -5666,6 +5996,143 @@ class WorkspaceV3Controller extends Controller
     }
 
     /**
+     * Lightweight YouTube connection summary for shared Inertia props and Dashboard status strip.
+     *
+     * @return array<string, mixed>
+     */
+    public static function resolveLightweightYouTubeStatus(Request $request): array
+    {
+        if ($request->isMethodSafe() && $request->attributes->has('_sparc_light_yt_status')) {
+            /** @var array<string, mixed> $cachedYt */
+            $cachedYt = $request->attributes->get('_sparc_light_yt_status');
+
+            return $cachedYt;
+        }
+
+        $conn = null;
+        if (self::hasTableCached($request, 'youtube_connections')) {
+            try {
+                $conn = YouTubeConnection::current();
+            } catch (\Throwable) {
+                $conn = null;
+            }
+        }
+
+        $connected = (bool) ($conn?->connected);
+        $grantedScopes = is_array($conn?->granted_scopes) && ! empty($conn->granted_scopes)
+            ? array_values($conn->granted_scopes)
+            : [];
+        $requestedScopes = is_array($conn?->requested_scopes) && ! empty($conn->requested_scopes)
+            ? array_values($conn->requested_scopes)
+            : ($connected ? (new YouTubeApiService)->resolveRequestedScopes() : []);
+        $effectiveScopes = ! empty($grantedScopes) ? $grantedScopes : ($connected ? $requestedScopes : []);
+
+        $status = [
+            'connected' => $connected,
+            'channelId' => (string) ($conn?->channel_id ?? ''),
+            'channelTitle' => (string) ($conn?->channel_title ?? ''),
+            'customUrl' => (string) ($conn?->custom_url ?? ''),
+            'thumbnailUrl' => $conn?->thumbnail_url,
+            'subscriberCount' => $conn?->subscriber_count,
+            'viewCount' => $conn?->view_count,
+            'videoCount' => $conn?->video_count,
+            'lastSyncedAt' => $conn?->last_synced_at ? $conn->last_synced_at->format('d M Y, H:i').' WIB' : null,
+            'capabilities' => YouTubeApiService::mapCapabilitiesFromScopes($effectiveScopes),
+            'channelInsights' => is_array($conn?->channel_insights) ? $conn->channel_insights : [],
+        ];
+
+        if ($request->isMethodSafe()) {
+            $request->attributes->set('_sparc_light_yt_status', $status);
+        }
+
+        return $status;
+    }
+
+    /**
+     * Resolve full YouTube OAuth settings & analytics payload with masked secrets.
+     *
+     * @return array<string, mixed>
+     */
+    public static function resolveYouTubeSettingsPayload(Request $request): array
+    {
+        $service = new YouTubeApiService;
+        $conn = null;
+        if (Schema::hasTable('youtube_connections')) {
+            try {
+                $conn = YouTubeConnection::current();
+            } catch (\Throwable) {
+                $conn = null;
+            }
+        }
+
+        $dbClientId = trim((string) ($conn?->client_id ?? ''));
+        $envClientId = trim((string) config('services.youtube.client_id', ''));
+        $clientId = $dbClientId !== '' ? $dbClientId : $envClientId;
+        $clientIdSource = $dbClientId !== '' ? 'database' : ($envClientId !== '' ? 'env' : 'none');
+
+        $dbSecret = trim((string) ($conn?->client_secret ?? ''));
+        $envSecret = trim((string) config('services.youtube.client_secret', ''));
+        $hasClientSecret = $dbSecret !== '' || $envSecret !== '';
+
+        $redirectUri = $service->resolveRedirectUri();
+        $oauthReady = $clientId !== '' && $hasClientSecret;
+
+        $connected = (bool) ($conn?->connected);
+        $grantedScopes = is_array($conn?->granted_scopes) && ! empty($conn->granted_scopes)
+            ? array_values($conn->granted_scopes)
+            : [];
+        $requestedScopes = is_array($conn?->requested_scopes) && ! empty($conn->requested_scopes)
+            ? array_values($conn->requested_scopes)
+            : $service->resolveRequestedScopes();
+        $effectiveScopes = ! empty($grantedScopes) ? $grantedScopes : ($connected ? $requestedScopes : []);
+
+        $candidateChannels = collect($conn?->candidate_channels ?? [])
+            ->filter(static fn ($ch): bool => is_array($ch))
+            ->map(static fn (array $ch): array => [
+                'channelId' => (string) ($ch['channelId'] ?? ''),
+                'title' => (string) ($ch['title'] ?? ''),
+                'customUrl' => (string) ($ch['customUrl'] ?? ''),
+                'thumbnailUrl' => (string) ($ch['thumbnailUrl'] ?? ''),
+                'subscriberCount' => $ch['subscriberCount'] ?? null,
+                'videoCount' => $ch['videoCount'] ?? null,
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'clientId' => $clientId,
+            'clientIdSource' => $clientIdSource,
+            'hasClientSecret' => $hasClientSecret,
+            'redirectUri' => $redirectUri,
+            'oauthReady' => $oauthReady,
+            'hasAccessToken' => ! empty($conn?->access_token),
+            'hasRefreshToken' => ! empty($conn?->refresh_token),
+            'connected' => $connected,
+            'channelId' => (string) ($conn?->channel_id ?? ''),
+            'channelTitle' => (string) ($conn?->channel_title ?? ''),
+            'customUrl' => (string) ($conn?->custom_url ?? ''),
+            'description' => $conn?->description,
+            'thumbnailUrl' => $conn?->thumbnail_url,
+            'subscriberCount' => $conn?->subscriber_count,
+            'viewCount' => $conn?->view_count,
+            'videoCount' => $conn?->video_count,
+            'tokenExpiresAt' => $conn?->token_expires_at ? $conn->token_expires_at->format('d M Y, H:i').' WIB' : null,
+            'tokenRefreshedAt' => $conn?->token_refreshed_at ? $conn->token_refreshed_at->format('d M Y, H:i').' WIB' : null,
+            'lastTestedAt' => $conn?->last_tested_at ? $conn->last_tested_at->format('d M Y, H:i').' WIB' : null,
+            'lastSyncedAt' => $conn?->last_synced_at ? $conn->last_synced_at->format('d M Y, H:i').' WIB' : null,
+            'candidateChannels' => $candidateChannels,
+            'grantedScopes' => $grantedScopes,
+            'requestedScopes' => $requestedScopes,
+            'capabilities' => YouTubeApiService::mapCapabilitiesFromScopes($effectiveScopes),
+            'channelInsights' => is_array($conn?->channel_insights) ? $conn->channel_insights : [],
+            'demographicsData' => is_array($conn?->demographics_data) ? $conn->demographics_data : null,
+            'trafficSourcesData' => is_array($conn?->traffic_sources_data) ? $conn->traffic_sources_data : null,
+            'quotaUsage' => is_array($conn?->quota_usage) ? $conn->quota_usage : null,
+            'syncLogs' => is_array($conn?->sync_logs) ? $conn->sync_logs : [],
+        ];
+    }
+
+    /**
      * Update Instagram Graph API credentials & App ID/Secret (`PATCH /settings/instagram`).
      */
     public function updateInstagramSettings(Request $request): RedirectResponse
@@ -6239,7 +6706,7 @@ class WorkspaceV3Controller extends Controller
             'contentItemId' => $contentItemId,
             'contentId' => $code ?: 'SPARC-2026-0009',
             'title' => $title,
-            'platform' => in_array($platform, ['instagram', 'tiktok', 'youtube', 'website', 'whatsapp'], true) ? $platform : 'instagram',
+            'platform' => in_array($platform, ['instagram', 'tiktok', 'youtube', 'website', 'whatsapp', 'facebook'], true) ? $platform : 'instagram',
             'scheduledAt' => $schedDate.' 10:00',
             'publishedActualAt' => null,
             'publishedUrl' => null,
@@ -6283,6 +6750,11 @@ class WorkspaceV3Controller extends Controller
                 ['key' => 'link_preview', 'label' => 'Pratinjau tautan (OpenGraph) tampil rapi', 'checked' => false],
                 ['key' => 'target_grup', 'label' => 'Daftar kanal/grup tujuan telah diverifikasi', 'checked' => false],
             ],
+            'facebook' => [
+                ['key' => 'caption', 'label' => 'Salinan narasi & informasi layanan publik jelas', 'checked' => false],
+                ['key' => 'visual', 'label' => 'Gambar/video berkualitas tinggi & rasio sesuai Page', 'checked' => false],
+                ['key' => 'link_preview', 'label' => 'Tautan rujukan & OpenGraph tampil rapi', 'checked' => false],
+            ],
             default => [
                 ['key' => 'caption', 'label' => 'Caption final sesuai EYD & pedoman komunikasi publik', 'checked' => false],
                 ['key' => 'hashtag', 'label' => 'Tagar kelembagaan & pilar konten lengkap', 'checked' => false],
@@ -6316,6 +6788,7 @@ class WorkspaceV3Controller extends Controller
                     ['key' => 'instagram', 'label' => 'Instagram Resmi'],
                     ['key' => 'tiktok', 'label' => 'TikTok Resmi'],
                     ['key' => 'youtube', 'label' => 'YouTube Kanal Utama'],
+                    ['key' => 'facebook', 'label' => 'Facebook Page Resmi'],
                     ['key' => 'website', 'label' => 'Portal Berita Website'],
                     ['key' => 'whatsapp', 'label' => 'Siaran WhatsApp Publik'],
                 ],

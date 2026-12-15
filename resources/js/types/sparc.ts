@@ -346,6 +346,15 @@ export interface SparcContentItem {
     igMediaId?: string | null;
     igMediaUrl?: string | null;
     igThumbnailUrl?: string | null;
+    externalId?: string | null;
+    externalMediaUrl?: string | null;
+    externalThumbnailUrl?: string | null;
+    durationSeconds?: number | null;
+    watchTimeSeconds?: number | null;
+    avgViewDurationSeconds?: number | null;
+    subscribersGained?: number | null;
+    impressions?: number | null;
+    clicks?: number | null;
     refDesignUrl?: string | null;
     resultDesignUrl?: string | null;
     revisionNote?: string | null;
@@ -626,6 +635,132 @@ export interface SystemIntegrationsSummary {
         hasAccessToken: boolean;
         lastSyncedAt: string | null;
     };
+    youtube?: {
+        isConnected: boolean;
+        channelTitle: string;
+        customUrl: string;
+        subscriberCount?: number | null;
+        tokenStatus: string;
+        hasRefreshToken: boolean;
+        lastSyncedAt: string | null;
+    };
+}
+
+export interface YouTubeChannelInsights {
+    views_28d?: number | null;
+    estimated_minutes_watched_28d?: number | null;
+    watch_time_hours_28d?: number | null;
+    avg_view_duration_seconds?: number | null;
+    avg_view_percentage?: number | null;
+    subscribers_gained_28d?: number | null;
+    subscribers_lost_28d?: number | null;
+    net_subscribers_28d?: number | null;
+    likes_28d?: number | null;
+    comments_28d?: number | null;
+    shares_28d?: number | null;
+    daily?: Array<{
+        date: string;
+        views: number;
+        estimated_minutes_watched: number;
+        likes: number;
+        comments: number;
+        shares: number;
+        subscribers_gained: number;
+    }>;
+    period_days?: number;
+    synced_at?: string;
+}
+
+export interface YouTubeDemographicsData {
+    age_gender: Record<string, number>;
+    gender_distribution: {
+        male: number;
+        female: number;
+        user_specified?: number;
+    };
+    top_countries: Record<string, number>;
+    has_data: boolean;
+    synced_at?: string;
+}
+
+export interface YouTubeTrafficSource {
+    source: string;
+    label: string;
+    views: number;
+    watch_time_hours: number;
+}
+
+export interface YouTubeScheduleItem {
+    id: string;
+    publicationSlotId?: string | null;
+    contentItemId?: string | null;
+    contentCode?: string | null;
+    contentTitle?: string | null;
+    videoType: 'VIDEO' | 'SHORTS';
+    title: string;
+    privacyStatus: 'public' | 'unlisted' | 'private';
+    publishMode: 'immediate' | 'scheduled';
+    status: 'queued' | 'uploading' | 'scheduled_on_youtube' | 'published' | 'failed' | 'cancelled';
+    scheduledAt?: string | null;
+    publishedAt?: string | null;
+    ytVideoId?: string | null;
+    permalink?: string | null;
+    errorMessage?: string | null;
+}
+
+export interface YouTubeConnectionSettings {
+    clientId?: string;
+    clientIdSource?: 'database' | 'env' | 'none';
+    hasClientSecret?: boolean;
+    redirectUri?: string;
+    oauthReady?: boolean;
+    hasAccessToken?: boolean;
+    hasRefreshToken?: boolean;
+    connected?: boolean;
+    channelId?: string;
+    channelTitle?: string;
+    customUrl?: string;
+    description?: string | null;
+    thumbnailUrl?: string | null;
+    subscriberCount?: number | null;
+    viewCount?: number | null;
+    videoCount?: number | null;
+    tokenExpiresAt?: string | null;
+    tokenRefreshedAt?: string | null;
+    lastTestedAt?: string | null;
+    lastSyncedAt?: string | null;
+    candidateChannels?: Array<{
+        channelId: string;
+        title: string;
+        customUrl?: string;
+        thumbnailUrl?: string;
+        subscriberCount?: number | null;
+        videoCount?: number | null;
+    }>;
+    grantedScopes?: string[];
+    requestedScopes?: string[];
+    capabilities?: {
+        basic: boolean;
+        analytics: boolean;
+        upload: boolean;
+    };
+    channelInsights?: YouTubeChannelInsights;
+    demographicsData?: YouTubeDemographicsData | null;
+    trafficSourcesData?: {
+        sources: YouTubeTrafficSource[];
+        total_views: number;
+        has_data: boolean;
+        synced_at?: string;
+    } | null;
+    quotaUsage?: {
+        date: string;
+        used_units: number;
+        daily_limit: number;
+        usage_pct: number;
+        by_operation?: Record<string, number>;
+        updated_at?: string;
+    } | null;
+    syncLogs?: InstagramSyncLog[];
 }
 
 export interface SparcSystemSettings {
@@ -718,6 +853,7 @@ export interface SparcSystemSettings {
             pageName?: string;
         }>;
     };
+    youtube?: YouTubeConnectionSettings;
 }
 
 export interface DashboardIncomingTicket {

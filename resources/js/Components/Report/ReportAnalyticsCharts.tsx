@@ -203,6 +203,7 @@ export function buildReportAnalyticsData({
             reach: number;
             views: number;
             interactions: number;
+            erDenom: number;
         }
     > = {};
     const breakdown: ReportInteractionsBreakdown = {
@@ -214,8 +215,10 @@ export function buildReportAnalyticsData({
 
     for (const pub of filteredPubs) {
         const reach = pub.metrics?.reach ?? null;
-        const isMeasured = pub.metrics !== null && reach !== null;
         const views = pub.metrics?.views ?? 0;
+        const isMeasured =
+            pub.metrics !== null &&
+            (reach !== null || (pub.platform === 'youtube' && views > 0));
         const interactions = getPubInteractions(pub);
 
         if (!channelMap[pub.platform]) {
@@ -273,6 +276,7 @@ export function buildReportAnalyticsData({
                     reach: 0,
                     views: 0,
                     interactions: 0,
+                    erDenom: 0,
                 };
             }
             timelineMap[dateKey].posts += 1;
@@ -281,15 +285,17 @@ export function buildReportAnalyticsData({
                 timelineMap[dateKey].reach += reach ?? 0;
                 timelineMap[dateKey].views += views;
                 timelineMap[dateKey].interactions += interactions;
+                timelineMap[dateKey].erDenom +=
+                    reach !== null && reach > 0 ? reach : pub.platform === 'youtube' ? views : 0;
             }
         }
     }
 
     const timeline: ReportTimelinePoint[] = Object.values(timelineMap)
         .sort((a, b) => a.date.localeCompare(b.date))
-        .map((row) => ({
+        .map(({ erDenom, ...row }) => ({
             ...row,
-            er: row.reach > 0 ? Number(((row.interactions / row.reach) * 100).toFixed(2)) : null,
+            er: erDenom > 0 ? Number(((row.interactions / erDenom) * 100).toFixed(2)) : null,
         }));
 
     return {

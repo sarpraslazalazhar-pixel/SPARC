@@ -15,6 +15,7 @@ use App\Http\Controllers\TraceApuController;
 use App\Http\Controllers\TrendsController;
 use App\Http\Controllers\WorkspaceActionController;
 use App\Http\Controllers\WorkspaceV3Controller;
+use App\Http\Controllers\YouTubeOperationsController;
 use App\Services\TrendFinderService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -78,6 +79,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/content/instagram/sync-all', [WorkspaceV3Controller::class, 'syncAllInstagramMetrics'])->middleware('permission:content.edit|publishing.manage')->name('content.syncAllInstagram');
     Route::post('/content/instagram/sync-batch', [WorkspaceV3Controller::class, 'syncInstagramBatch'])->middleware('permission:content.edit|publishing.manage')->name('content.syncBatchInstagram');
     Route::post('/content/instagram/sync-insights-batch', [WorkspaceV3Controller::class, 'syncInstagramInsightsBatch'])->middleware('permission:content.edit|publishing.manage')->name('content.syncInsightsBatchInstagram');
+    Route::post('/content/{id}/sync-youtube', [YouTubeOperationsController::class, 'syncSingleContent'])->middleware('permission:content.edit|publishing.manage')->name('content.syncYoutube');
+    Route::post('/content/youtube/sync-batch', [YouTubeOperationsController::class, 'syncBatch'])->middleware('permission:content.edit|publishing.manage')->name('content.syncBatchYoutube');
+    Route::post('/content/youtube/sync-analytics-batch', [YouTubeOperationsController::class, 'syncAnalyticsBatch'])->middleware('permission:content.edit|publishing.manage')->name('content.syncAnalyticsBatchYoutube');
 
     Route::post('/tasks', [WorkspaceV3Controller::class, 'storeTask'])->middleware('permission:tasks.manage')->name('tasks.store');
     Route::patch('/tasks/{id}/status', [WorkspaceV3Controller::class, 'toggleTaskStatus'])->middleware('permission:tasks.manage')->name('tasks.status');
@@ -104,9 +108,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/publications/{id}/publish', [WorkspaceV3Controller::class, 'markPublished'])->middleware('permission:publishing.manage')->name('publications.publish');
     Route::post('/publishing/instagram/publish', [InstagramOperationsController::class, 'publishOrSchedule'])->middleware('permission:publishing.manage')->name('publishing.instagram.publish');
     Route::delete('/publishing/instagram/schedules/{schedule}', [InstagramOperationsController::class, 'cancelSchedule'])->middleware('permission:publishing.manage')->name('publishing.instagram.cancelSchedule');
+    Route::post('/publishing/youtube/publish', [YouTubeOperationsController::class, 'publishOrSchedule'])->middleware('permission:publishing.manage')->name('publishing.youtube.publish');
+    Route::delete('/publishing/youtube/schedules/{schedule}', [YouTubeOperationsController::class, 'cancelSchedule'])->middleware('permission:publishing.manage')->name('publishing.youtube.cancelSchedule');
 
     Route::get('/instagram/comments', [InstagramOperationsController::class, 'commentsIndex'])->middleware('permission:content.view')->name('instagram.comments.index');
     Route::get('/instagram/library', [InstagramOperationsController::class, 'libraryIndex'])->middleware('permission:content.view')->name('instagram.library.index');
+    Route::get('/youtube/library', [YouTubeOperationsController::class, 'libraryIndex'])->middleware('permission:content.view')->name('youtube.library.index');
     Route::post('/instagram/comments/sync', [InstagramOperationsController::class, 'syncComments'])->middleware('permission:comments.moderate|publishing.manage')->name('instagram.comments.sync');
     Route::post('/instagram/comments/{comment}/reply', [InstagramOperationsController::class, 'replyComment'])->middleware('permission:comments.moderate|publishing.manage')->name('instagram.comments.reply');
     Route::patch('/instagram/comments/{comment}/hide', [InstagramOperationsController::class, 'toggleHideComment'])->middleware('permission:comments.moderate|publishing.manage')->name('instagram.comments.hide');
@@ -145,6 +152,8 @@ Route::middleware('auth')->group(function () {
             'sessionMetrics' => $request->session()->get('sparc.analytics_posts', []),
             'instagramSettings' => $state['settings']['instagram'] ?? [],
             'archiveSyncState' => WorkspaceV3Controller::buildInstagramArchiveSyncState(),
+            'youtubeSettings' => WorkspaceV3Controller::resolveYouTubeSettingsPayload($request),
+            'youtubeArchiveSyncState' => WorkspaceV3Controller::buildYouTubeArchiveSyncState(),
             'reportSummary' => WorkspaceV3Controller::buildReportSummaryFromDb(
                 $cleanDateFrom,
                 $cleanDateTo,
@@ -252,6 +261,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/settings/instagram/sync-stories', [InstagramOperationsController::class, 'syncStories'])->middleware('permission:settings.manage|publishing.manage|content.edit')->name('settings.instagram.syncStories');
     Route::post('/settings/instagram/sync-mentions', [InstagramOperationsController::class, 'syncMentions'])->middleware('permission:settings.manage|publishing.manage|content.edit')->name('settings.instagram.syncMentions');
     Route::delete('/settings/instagram/disconnect', [WorkspaceV3Controller::class, 'disconnectInstagram'])->middleware('permission:settings.manage|integrations.manage')->name('settings.instagram.disconnect');
+    Route::patch('/settings/youtube', [YouTubeOperationsController::class, 'updateSettings'])->middleware('permission:settings.manage|integrations.manage')->name('settings.youtube.update');
+    Route::post('/settings/youtube/test', [YouTubeOperationsController::class, 'testConnection'])->middleware('permission:settings.manage|integrations.manage')->name('settings.youtube.test');
+    Route::get('/settings/youtube/oauth/redirect', [YouTubeOperationsController::class, 'redirectToOAuth'])->middleware('permission:settings.manage|integrations.manage')->name('settings.youtube.oauth.redirect');
+    Route::get('/settings/youtube/oauth/callback', [YouTubeOperationsController::class, 'handleOAuthCallback'])->middleware('permission:settings.manage|integrations.manage')->name('settings.youtube.oauth.callback');
+    Route::post('/settings/youtube/select-channel', [YouTubeOperationsController::class, 'selectChannel'])->middleware('permission:settings.manage|integrations.manage')->name('settings.youtube.selectChannel');
+    Route::post('/settings/youtube/refresh-token', [YouTubeOperationsController::class, 'refreshToken'])->middleware('permission:settings.manage|integrations.manage')->name('settings.youtube.refreshToken');
+    Route::post('/settings/youtube/sync-profile', [YouTubeOperationsController::class, 'syncProfile'])->middleware('permission:settings.manage|integrations.manage|publishing.manage|content.edit')->name('settings.youtube.syncProfile');
+    Route::post('/settings/youtube/sync-demographics', [YouTubeOperationsController::class, 'syncDemographics'])->middleware('permission:settings.manage|integrations.manage|publishing.manage|content.edit')->name('settings.youtube.syncDemographics');
+    Route::delete('/settings/youtube/disconnect', [YouTubeOperationsController::class, 'disconnect'])->middleware('permission:settings.manage|integrations.manage')->name('settings.youtube.disconnect');
 
     Route::get('/trash', function (Request $request) {
         WorkspaceV3Controller::resolveAuthContextData($request);

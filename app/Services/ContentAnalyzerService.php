@@ -208,6 +208,7 @@ class ContentAnalyzerService
             (string) ($snapshot['result_design_url'] ?? ''),
             (string) ($snapshot['ref_design_url'] ?? ''),
             (string) ($snapshot['ig_thumbnail_url'] ?? ''),
+            (string) ($snapshot['external_thumbnail_url'] ?? ''),
         ]);
 
         $images = [];
@@ -253,9 +254,11 @@ class ContentAnalyzerService
     {
         $metrics = (array) ($snapshot['metrics'] ?? []);
 
+        $platformName = strtoupper((string) ($snapshot['platform'] ?? 'INSTAGRAM'));
         $lines = [
-            'Jelaskan performa postingan Instagram berikut dan beri tindak lanjut.',
+            "Jelaskan performa postingan {$platformName} berikut dan beri tindak lanjut.",
             'Judul: '.($snapshot['title'] ?? '-'),
+            'Platform: '.($snapshot['platform'] ?? 'instagram'),
             'Format: '.($snapshot['format'] ?? '-'),
             'Pilar: '.($snapshot['pillar'] ?? '-'),
             'Jam tayang: '.($snapshot['publish_time'] ?? '-'),
@@ -266,7 +269,7 @@ class ContentAnalyzerService
         if ($this->attachedImages($snapshot) !== []) {
             $lines[] = 'Gambar cover/desain dilampirkan: nilai keterbacaan visualnya di visual_readability.';
         }
-        $lines[] = 'Aturan: hitung rasio terhadap reach bila reach > 0, sebutkan rasio itu di executive_summary. Skor 0-100 mencerminkan efektivitas konten, bukan jumlah absolut interaksi. actionable_next_steps harus bisa dikerjakan minggu ini.';
+        $lines[] = 'Aturan: hitung rasio terhadap reach bila reach > 0 (atau terhadap views untuk konten YouTube), sebutkan rasio itu di executive_summary. Skor 0-100 mencerminkan efektivitas konten, bukan jumlah absolut interaksi. actionable_next_steps harus bisa dikerjakan minggu ini.';
 
         return implode("\n", $lines);
     }
@@ -280,11 +283,13 @@ class ContentAnalyzerService
         foreach ($items as $item) {
             $metrics = $this->performanceSnapshot($item)['metrics'];
             $lines[] = sprintf(
-                '- %s | %s | %s | reach=%d likes=%d saves=%d shares=%d komentar=%d',
+                '- %s | %s | %s | %s | reach=%d views=%d likes=%d saves=%d shares=%d komentar=%d',
                 $item->title,
+                $item->platform,
                 $item->format,
                 $item->pillar,
                 $metrics['reach'],
+                $metrics['views'],
                 $metrics['likes'],
                 $metrics['saves'],
                 $metrics['shares'],
@@ -303,11 +308,13 @@ class ContentAnalyzerService
     {
         return [
             'title' => (string) $item->title,
+            'platform' => (string) $item->platform,
             'format' => (string) $item->format,
             'pillar' => (string) $item->pillar,
             'publish_time' => (string) ($item->publish_time ?? ''),
             'caption' => (string) ($item->caption ?? ''),
             'ig_thumbnail_url' => (string) ($item->ig_thumbnail_url ?? ''),
+            'external_thumbnail_url' => (string) ($item->external_thumbnail_url ?? ''),
             'metrics' => [
                 'reach' => (int) ($item->reach ?? 0),
                 'views' => (int) ($item->views ?? 0),
@@ -315,6 +322,9 @@ class ContentAnalyzerService
                 'comments' => (int) ($item->comments_count ?? 0),
                 'shares' => (int) ($item->shares ?? 0),
                 'saves' => (int) ($item->saves ?? 0),
+                'watch_time_seconds' => (int) ($item->watch_time_seconds ?? 0),
+                'avg_view_duration_seconds' => (float) ($item->avg_view_duration_seconds ?? 0),
+                'subscribers_gained' => (int) ($item->subscribers_gained ?? 0),
             ],
         ];
     }
@@ -326,18 +336,24 @@ class ContentAnalyzerService
      */
     private function digestItems(): Collection
     {
+        $measuredScope = static function ($q): void {
+            $q->where(function ($sub): void {
+                $sub->whereNotNull('reach')->where('reach', '>', 0);
+            })->orWhere(function ($sub): void {
+                $sub->whereRaw('LOWER(platform) = ?', ['youtube'])->where('views', '>', 0);
+            });
+        };
+
         $published = ContentItem::query()
             ->where('status', 'published')
-            ->whereNotNull('reach')
-            ->where('reach', '>', 0)
+            ->where($measuredScope)
             ->whereBetween('publish_date', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])
             ->get();
 
         if ($published->count() < 2) {
             $published = ContentItem::query()
                 ->where('status', 'published')
-                ->whereNotNull('reach')
-                ->where('reach', '>', 0)
+                ->where($measuredScope)
                 ->latest('publish_date')
                 ->limit(20)
                 ->get();
@@ -351,11 +367,13 @@ class ContentAnalyzerService
     private function engagementRate(ContentItem $item): float
     {
         $reach = (int) ($item->reach ?? 0);
-        if ($reach <= 0) {
+        $views = (int) ($item->views ?? 0);
+        $denom = $reach > 0 ? $reach : (strtolower((string) $item->platform) === 'youtube' && $views > 0 ? $views : 0);
+        if ($denom <= 0) {
             return 0.0;
         }
 
-        return (((int) ($item->likes ?? 0)) + ((int) ($item->comments_count ?? 0)) + ((int) ($item->shares ?? 0)) + ((int) ($item->saves ?? 0))) / $reach;
+        return (((int) ($item->likes ?? 0)) + ((int) ($item->comments_count ?? 0)) + ((int) ($item->shares ?? 0)) + ((int) ($item->saves ?? 0))) / $denom;
     }
 
     private function reviewSchema(): ObjectSchema

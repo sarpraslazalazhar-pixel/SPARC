@@ -33,7 +33,7 @@ class SparcExcelReportService
      * 19 = Editable Input Empty Cell (Soft Emerald Tint Fill, Center Muted, Thin Border)
      */
     public const FORMAT_GROUPS = [
-        'reels' => ['reels', 'reels_shorts', 'video_reels', 'video_short', 'video'],
+        'reels' => ['reels', 'reels_shorts', 'video_reels', 'video_short', 'video', 'video_long', 'shorts'],
         'carousel' => ['carousel', 'carousel_feed'],
         'feed' => ['feed', 'single', 'single_image', 'single_feed'],
     ];
@@ -98,7 +98,8 @@ class SparcExcelReportService
      *   publications: array<int, array<string, mixed>>,
      *   contentItems: array<int, array<string, mixed>>,
      *   team: array<int, array<string, mixed>>,
-     *   instagramSettings?: array<string, mixed>
+     *   instagramSettings?: array<string, mixed>,
+     *   youtubeSettings?: array<string, mixed>
      * }  $payload
      * @return string Raw binary contents of the .xlsx file
      */
@@ -114,6 +115,7 @@ class SparcExcelReportService
         $contentItems = $payload['contentItems'] ?? [];
         $team = $payload['team'] ?? [];
         $ig = $payload['instagramSettings'] ?? [];
+        $yt = $payload['youtubeSettings'] ?? [];
 
         $filteredPubs = self::filterPublications($publications, $platformFilter, $formatFilter, $dateFrom, $dateTo);
 
@@ -130,6 +132,7 @@ class SparcExcelReportService
             $this->buildMetaAdsSheet($ig, $today),
             $this->buildOperationalPipelineSheet($contentItems, $today),
             $this->buildTeamWorkloadSheet($team, $today),
+            $this->buildYouTubeAnalyticsSheet($contentItems, $yt, $today),
         ];
         $activeTabMap = [
             'content' => 0,
@@ -137,6 +140,7 @@ class SparcExcelReportService
             'ads' => 2,
             'operational' => 3,
             'team' => 4,
+            'youtube' => 5,
         ];
         $activeTabIndex = $activeTabMap[$activeLayer] ?? 0;
 
@@ -426,7 +430,19 @@ class SparcExcelReportService
         // Compute KPI Summary & Channel Breakdown
         $measured = array_values(array_filter(
             $filteredPubs,
-            static fn (array $p): bool => isset($p['metrics']['reach']) && $p['metrics']['reach'] !== null
+            static function (array $p): bool {
+                $m = is_array($p['metrics'] ?? null) ? $p['metrics'] : null;
+                if ($m === null) {
+                    return false;
+                }
+                if (isset($m['reach']) && $m['reach'] !== null) {
+                    return true;
+                }
+
+                return strtolower((string) ($p['platform'] ?? '')) === 'youtube'
+                    && isset($m['views'])
+                    && $m['views'] !== null;
+            }
         ));
         $measuredCount = count($measured);
         $unmeasuredCount = count($filteredPubs) - $measuredCount;
@@ -439,22 +455,28 @@ class SparcExcelReportService
         $totalShares = 0;
         $totalSaves = 0;
         $totalClicks = 0;
+        $totalErDenominator = 0;
 
         foreach ($filteredPubs as $p) {
             $m = is_array($p['metrics'] ?? null) ? $p['metrics'] : [];
-            $totalReach += (int) ($m['reach'] ?? 0);
+            $pReach = isset($m['reach']) && $m['reach'] !== null ? (int) $m['reach'] : 0;
+            $pViews = isset($m['views']) && $m['views'] !== null ? (int) $m['views'] : 0;
+            $plat = strtolower((string) ($p['platform'] ?? ''));
+
+            $totalReach += $pReach;
             $totalImpressions += (int) ($m['impressions'] ?? 0);
-            $totalViews += (int) ($m['views'] ?? 0);
+            $totalViews += $pViews;
             $totalLikes += (int) ($m['likes'] ?? 0);
             $totalComments += (int) ($m['comments'] ?? 0);
             $totalShares += (int) ($m['shares'] ?? 0);
             $totalSaves += (int) ($m['saves'] ?? 0);
             $totalClicks += (int) ($m['clicks'] ?? 0);
+            $totalErDenominator += $pReach > 0 ? $pReach : ($plat === 'youtube' && $pViews > 0 ? $pViews : 0);
         }
 
         $totalInteractions = $totalLikes + $totalComments + $totalShares + $totalSaves;
-        $avgEr = $totalReach > 0
-            ? number_format(($totalInteractions / $totalReach) * 100, 1, ',', '.').'%'
+        $avgEr = $totalErDenominator > 0
+            ? number_format(($totalInteractions / $totalErDenominator) * 100, 1, ',', '.').'%'
             : '—';
 
         // Section Header Row 4: Executive KPI Summary (A-G) & Channel Breakdown (I-R)
@@ -568,7 +590,7 @@ class SparcExcelReportService
             $textStyle = $isEven ? 8 : 7;
             $codeStyle = $isEven ? 10 : 9;
 
-            $er = $this->computeErString($m);
+            $er = $this->computeErString($m, (string) ($pub['platform'] ?? ''));
             $source = isset($m['source']) && $m['source'] !== ''
                 ? strtoupper((string) $m['source'])
                 : 'BELUM DIUKUR';
@@ -1233,6 +1255,195 @@ class SparcExcelReportService
     }
 
     /**
+     * Sheet 6: YouTube Channel Analytics, Demographics, Traffic Sources & Top Videos.
+     *
+     * @param  array<int, array<string, mixed>>  $contentItems
+     * @param  array<string, mixed>  $yt
+     * @return array{name: string, widths: array<int, int>, rows: array<int, array<string, mixed>>, merges: array<int, string>}
+     */
+    protected function buildYouTubeAnalyticsSheet(array $contentItems, array $yt, string $today): array
+    {
+        $rows = [];
+        $merges = ['A1:H1', 'A2:H2', 'A4:H4'];
+
+        $channelTitle = (string) ($yt['channelTitle'] ?? 'Channel YouTube Resmi');
+        $customUrl = (string) ($yt['customUrl'] ?? '');
+        $subscribers = (int) ($yt['subscriberCount'] ?? 0);
+        $totalChannelViews = (int) ($yt['viewCount'] ?? 0);
+        $totalVideos = (int) ($yt['videoCount'] ?? 0);
+        $insights = is_array($yt['channelInsights'] ?? null) ? $yt['channelInsights'] : [];
+
+        $rows[] = [
+            'height' => 30,
+            'cells' => $this->mergedRowCells(8, 'SPARC HUMAS — ANALITIK KANAL YOUTUBE & PERFORMA VIDEO', 1),
+        ];
+        $rows[] = [
+            'height' => 20,
+            'cells' => $this->mergedRowCells(
+                8,
+                sprintf(
+                    'Channel: %s %s  •  Subscriber: %s  •  Total Views: %s  •  Total Video: %s  •  Tanggal: %s',
+                    $channelTitle,
+                    $customUrl !== '' ? "({$customUrl})" : '',
+                    number_format($subscribers),
+                    number_format($totalChannelViews),
+                    number_format($totalVideos),
+                    $today
+                ),
+                2
+            ),
+        ];
+        $rows[] = ['height' => 10, 'cells' => []];
+
+        $rows[] = [
+            'height' => 22,
+            'cells' => $this->mergedRowCells(8, 'RINGKASAN PERFORMA KANAL YOUTUBE (28 HARI TERAKHIR)', 3),
+        ];
+        $rows[] = [
+            'height' => 22,
+            'cells' => [
+                ['value' => 'Channel YouTube', 'style' => 4],
+                ['value' => 'Subscriber', 'style' => 6],
+                ['value' => 'Views (28H)', 'style' => 6],
+                ['value' => 'Watch Time (Jam)', 'style' => 6],
+                ['value' => 'Rata-Rata Durasi (dtk)', 'style' => 6],
+                ['value' => 'Net Subscriber (28H)', 'style' => 6],
+                ['value' => 'Likes (28H)', 'style' => 6],
+                ['value' => 'Shares (28H)', 'style' => 6],
+            ],
+        ];
+        $rows[] = [
+            'height' => 22,
+            'cells' => [
+                ['value' => $channelTitle, 'style' => 9],
+                ['value' => $subscribers, 'type' => 'n', 'style' => 11],
+                $this->nullableMetricCell($insights['views_28d'] ?? null, false),
+                ['value' => isset($insights['watch_time_hours_28d']) ? (string) $insights['watch_time_hours_28d'] : '—', 'style' => 9],
+                ['value' => isset($insights['avg_view_duration_seconds']) ? (string) $insights['avg_view_duration_seconds'] : '—', 'style' => 9],
+                $this->nullableMetricCell($insights['net_subscribers_28d'] ?? null, false),
+                $this->nullableMetricCell($insights['likes_28d'] ?? null, false),
+                $this->nullableMetricCell($insights['shares_28d'] ?? null, false),
+            ],
+        ];
+
+        $rows[] = ['height' => 12, 'cells' => []];
+
+        // Traffic Sources
+        $trafficSources = is_array($yt['trafficSourcesData']['sources'] ?? null)
+            ? $yt['trafficSourcesData']['sources']
+            : [];
+        $trafficSecIdx = count($rows) + 1;
+        $merges[] = "A{$trafficSecIdx}:H{$trafficSecIdx}";
+        $rows[] = [
+            'height' => 22,
+            'cells' => $this->mergedRowCells(8, 'SUMBER TRAFIK AUDIENS YOUTUBE (90 HARI TERAKHIR)', 3),
+        ];
+        $rows[] = [
+            'height' => 22,
+            'cells' => [
+                ['value' => 'Sumber Trafik', 'style' => 4],
+                ['value' => 'Views', 'style' => 6],
+                ['value' => 'Watch Time (Jam)', 'style' => 6],
+                ['value' => '', 'style' => 4],
+                ['value' => '', 'style' => 4],
+                ['value' => '', 'style' => 4],
+                ['value' => '', 'style' => 4],
+                ['value' => '', 'style' => 4],
+            ],
+        ];
+        if (empty($trafficSources)) {
+            $emptyIdx = count($rows) + 1;
+            $merges[] = "A{$emptyIdx}:H{$emptyIdx}";
+            $rows[] = [
+                'height' => 20,
+                'cells' => $this->mergedRowCells(8, 'Belum ada data sumber trafik YouTube yang disinkronkan.', 13),
+            ];
+        } else {
+            foreach ($trafficSources as $idx => $src) {
+                $isEven = $idx % 2 === 1;
+                $rows[] = [
+                    'height' => 20,
+                    'cells' => [
+                        ['value' => (string) ($src['label'] ?? $src['source'] ?? '—'), 'style' => $isEven ? 8 : 7],
+                        ['value' => (int) ($src['views'] ?? 0), 'type' => 'n', 'style' => $isEven ? 12 : 11],
+                        ['value' => (string) ($src['watch_time_hours'] ?? 0), 'style' => $isEven ? 10 : 9],
+                        ['value' => '', 'style' => $isEven ? 8 : 7],
+                        ['value' => '', 'style' => $isEven ? 8 : 7],
+                        ['value' => '', 'style' => $isEven ? 8 : 7],
+                        ['value' => '', 'style' => $isEven ? 8 : 7],
+                        ['value' => '', 'style' => $isEven ? 8 : 7],
+                    ],
+                ];
+            }
+        }
+
+        $rows[] = ['height' => 12, 'cells' => []];
+
+        // Top YouTube Videos
+        $ytVideos = array_values(array_filter(
+            $contentItems,
+            static fn (array $c): bool => strtolower((string) ($c['platform'] ?? '')) === 'youtube'
+        ));
+        usort($ytVideos, static fn (array $a, array $b): int => ((int) ($b['views'] ?? 0)) <=> ((int) ($a['views'] ?? 0)));
+        $ytVideos = array_slice($ytVideos, 0, 50);
+
+        $vidSecIdx = count($rows) + 1;
+        $merges[] = "A{$vidSecIdx}:H{$vidSecIdx}";
+        $rows[] = [
+            'height' => 22,
+            'cells' => $this->mergedRowCells(8, 'DAFTAR VIDEO & SHORTS YOUTUBE TERATAS', 3),
+        ];
+        $rows[] = [
+            'height' => 22,
+            'cells' => [
+                ['value' => 'Judul Video', 'style' => 4],
+                ['value' => 'Kode Konten', 'style' => 5],
+                ['value' => 'Format', 'style' => 5],
+                ['value' => 'Views', 'style' => 6],
+                ['value' => 'Watch Time (Jam)', 'style' => 6],
+                ['value' => 'Likes', 'style' => 6],
+                ['value' => 'Komentar', 'style' => 6],
+                ['value' => 'Tanggal Tayang', 'style' => 5],
+            ],
+        ];
+        if (empty($ytVideos)) {
+            $emptyVidIdx = count($rows) + 1;
+            $merges[] = "A{$emptyVidIdx}:H{$emptyVidIdx}";
+            $rows[] = [
+                'height' => 20,
+                'cells' => $this->mergedRowCells(8, 'Belum ada konten YouTube yang tercatat pada periode ini.', 13),
+            ];
+        } else {
+            foreach ($ytVideos as $idx => $v) {
+                $isEven = $idx % 2 === 1;
+                $watchHours = isset($v['watchTimeSeconds']) && $v['watchTimeSeconds'] !== null
+                    ? (string) round(((int) $v['watchTimeSeconds']) / 3600, 1)
+                    : '—';
+                $rows[] = [
+                    'height' => 20,
+                    'cells' => [
+                        ['value' => (string) ($v['title'] ?? '—'), 'style' => $isEven ? 8 : 7],
+                        ['value' => (string) ($v['contentId'] ?? '—'), 'style' => $isEven ? 10 : 9],
+                        ['value' => strtoupper((string) ($v['format'] ?? 'video_long')), 'style' => $isEven ? 10 : 9],
+                        ['value' => (int) ($v['views'] ?? 0), 'type' => 'n', 'style' => $isEven ? 12 : 11],
+                        ['value' => $watchHours, 'style' => $isEven ? 10 : 9],
+                        ['value' => (int) ($v['likes'] ?? 0), 'type' => 'n', 'style' => $isEven ? 12 : 11],
+                        ['value' => (int) ($v['commentsCount'] ?? 0), 'type' => 'n', 'style' => $isEven ? 12 : 11],
+                        ['value' => (string) ($v['publishDate'] ?? '—'), 'style' => $isEven ? 10 : 9],
+                    ],
+                ];
+            }
+        }
+
+        return [
+            'name' => '6. Analitik YouTube',
+            'widths' => [38, 18, 16, 15, 18, 14, 14, 18],
+            'rows' => $rows,
+            'merges' => $merges,
+        ];
+    }
+
+    /**
      * Package worksheet definitions into a valid OpenXML .xlsx binary string.
      *
      * @param  array<int, array{name: string, widths: array<int, int>, rows: array<int, array<string, mixed>>, merges: array<int, string>}>  $sheets
@@ -1815,10 +2026,12 @@ class SparcExcelReportService
     /**
      * @param  array<string, mixed>  $metrics
      */
-    protected function computeErString(array $metrics): string
+    protected function computeErString(array $metrics, string $platform = ''): string
     {
         $reach = isset($metrics['reach']) && $metrics['reach'] !== null ? (int) $metrics['reach'] : 0;
-        if ($reach <= 0) {
+        $views = isset($metrics['views']) && $metrics['views'] !== null ? (int) $metrics['views'] : 0;
+        $denom = $reach > 0 ? $reach : (strtolower($platform) === 'youtube' && $views > 0 ? $views : 0);
+        if ($denom <= 0) {
             return '—';
         }
 
@@ -1827,7 +2040,7 @@ class SparcExcelReportService
             + (int) ($metrics['shares'] ?? 0)
             + (int) ($metrics['saves'] ?? 0);
 
-        return number_format(($interactions / $reach) * 100, 1, ',', '.').'%';
+        return number_format(($interactions / $denom) * 100, 1, ',', '.').'%';
     }
 
     /**

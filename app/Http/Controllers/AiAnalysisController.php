@@ -87,7 +87,8 @@ class AiAnalysisController extends Controller
             return $this->notConfigured();
         }
 
-        if ((int) ($item->reach ?? 0) <= 0 && (int) ($item->likes ?? 0) <= 0) {
+        $isYouTubeWithViews = strtolower((string) $item->platform) === 'youtube' && (int) ($item->views ?? 0) > 0;
+        if (! $isYouTubeWithViews && (int) ($item->reach ?? 0) <= 0 && (int) ($item->likes ?? 0) <= 0) {
             return response()->json(['message' => 'Metrik Instagram belum tersinkron. Tarik metrik terlebih dahulu.'], 422);
         }
 

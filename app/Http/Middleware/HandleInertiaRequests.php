@@ -45,6 +45,7 @@ class HandleInertiaRequests extends Middleware
             'workspaceNotifications' => fn (): array => $this->resolveNotificationsContext($request),
             'workspaceBadges' => fn (): array => $this->resolveNavigationBadges($request),
             'instagramStatus' => fn (): array => $this->resolveInstagramStatus($request),
+            'youtubeStatus' => fn (): array => $this->resolveYouTubeStatus($request),
             // Kolom taksonomi jarang berubah; cache per proses agar tidak menambah satu query
             // di setiap request Inertia. Diinvalidasi oleh ContentPillarController.
             'contentPillars' => fn (): array => Cache::rememberForever(
@@ -109,6 +110,16 @@ class HandleInertiaRequests extends Middleware
     protected function resolveInstagramStatus(Request $request): array
     {
         return WorkspaceV3Controller::resolveLightweightInstagramStatus($request);
+    }
+
+    /**
+     * Share connected YouTube channel status for UI badges and strips.
+     *
+     * @return array<string, mixed>
+     */
+    protected function resolveYouTubeStatus(Request $request): array
+    {
+        return WorkspaceV3Controller::resolveLightweightYouTubeStatus($request);
     }
 
     /**

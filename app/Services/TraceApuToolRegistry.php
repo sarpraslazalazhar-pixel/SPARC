@@ -48,8 +48,9 @@ class TraceApuToolRegistry
             ->withStringParameter('query', 'Apa yang dicari, misalnya "konten edukasi antrean layanan" atau "caption pengumuman".')
             ->withNumberParameter('limit', 'Jumlah maksimum hasil (1-10, default 5).', false)
             ->withEnumParameter('status', 'Filter tahap alur kerja.', ['inbox', 'briefing', 'in_progress', 'review_approval', 'ready_to_publish', 'published'], false)
-            ->using(function (string $query, int $limit = 5, ?string $status = null): string {
-                $items = $this->corpus->scopedItems($query, null, max(1, min(10, $limit)), $status);
+            ->withEnumParameter('platform', 'Filter platform distribusi.', ['instagram', 'youtube', 'facebook', 'website', 'tiktok'], false)
+            ->using(function (string $query, int $limit = 5, ?string $status = null, ?string $platform = null): string {
+                $items = $this->corpus->scopedItems($query, null, max(1, min(10, $limit)), $status, $platform);
 
                 if ($items->isEmpty()) {
                     return 'Tidak ada konten yang cocok di workspace.';
@@ -58,9 +59,11 @@ class TraceApuToolRegistry
                 return $items->map(static fn (ContentItem $item): array => [
                     'ref' => (string) ($item->content_id ?: $item->getKey()),
                     'title' => (string) $item->title,
+                    'platform' => (string) $item->platform,
                     'format' => (string) $item->format,
                     'pillar' => (string) $item->pillar,
                     'status' => (string) $item->status,
+                    'views' => (int) $item->views,
                     'caption' => Str::limit(trim((string) $item->caption), 240),
                     'brief' => Str::limit(trim((string) $item->brief), 200),
                 ])->toJson(JSON_UNESCAPED_UNICODE);
@@ -90,19 +93,24 @@ class TraceApuToolRegistry
     private function contentPerformance(): Tool
     {
         return (new Tool)->as('content_performance')
-            ->for('Statistik performa konten workspace: jumlah per format/pilar, rata-rata engagement rate dan reach, serta konten terbaik.')
-            ->withEnumParameter('format', 'Filter format.', ['reels_shorts', 'carousel_feed', 'single_feed'], false)
+            ->for('Statistik performa konten workspace: jumlah per platform/format/pilar, rata-rata engagement rate, reach, views, watch time YouTube, serta konten terbaik.')
+            ->withEnumParameter('format', 'Filter format.', ['reels_shorts', 'carousel_feed', 'single_feed', 'video_long'], false)
             ->withEnumParameter('pillar', 'Filter pilar konten.', $this->pillarKeys(), false)
-            ->using(function (?string $format = null, ?string $pillar = null): string {
-                $best = $this->corpus->topPerforming($format, $pillar, 5)->map(static fn (ContentItem $item): array => [
+            ->withEnumParameter('platform', 'Filter platform distribusi.', ['instagram', 'youtube', 'facebook', 'website', 'tiktok'], false)
+            ->using(function (?string $format = null, ?string $pillar = null, ?string $platform = null): string {
+                $best = $this->corpus->topPerforming($format, $pillar, 5, $platform)->map(static fn (ContentItem $item): array => [
                     'ref' => (string) ($item->content_id ?: $item->getKey()),
                     'title' => (string) $item->title,
-                    'reach' => (int) $item->reach,
+                    'platform' => (string) $item->platform,
+                    'reach' => $item->reach !== null ? (int) $item->reach : null,
+                    'views' => (int) $item->views,
+                    'watch_time_seconds' => $item->watch_time_seconds !== null ? (int) $item->watch_time_seconds : null,
+                    'avg_view_duration_seconds' => $item->avg_view_duration_seconds !== null ? (float) $item->avg_view_duration_seconds : null,
                     'interactions' => (int) $item->likes + (int) $item->comments_count + (int) $item->shares + (int) $item->saves,
                 ])->values()->all();
 
                 return json_encode([
-                    'portfolio' => $this->corpus->portfolio(),
+                    'portfolio' => $this->corpus->portfolio($platform),
                     'top_performing' => $best,
                 ], JSON_UNESCAPED_UNICODE) ?: '{}';
             });

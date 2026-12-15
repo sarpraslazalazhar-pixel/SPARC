@@ -48,6 +48,16 @@ return [
         ),
     ],
 
+    'youtube' => [
+        'client_id' => env('YOUTUBE_CLIENT_ID'),
+        'client_secret' => env('YOUTUBE_CLIENT_SECRET'),
+        'redirect_uri' => env('YOUTUBE_REDIRECT_URI'),
+        'oauth_scopes' => env(
+            'YOUTUBE_OAUTH_SCOPES',
+            'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly https://www.googleapis.com/auth/youtube.upload'
+        ),
+    ],
+
     'gemini' => [
         'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
         'embedding_model' => env('GEMINI_EMBEDDING_MODEL', 'gemini-embedding-001'),

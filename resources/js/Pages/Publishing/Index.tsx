@@ -34,12 +34,14 @@ import { ContentIdBadge, PlatformChip } from '@/Components/UI/Semantics';
 import { Tabs } from '@/Components/UI/Tabs';
 import { Textarea } from '@/Components/UI/Textarea';
 import { useToast } from '@/Components/UI/Toast';
+import { YoutubeIcon } from '@/Components/Icons';
 import { safeExternalHref } from '@/lib/urlSafety';
 import type {
     InstagramScheduleItem,
     SparcContentItem,
     SparcPublication,
     SparcSystemSettings,
+    YouTubeScheduleItem,
 } from '@/types/sparc';
 
 type PublishingRecord = SparcPublication & { captionDraft?: string | null };
@@ -59,8 +61,10 @@ interface PublishingPageProps {
     contentItems?: SparcContentItem[];
     publications?: SparcPublication[];
     igSchedules?: InstagramScheduleItem[];
+    ytSchedules?: YouTubeScheduleItem[];
     isLocalStorage?: boolean;
     instagramSettings?: SparcSystemSettings['instagram'];
+    youtubeSettings?: SparcSystemSettings['youtube'];
 }
 
 export default function PublishingIndex({
@@ -68,8 +72,10 @@ export default function PublishingIndex({
     contentItems = [],
     publications = [],
     igSchedules = [],
+    ytSchedules = [],
     isLocalStorage = false,
     instagramSettings,
+    youtubeSettings,
 }: PublishingPageProps) {
     const { props } = usePage<SharedWorkspaceProps>();
     const can = props.auth?.can;
@@ -90,6 +96,7 @@ export default function PublishingIndex({
     const [publishingId, setPublishingId] = useState<string | null>(null);
     const [createModalOpen, setCreateModalOpen] = useState(false);
     const [igModalPub, setIgModalPub] = useState<SparcPublication | null>(null);
+    const [ytModalPub, setYtModalPub] = useState<SparcPublication | null>(null);
     const [cancellingScheduleId, setCancellingScheduleId] = useState<string | null>(null);
 
     const bestPostingHours =
@@ -185,6 +192,107 @@ export default function PublishingIndex({
         });
     };
 
+    const ytPublishForm = useForm<{
+        publication_id: string;
+        content_item_id: string;
+        video_type: 'VIDEO' | 'SHORTS';
+        title: string;
+        description: string;
+        tags: string;
+        category_id: string;
+        privacy_status: 'public' | 'unlisted' | 'private';
+        made_for_kids: boolean;
+        publish_mode: 'immediate' | 'scheduled';
+        scheduled_at: string;
+        video_file: File | null;
+        video_url: string;
+        thumbnail_file: File | null;
+        thumbnail_url: string;
+    }>({
+        publication_id: '',
+        content_item_id: '',
+        video_type: 'VIDEO',
+        title: '',
+        description: '',
+        tags: '',
+        category_id: '22',
+        privacy_status: 'private',
+        made_for_kids: false,
+        publish_mode: 'immediate',
+        scheduled_at: `${today}T19:00`,
+        video_file: null,
+        video_url: '',
+        thumbnail_file: null,
+        thumbnail_url: '',
+    });
+
+    const openYtPublishModal = (pub: SparcPublication) => {
+        const linkedItem = contentItems.find(
+            (ci) => ci.id === pub.contentItemId || ci.contentId === pub.contentId
+        );
+        const rawFormat = (pub.format || linkedItem?.format || '').toLowerCase();
+        const inferredVideoType: 'VIDEO' | 'SHORTS' =
+            rawFormat.includes('short') || rawFormat.includes('reel') ? 'SHORTS' : 'VIDEO';
+        const defaultSched = pub.scheduledAt
+            ? pub.scheduledAt.replace(' ', 'T').slice(0, 16)
+            : `${today}T19:00`;
+        const candidateUrl = pub.mediaPreviewUrl || linkedItem?.resultDesignUrl || '';
+        const prefillVideoUrl =
+            candidateUrl.startsWith('https://') &&
+            !candidateUrl.includes('canva.com') &&
+            !candidateUrl.includes('figma.com') &&
+            !candidateUrl.includes('drive.google.com')
+                ? candidateUrl
+                : '';
+        const prefillDescription =
+            (pub as PublishingRecord).captionDraft || pub.caption || linkedItem?.caption || linkedItem?.brief || '';
+
+        ytPublishForm.clearErrors();
+        ytPublishForm.setData({
+            publication_id: pub.id,
+            content_item_id: pub.contentItemId ?? '',
+            video_type: inferredVideoType,
+            title: (pub.title || linkedItem?.title || '').slice(0, 100),
+            description: prefillDescription.slice(0, 5000),
+            tags: 'humas,sparc,edukasi',
+            category_id: '22',
+            privacy_status: 'public',
+            made_for_kids: false,
+            publish_mode: 'immediate',
+            scheduled_at: defaultSched,
+            video_file: null,
+            video_url: prefillVideoUrl,
+            thumbnail_file: null,
+            thumbnail_url: '',
+        });
+        setYtModalPub(pub);
+    };
+
+    const handleSubmitYtPublish = (e: React.FormEvent) => {
+        e.preventDefault();
+        ytPublishForm.post('/publishing/youtube/publish', {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                setYtModalPub(null);
+            },
+            onError: (errs) => {
+                const firstErr = Object.values(errs)[0];
+                if (firstErr) {
+                    toastError('Validasi Publikasi YouTube', firstErr);
+                }
+            },
+        });
+    };
+
+    const handleCancelYtSchedule = (scheduleId: string) => {
+        setCancellingScheduleId(scheduleId);
+        router.delete(`/publishing/youtube/schedules/${scheduleId}`, {
+            preserveScroll: true,
+            onFinish: () => setCancellingScheduleId(null),
+        });
+    };
+
     const toggleCaptionExpand = (id: string) => {
         setExpandedCaptions((prev) => ({ ...prev, [id]: !prev[id] }));
     };
@@ -220,9 +328,17 @@ export default function PublishingIndex({
         });
     }, [pubs, platformFilter, searchQuery]);
 
-    const activeSchedules = useMemo(() => {
+    const activeIgSchedules = useMemo(() => {
         return igSchedules.filter((s) => ['queued', 'processing', 'failed'].includes(s.status));
     }, [igSchedules]);
+
+    const activeYtSchedules = useMemo(() => {
+        return ytSchedules.filter((s) =>
+            ['queued', 'uploading', 'scheduled_on_youtube', 'failed'].includes(s.status)
+        );
+    }, [ytSchedules]);
+
+    const totalActiveSchedules = activeIgSchedules.length + activeYtSchedules.length;
 
     const dueTodayCount = useMemo(
         () =>
@@ -346,6 +462,8 @@ export default function PublishingIndex({
 
     const isIgConnected = Boolean(instagramSettings?.connected || props.instagramStatus?.connected);
     const igUsername = instagramSettings?.username || props.instagramStatus?.username || 'instagram';
+    const isYtConnected = Boolean(youtubeSettings?.connected || props.youtubeStatus?.connected);
+    const ytChannelTitle = youtubeSettings?.channelTitle || props.youtubeStatus?.channelTitle || 'YouTube';
 
     return (
         <AppLayout title="Publishing & Optimization">
@@ -466,10 +584,10 @@ export default function PublishingIndex({
                     </div>
                     <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
                         <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] block">
-                            Jadwal auto-publish IG
+                            Jadwal auto-publish
                         </span>
                         <span className="sparc-code-id tabular-nums text-2xl font-bold text-[var(--md-sys-color-primary)] mt-1 block">
-                            {activeSchedules.length}
+                            {totalActiveSchedules}
                         </span>
                     </div>
                     <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)]">
@@ -493,8 +611,8 @@ export default function PublishingIndex({
                             },
                             {
                                 id: 'schedules',
-                                label: 'Jadwal Auto-Publish IG',
-                                count: activeSchedules.length,
+                                label: 'Jadwal Auto-Publish',
+                                count: totalActiveSchedules,
                             },
                             {
                                 id: 'published',
@@ -517,6 +635,7 @@ export default function PublishingIndex({
                             <option value="instagram">Instagram</option>
                             <option value="tiktok">TikTok</option>
                             <option value="youtube">YouTube</option>
+                            <option value="facebook">Facebook</option>
                             <option value="website">Website Resmi</option>
                             <option value="whatsapp">WhatsApp Broadcast</option>
                         </select>
@@ -778,6 +897,74 @@ export default function PublishingIndex({
                                             );
                                         })()}
 
+                                        {/* Active YouTube Schedule Status Banner */}
+                                        {pub.platform === 'youtube' && (() => {
+                                            const activeYtSched = ytSchedules.find(
+                                                (s) =>
+                                                    (s.publicationSlotId === pub.id ||
+                                                        (pub.contentItemId &&
+                                                            s.contentItemId ===
+                                                                pub.contentItemId.replace(/^ci-/, ''))) &&
+                                                    ['queued', 'uploading', 'scheduled_on_youtube', 'failed'].includes(s.status)
+                                            );
+                                            if (!activeYtSched) {
+                                                return null;
+                                            }
+                                            return (
+                                                <div
+                                                    className={`p-3 rounded-lg text-xs flex flex-wrap items-center justify-between gap-2 ${
+                                                        activeYtSched.status === 'failed'
+                                                            ? 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
+                                                            : 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                                                    }`}
+                                                >
+                                                    <div className="space-y-0.5 min-w-0">
+                                                        <div className="flex flex-wrap items-center gap-2 font-semibold tabular-nums">
+                                                            <YoutubeIcon className="w-3.5 h-3.5 shrink-0" />
+                                                            <span>
+                                                                {activeYtSched.status === 'queued'
+                                                                    ? `Antrean Upload YouTube (${activeYtSched.videoType}): ${activeYtSched.scheduledAt || '-'} WIB`
+                                                                    : activeYtSched.status === 'uploading'
+                                                                      ? `Sedang Mengunggah ke YouTube (${activeYtSched.videoType})...`
+                                                                      : activeYtSched.status === 'scheduled_on_youtube'
+                                                                        ? `Terjadwal Native publishAt di YouTube: ${activeYtSched.scheduledAt || '-'} WIB`
+                                                                        : `Upload YouTube Gagal (${activeYtSched.videoType})`}
+                                                            </span>
+                                                        </div>
+                                                        {activeYtSched.errorMessage && (
+                                                            <p className="text-xs opacity-90">
+                                                                {activeYtSched.errorMessage}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                    <div className="flex items-center gap-2 shrink-0">
+                                                        {safeExternalHref(activeYtSched.permalink) && (
+                                                            <a
+                                                                href={safeExternalHref(activeYtSched.permalink) ?? undefined}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                className="inline-flex items-center gap-1 font-semibold underline"
+                                                            >
+                                                                Buka di YouTube <ExternalLink className="w-3 h-3" />
+                                                            </a>
+                                                        )}
+                                                        {can?.managePublishing && (
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="ghost"
+                                                                isLoading={cancellingScheduleId === activeYtSched.id}
+                                                                icon={<XCircle className="w-3.5 h-3.5" />}
+                                                                onClick={() => handleCancelYtSchedule(activeYtSched.id)}
+                                                            >
+                                                                Batalkan Jadwal
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
+
                                         {/* Execution Gate Area */}
                                         {can?.managePublishing && (
                                             <div className="pt-3 border-t border-[var(--md-sys-color-outline-variant)]/60 space-y-2.5">
@@ -809,7 +996,7 @@ export default function PublishingIndex({
                                                             aria-label={`URL bukti tayang ${pub.contentId}`}
                                                             placeholder={
                                                                 allReady
-                                                                    ? 'Opsi B: Tempel URL postingan tayang resmi (https://instagram.com/p/... atau tiktok.com/...)'
+                                                                    ? 'Opsi B: Tempel URL postingan tayang resmi (https://instagram.com/p/..., youtube.com/watch?v=...)'
                                                                     : 'Selesaikan QC untuk mengaktifkan input URL bukti tayang'
                                                             }
                                                             disabled={!allReady}
@@ -838,9 +1025,26 @@ export default function PublishingIndex({
                                                                 Direct Publish / Jadwal IG
                                                             </Button>
                                                         )}
+                                                        {pub.platform === 'youtube' && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="primary"
+                                                                size="md"
+                                                                disabled={!allReady}
+                                                                title="Unggah langsung atau jadwalkan native publishAt via YouTube Data API"
+                                                                icon={<YoutubeIcon className="w-4 h-4" />}
+                                                                onClick={() => openYtPublishModal(pub)}
+                                                            >
+                                                                Direct Upload / Jadwal YT
+                                                            </Button>
+                                                        )}
                                                         <Button
                                                             type="submit"
-                                                            variant={pub.platform === 'instagram' ? 'outline' : 'primary'}
+                                                            variant={
+                                                                pub.platform === 'instagram' || pub.platform === 'youtube'
+                                                                    ? 'outline'
+                                                                    : 'primary'
+                                                            }
                                                             size="md"
                                                             disabled={!allReady}
                                                             isLoading={publishingId === pub.id}
@@ -859,34 +1063,109 @@ export default function PublishingIndex({
                     </div>
                 )}
 
-                {/* TAB 2: SCHEDULED INSTAGRAM QUEUE */}
+                {/* TAB 2: SCHEDULED AUTO-PUBLISH QUEUE (INSTAGRAM & YOUTUBE) */}
                 {activeTab === 'schedules' && (
                     <div className="space-y-4">
                         <div className="p-4 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] flex items-center justify-between gap-3 text-xs">
                             <div className="flex items-center gap-2">
                                 <CalendarClock className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0" />
                                 <span>
-                                    Scheduler otomatis berjalan setiap <strong>1 menit</strong> via command <code>instagram:process-scheduled</code>.
+                                    Scheduler otomatis berjalan via <code>instagram:process-scheduled</code> (1 menit) dan{' '}
+                                    <code>youtube:process-scheduled</code> (5 menit).
                                 </span>
                             </div>
                             <span className="font-semibold text-[var(--md-sys-color-primary)] tabular-nums">
-                                {activeSchedules.length} Antrean Aktif
+                                {totalActiveSchedules} Antrean Aktif
                             </span>
                         </div>
 
-                        {activeSchedules.length === 0 ? (
+                        {totalActiveSchedules === 0 ? (
                             <div className="p-12 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-center space-y-2">
                                 <CalendarClock className="w-9 h-9 text-[var(--md-sys-color-on-surface-muted)] mx-auto" />
                                 <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                                    Tidak ada jadwal Auto-Publish Instagram aktif
+                                    Tidak ada jadwal Auto-Publish Instagram atau YouTube aktif
                                 </p>
                                 <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                                    Buka antrean pra-publikasi di atas dan gunakan tombol <strong>Direct Publish / Jadwal IG</strong> untuk menjadwalkan penayangan otomatis.
+                                    Buka antrean pra-publikasi di atas dan gunakan tombol <strong>Direct Publish / Jadwal IG</strong> atau{' '}
+                                    <strong>Direct Upload / Jadwal YT</strong> untuk menjadwalkan penayangan otomatis.
                                 </p>
                             </div>
                         ) : (
                             <div className="space-y-3">
-                                {activeSchedules.map((sched) => (
+                                {activeYtSchedules.map((sched) => (
+                                    <div
+                                        key={`yt-${sched.id}`}
+                                        className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                    >
+                                        <div className="space-y-1 min-w-0">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]">
+                                                    <YoutubeIcon className="w-3 h-3" /> YouTube
+                                                </span>
+                                                {sched.contentCode && <ContentIdBadge contentId={sched.contentCode} />}
+                                                <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                                                    {sched.videoType} • {sched.privacyStatus}
+                                                </span>
+                                                <span
+                                                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                                        sched.status === 'failed'
+                                                            ? 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
+                                                            : sched.status === 'uploading'
+                                                              ? 'bg-[var(--md-sys-color-info-container)] text-[var(--md-sys-color-on-info-container)]'
+                                                              : 'bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]'
+                                                    }`}
+                                                >
+                                                    {sched.status === 'queued'
+                                                        ? 'Menunggu Jam Upload'
+                                                        : sched.status === 'uploading'
+                                                          ? 'Mengunggah ke YouTube'
+                                                          : sched.status === 'scheduled_on_youtube'
+                                                            ? 'Terjadwal Native publishAt'
+                                                            : 'Upload Gagal'}
+                                                </span>
+                                            </div>
+                                            <h4 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] truncate">
+                                                {sched.title || sched.contentTitle || `Publikasi #${sched.publicationSlotId}`}
+                                            </h4>
+                                            <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] flex items-center gap-1.5 tabular-nums">
+                                                <Clock className="w-3.5 h-3.5" />
+                                                Waktu Tayang: <strong>{sched.scheduledAt || '-'} WIB</strong>
+                                            </p>
+                                            {sched.errorMessage && (
+                                                <p className="text-xs text-[var(--md-sys-color-error)] font-medium pt-1">
+                                                    Penyebab: {sched.errorMessage}
+                                                </p>
+                                            )}
+                                        </div>
+
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            {safeExternalHref(sched.permalink) && (
+                                                <a
+                                                    href={safeExternalHref(sched.permalink) ?? undefined}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none"
+                                                >
+                                                    Buka di YouTube <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                                                </a>
+                                            )}
+                                            {can?.managePublishing && (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    isLoading={cancellingScheduleId === sched.id}
+                                                    icon={<XCircle className="w-3.5 h-3.5" />}
+                                                    onClick={() => handleCancelYtSchedule(sched.id)}
+                                                >
+                                                    Batalkan Jadwal
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+
+                                {activeIgSchedules.map((sched) => (
                                     <div
                                         key={sched.id}
                                         className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -1083,6 +1362,7 @@ export default function PublishingIndex({
                             <option value="instagram">Instagram</option>
                             <option value="tiktok">TikTok</option>
                             <option value="youtube">YouTube</option>
+                            <option value="facebook">Facebook</option>
                             <option value="website">Website Resmi</option>
                             <option value="whatsapp">WhatsApp Broadcast</option>
                         </Select>
@@ -1408,6 +1688,316 @@ export default function PublishingIndex({
                             {igPublishForm.data.publish_mode === 'scheduled'
                                 ? 'Simpan Jadwal Auto-Publish'
                                 : 'Publish Sekarang ke Instagram'}
+                        </Button>
+                    </div>
+                </form>
+            </Modal>
+
+            {/* Direct Upload & Native Schedule YouTube Modal */}
+            <Modal
+                isOpen={Boolean(ytModalPub)}
+                onClose={() => setYtModalPub(null)}
+                title="Direct Upload & Jadwalkan YouTube"
+                description={
+                    ytModalPub
+                        ? `${ytModalPub.contentId}: ${ytModalPub.title}`
+                        : `Unggah video atau Shorts ke ${ytChannelTitle} via YouTube Data API v3`
+                }
+                maxWidth="xl"
+            >
+                <form onSubmit={handleSubmitYtPublish} className="space-y-4" noValidate>
+                    {!isYtConnected && (
+                        <div className="p-3 rounded-lg bg-[var(--md-sys-color-tertiary-container)] text-xs text-[var(--md-sys-color-on-tertiary-container)] flex items-center justify-between gap-2">
+                            <span>
+                                Kanal YouTube belum terhubung. Hubungkan akun Google / YouTube Studio terlebih dahulu atau simpan ke antrean lokal.
+                            </span>
+                            {can?.manageSettings && (
+                                <Link
+                                    href="/settings"
+                                    className="font-semibold underline shrink-0 rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none"
+                                >
+                                    Pengaturan
+                                </Link>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Video Format Toggle */}
+                    <div className="space-y-1.5">
+                        <label className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                            Format Video YouTube
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                            {(
+                                [
+                                    { id: 'VIDEO', label: 'Video Panjang (16:9)', sub: 'Resumable Upload Reguler' },
+                                    { id: 'SHORTS', label: 'YouTube Shorts (9:16)', sub: 'Vertikal <= 60 detik + #Shorts' },
+                                ] as const
+                            ).map((fmt) => {
+                                const active = ytPublishForm.data.video_type === fmt.id;
+                                return (
+                                    <button
+                                        key={fmt.id}
+                                        type="button"
+                                        onClick={() => ytPublishForm.setData('video_type', fmt.id)}
+                                        className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1 focus-visible:transition-none ${
+                                            active
+                                                ? 'bg-[var(--md-sys-color-primary-container)]/50 border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-surface)]'
+                                                : 'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface-variant)]'
+                                        }`}
+                                    >
+                                        <div className="flex items-center gap-1.5 text-xs font-semibold">
+                                            <YoutubeIcon className="w-3.5 h-3.5 text-[var(--md-sys-color-error)]" />
+                                            <span>{fmt.label}</span>
+                                        </div>
+                                        <span className="text-[11px] opacity-80 block mt-0.5">{fmt.sub}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    {/* Execution Mode */}
+                    <div className="space-y-2">
+                        <label className="block text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                            Mode Eksekusi Penayangan
+                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="Mode penayangan YouTube">
+                            <label
+                                className={`p-3 rounded-lg border text-left cursor-pointer transition-colors active:scale-[0.98] focus-within:ring-2 focus-within:ring-[var(--md-sys-color-primary)] focus-within:ring-offset-1 ${
+                                    ytPublishForm.data.publish_mode === 'immediate'
+                                        ? 'bg-[var(--md-sys-color-secondary-container)]/50 border-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-surface)]'
+                                        : 'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)]'
+                                }`}
+                            >
+                                <input
+                                    type="radio"
+                                    name="yt_publish_mode"
+                                    value="immediate"
+                                    checked={ytPublishForm.data.publish_mode === 'immediate'}
+                                    onChange={() => ytPublishForm.setData('publish_mode', 'immediate')}
+                                    className="sr-only"
+                                />
+                                <div className="text-xs font-semibold flex items-center gap-1.5">
+                                    <Send className="w-3.5 h-3.5 text-[var(--md-sys-color-secondary)] shrink-0" />
+                                    <span>Upload &amp; Tayang Sekarang</span>
+                                </div>
+                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
+                                    Resumable upload ke YouTube detik ini dan simpan tautan video.
+                                </p>
+                            </label>
+
+                            <label
+                                className={`p-3 rounded-lg border text-left cursor-pointer transition-colors active:scale-[0.98] focus-within:ring-2 focus-within:ring-[var(--md-sys-color-primary)] focus-within:ring-offset-1 ${
+                                    ytPublishForm.data.publish_mode === 'scheduled'
+                                        ? 'bg-[var(--md-sys-color-primary-container)]/50 border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-surface)]'
+                                        : 'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)]'
+                                }`}
+                            >
+                                <input
+                                    type="radio"
+                                    name="yt_publish_mode"
+                                    value="scheduled"
+                                    checked={ytPublishForm.data.publish_mode === 'scheduled'}
+                                    onChange={() => ytPublishForm.setData('publish_mode', 'scheduled')}
+                                    className="sr-only"
+                                />
+                                <div className="text-xs font-semibold flex items-center gap-1.5">
+                                    <CalendarClock className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)] shrink-0" />
+                                    <span>Jadwalkan Native publishAt</span>
+                                </div>
+                                <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
+                                    Video diunggah sebagai Private lalu ditayangkan otomatis oleh YouTube.
+                                </p>
+                            </label>
+                        </div>
+
+                        {ytPublishForm.data.publish_mode === 'scheduled' && (
+                            <div className="p-3 rounded-lg bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]">
+                                <Input
+                                    type="datetime-local"
+                                    label="Waktu Tayang YouTube (WIB)"
+                                    required
+                                    value={ytPublishForm.data.scheduled_at}
+                                    onChange={(e) => ytPublishForm.setData('scheduled_at', e.target.value)}
+                                    error={ytPublishForm.errors.scheduled_at}
+                                />
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Metadata Video */}
+                    <div className="space-y-3">
+                        <div className="space-y-1">
+                            <div className="flex items-center justify-between text-xs">
+                                <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                                    Judul Video (Maks. 100 Karakter)
+                                </span>
+                                <span className="sparc-code-id tabular-nums text-[var(--md-sys-color-on-surface-muted)]">
+                                    {ytPublishForm.data.title.length}/100
+                                </span>
+                            </div>
+                            <Input
+                                value={ytPublishForm.data.title}
+                                maxLength={100}
+                                required
+                                onChange={(e) => ytPublishForm.setData('title', e.target.value)}
+                                error={ytPublishForm.errors.title}
+                            />
+                        </div>
+
+                        <Textarea
+                            label="Deskripsi Video (Maks. 5.000 Karakter)"
+                            rows={4}
+                            value={ytPublishForm.data.description}
+                            onChange={(e) => ytPublishForm.setData('description', e.target.value)}
+                            error={ytPublishForm.errors.description}
+                        />
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <Input
+                                label="Tags (Pisahkan Koma)"
+                                placeholder="humas, sparc, layanan"
+                                value={ytPublishForm.data.tags}
+                                onChange={(e) => ytPublishForm.setData('tags', e.target.value)}
+                            />
+                            <Select
+                                label="Kategori YouTube"
+                                value={ytPublishForm.data.category_id}
+                                onChange={(e) => ytPublishForm.setData('category_id', e.target.value)}
+                            >
+                                <option value="22">People &amp; Blogs</option>
+                                <option value="27">Education</option>
+                                <option value="28">Science &amp; Technology</option>
+                                <option value="25">News &amp; Politics</option>
+                                <option value="24">Entertainment</option>
+                            </Select>
+                            <Select
+                                label="Privasi Video"
+                                value={ytPublishForm.data.privacy_status}
+                                onChange={(e) =>
+                                    ytPublishForm.setData(
+                                        'privacy_status',
+                                        e.target.value as 'public' | 'unlisted' | 'private'
+                                    )
+                                }
+                            >
+                                <option value="public">Public</option>
+                                <option value="unlisted">Unlisted</option>
+                                <option value="private">Private</option>
+                            </Select>
+                        </div>
+
+                        <label className="flex items-center gap-2 text-xs font-medium text-[var(--md-sys-color-on-surface)] cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={ytPublishForm.data.made_for_kids}
+                                onChange={(e) => ytPublishForm.setData('made_for_kids', e.target.checked)}
+                                className="rounded border-[var(--md-sys-color-outline)]"
+                            />
+                            Video ini dibuat khusus untuk anak-anak (COPPA)
+                        </label>
+                    </div>
+
+                    {/* Video Source */}
+                    <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] flex items-center gap-1.5">
+                                <Upload className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
+                                Berkas Video &amp; Thumbnail Kustom
+                            </span>
+                            <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
+                                Streaming 8 MiB Chunk
+                            </span>
+                        </div>
+
+                        <div className="space-y-1">
+                            <label className="block text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                Unggah File Video (MP4/MOV/WebM, maks. 512 MB via form)
+                            </label>
+                            <input
+                                type="file"
+                                accept="video/mp4,video/quicktime,video/webm,video/x-msvideo,video/x-matroska"
+                                onChange={(e) => {
+                                    const file = e.target.files?.[0] ?? null;
+                                    ytPublishForm.setData('video_file', file);
+                                }}
+                                className="w-full text-xs rounded-lg file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[var(--md-sys-color-primary-filled)] file:text-[var(--md-sys-color-on-primary)] hover:file:opacity-90 cursor-pointer"
+                            />
+                            {ytPublishForm.data.video_file && (
+                                <p className="text-xs text-[var(--md-sys-color-secondary)] font-semibold">
+                                    Video dipilih: {ytPublishForm.data.video_file.name}
+                                </p>
+                            )}
+                            {ytPublishForm.progress && (
+                                <div className="w-full h-2 rounded-full bg-[var(--md-sys-color-surface-container-highest)] overflow-hidden mt-1">
+                                    <div
+                                        className="h-full bg-[var(--md-sys-color-primary)]"
+                                        style={{ width: `${ytPublishForm.progress.percentage ?? 0}%` }}
+                                    />
+                                </div>
+                            )}
+                        </div>
+
+                        <Input
+                            label="Atau URL Video HTTPS Publik (jika tidak upload lokal)"
+                            placeholder="https://cdn.instansi.go.id/video-resmi.mp4"
+                            value={ytPublishForm.data.video_url}
+                            onChange={(e) => ytPublishForm.setData('video_url', e.target.value)}
+                            error={ytPublishForm.errors.video_url || ytPublishForm.errors.video_file}
+                        />
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-[var(--md-sys-color-outline-variant)]/60">
+                            <div className="space-y-1">
+                                <label className="block text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                    Thumbnail Kustom (Opsional, JPG/PNG maks. 2 MB)
+                                </label>
+                                <input
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp"
+                                    onChange={(e) => {
+                                        const thumb = e.target.files?.[0] ?? null;
+                                        ytPublishForm.setData('thumbnail_file', thumb);
+                                    }}
+                                    className="w-full text-xs rounded-lg file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[var(--md-sys-color-surface-container-high)] file:text-[var(--md-sys-color-on-surface)] cursor-pointer"
+                                />
+                            </div>
+                            <Input
+                                label="Atau URL Thumbnail HTTPS (Opsional)"
+                                placeholder="https://cdn.instansi.go.id/thumb.jpg"
+                                value={ytPublishForm.data.thumbnail_url}
+                                onChange={(e) => ytPublishForm.setData('thumbnail_url', e.target.value)}
+                                error={ytPublishForm.errors.thumbnail_url || ytPublishForm.errors.thumbnail_file}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-[var(--md-sys-color-outline-variant)] flex items-center justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="md"
+                            disabled={ytPublishForm.processing}
+                            onClick={() => setYtModalPub(null)}
+                        >
+                            Batal
+                        </Button>
+                        <Button
+                            type="submit"
+                            variant="primary"
+                            size="md"
+                            isLoading={ytPublishForm.processing}
+                            icon={
+                                ytPublishForm.data.publish_mode === 'scheduled' ? (
+                                    <CalendarClock className="w-4 h-4" />
+                                ) : (
+                                    <Upload className="w-4 h-4" />
+                                )
+                            }
+                        >
+                            {ytPublishForm.data.publish_mode === 'scheduled'
+                                ? 'Jadwalkan di YouTube'
+                                : 'Upload Sekarang ke YouTube'}
                         </Button>
                     </div>
                 </form>

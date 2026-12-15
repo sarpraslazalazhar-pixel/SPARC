@@ -4,10 +4,12 @@ use App\Http\Controllers\WorkspaceV3Controller;
 use App\Jobs\GenerateStrategyDigestJob;
 use App\Jobs\RefreshTrendsJob;
 use App\Models\InstagramSchedule;
+use App\Models\YouTubeSchedule;
 use App\Services\ContentAnalyzerService;
 use App\Services\HaloApuClientService;
 use App\Services\InstagramGraphService;
 use App\Services\TrendFinderService;
+use App\Services\YouTubeApiService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -187,6 +189,139 @@ Schedule::command('instagram:sync-metrics')->everyThirtyMinutes()->withoutOverla
 Schedule::command('instagram:refresh-token')->dailyAt('02:00')->withoutOverlapping();
 Schedule::command('haloapu:sync-tickets')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('trends:refresh')->dailyAt('05:00')->withoutOverlapping();
+
+Artisan::command('youtube:sync-metrics', function (YouTubeApiService $service): int {
+    if (! $service->isConfigured()) {
+        $this->warn('YouTube OAuth belum dikonfigurasi, sinkronisasi dilewati.');
+
+        return 0;
+    }
+
+    $result = $service->syncVideosBatch(50, 'smart');
+    if (! ($result['success'] ?? false)) {
+        $this->error($result['error'] ?? 'Terjadi kesalahan saat sinkronisasi video YouTube.');
+
+        return 1;
+    }
+
+    $service->syncVideoAnalyticsBatch(50);
+    $service->syncChannelProfileAndAnalytics(28);
+
+    $this->info(sprintf(
+        'Berhasil menyinkronkan %d video YouTube (%d video baru diimpor).',
+        $result['synced_count'],
+        $result['imported_count'] ?? 0
+    ));
+
+    return 0;
+})->purpose('Sinkronisasi metrik performa, watch time, dan profil channel YouTube');
+
+Artisan::command('youtube:sync-archive', function (YouTubeApiService $service): int {
+    if (! $service->isConfigured()) {
+        $this->warn('YouTube OAuth belum dikonfigurasi, sinkronisasi arsip dilewati.');
+
+        return 0;
+    }
+
+    $totalSynced = 0;
+    $totalImported = 0;
+    $cursor = null;
+    $batches = 0;
+
+    do {
+        $batches++;
+        $res = $service->syncVideosBatch(50, 'archive', $cursor, $batches === 1);
+        if (! ($res['success'] ?? false)) {
+            $this->error($res['error'] ?? 'Gagal menarik arsip video YouTube.');
+
+            return 1;
+        }
+        $totalSynced += (int) ($res['synced_count'] ?? 0);
+        $totalImported += (int) ($res['imported_count'] ?? 0);
+        $cursor = $res['next_cursor'] ?? null;
+    } while (! empty($res['has_more']) && $batches < 100);
+
+    $this->info(sprintf(
+        'Arsip YouTube selesai: %d video diperbarui (%d video baru diimpor).',
+        $totalSynced,
+        $totalImported
+    ));
+
+    return 0;
+})->purpose('Tarik seluruh arsip video YouTube ke database secara bertahap');
+
+Artisan::command('youtube:process-scheduled', function (YouTubeApiService $service): int {
+    if (! Schema::hasTable('youtube_schedules')) {
+        return 0;
+    }
+
+    $dueQueued = YouTubeSchedule::query()
+        ->where('status', 'queued')
+        ->where(function ($q): void {
+            $q->whereNull('scheduled_at')
+                ->orWhere('scheduled_at', '<=', now());
+        })
+        ->orderBy('scheduled_at')
+        ->limit(10)
+        ->get();
+
+    $published = 0;
+    $failed = 0;
+
+    if ($dueQueued->isNotEmpty()) {
+        if (! $service->isConfigured()) {
+            $this->warn('YouTube OAuth belum dikonfigurasi.');
+
+            return 1;
+        }
+
+        foreach ($dueQueued as $schedule) {
+            $res = $service->publishSchedule($schedule);
+            if ($res['success'] ?? false) {
+                $published++;
+            } else {
+                $failed++;
+            }
+        }
+    }
+
+    $reconciled = $service->reconcileScheduledVideos();
+    $published += $reconciled['published'];
+    $failed += $reconciled['failed'];
+
+    $this->info(sprintf(
+        'Auto-Publish YouTube: %d tayang, %d menunggu jadwal native, %d gagal.',
+        $published,
+        $reconciled['pending'],
+        $failed
+    ));
+
+    return 0;
+})->purpose('Eksekusi antrean upload & rekonsiliasi video terjadwal YouTube');
+
+Artisan::command('youtube:refresh-token', function (YouTubeApiService $service): int {
+    if (! $service->isConfigured()) {
+        $this->warn('YouTube OAuth belum dikonfigurasi.');
+
+        return 0;
+    }
+
+    $res = $service->refreshAccessToken();
+    if (! ($res['success'] ?? false)) {
+        $this->warn($res['error'] ?? 'Access token YouTube belum dapat diperbarui.');
+
+        return 0;
+    }
+
+    $service->inspectTokenScopes($res['access_token'] ?? null);
+    $this->info('Access token Google OAuth YouTube berhasil diperbarui.');
+
+    return 0;
+})->purpose('Verifikasi dan perbarui access token Google OAuth YouTube');
+
+Schedule::command('youtube:process-scheduled')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('youtube:sync-metrics')->hourly()->withoutOverlapping();
+Schedule::command('youtube:refresh-token')->dailyAt('02:15')->withoutOverlapping();
 
 Artisan::command('ai:strategy-digest', function (ContentAnalyzerService $analyzer): int {
     if (! $analyzer->isConfigured()) {

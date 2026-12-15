@@ -299,7 +299,7 @@ export default function IntegrationsIndex({
                             )}
                         </div>
 
-                        <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-[var(--md-sys-color-outline-variant)]/60">
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-[var(--md-sys-color-outline-variant)]/60">
                             {/* AI Generator */}
                             <div className="p-4 sm:p-5 space-y-2">
                                 <div className="flex items-center justify-between gap-2">
@@ -379,6 +379,36 @@ export default function IntegrationsIndex({
                                     </span>
                                     <span className="tabular-nums">
                                         Sync: {formatSyncTimeLabel(systemIntegrations.instagram.lastSyncedAt)}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* YouTube Data & Analytics API */}
+                            <div className="p-4 sm:p-5 space-y-2">
+                                <div className="flex items-center justify-between gap-2">
+                                    <h3 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                                        YouTube Data &amp; Analytics
+                                    </h3>
+                                    <Badge variant={systemIntegrations.youtube?.isConnected ? 'success' : 'neutral'} className="whitespace-nowrap shrink-0">
+                                        {systemIntegrations.youtube?.isConnected ? 'Terhubung' : 'Belum Terhubung'}
+                                    </Badge>
+                                </div>
+                                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] truncate">
+                                    {systemIntegrations.youtube?.isConnected
+                                        ? `${systemIntegrations.youtube.channelTitle || 'Channel YouTube'}${systemIntegrations.youtube.customUrl ? ` (${systemIntegrations.youtube.customUrl})` : ''}`
+                                        : 'Belum ada channel YouTube tertaut'}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <KeyRound className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                        <span>
+                                            {systemIntegrations.youtube?.hasRefreshToken
+                                                ? 'OAuth Auto-Refresh aktif'
+                                                : systemIntegrations.youtube?.tokenStatus || 'Belum terotorisasi'}
+                                        </span>
+                                    </span>
+                                    <span className="tabular-nums">
+                                        Sync: {formatSyncTimeLabel(systemIntegrations.youtube?.lastSyncedAt)}
                                     </span>
                                 </div>
                             </div>

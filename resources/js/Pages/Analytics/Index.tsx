@@ -29,6 +29,8 @@ export default function AnalyticsIndex({
     sessionMetrics = [],
     instagramSettings,
     archiveSyncState,
+    youtubeSettings,
+    youtubeArchiveSyncState,
     reportSummary,
     filters,
 }: AnalyticsPageProps) {
@@ -70,6 +72,8 @@ export default function AnalyticsIndex({
             pageTitle="Performance Report"
             instagramSettings={instagramSettings}
             archiveSyncState={archiveSyncState}
+            youtubeSettings={youtubeSettings}
+            youtubeArchiveSyncState={youtubeArchiveSyncState}
             reportSummary={reportSummary}
             filters={filters}
             basePath="/analytics"

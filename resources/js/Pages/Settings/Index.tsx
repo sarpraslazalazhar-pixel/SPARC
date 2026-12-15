@@ -25,6 +25,7 @@ import { Input } from '@/Components/UI/Input';
 import { AiProviderCard } from '@/Components/AiProviderCard';
 import { BrandProfileCard } from '@/Components/BrandProfileCard';
 import { SecretInput } from '@/Components/Integrations/SecretInput';
+import { YouTubeSettingsCard } from '@/Components/Settings/YouTubeSettingsCard';
 import { PillarManager } from '@/Components/PillarManager';
 import { PlatformChip } from '@/Components/UI/Semantics';
 import { useToast } from '@/Components/UI/Toast';
@@ -1109,6 +1110,8 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                             </details>
                         )}
                     </div>
+
+                    <YouTubeSettingsCard youtube={settings.youtube} />
                 </div>
             </div>
 

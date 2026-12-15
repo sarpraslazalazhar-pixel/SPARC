@@ -77,7 +77,7 @@ export type UserRoleKey = SystemRoleKey | (string & {});
 
 
 export const FORMAT_GROUPS: Record<'reels' | 'feed' | 'carousel', string[]> = {
-    reels: ['reels', 'reels_shorts', 'video_reels', 'video_short', 'video'],
+    reels: ['reels', 'reels_shorts', 'video_reels', 'video_short', 'video', 'video_long', 'shorts'],
     carousel: ['carousel', 'carousel_feed'],
     feed: ['feed', 'single', 'single_image', 'single_feed'],
 };
@@ -320,9 +320,11 @@ export const PlatformChip: React.FC<{
                 ? 'Feed'
                 : format === 'video_long'
                   ? 'Video'
-                  : format === 'artikel'
-                    ? 'Artikel'
-                    : format
+                  : format === 'shorts'
+                    ? 'Shorts'
+                    : format === 'artikel'
+                      ? 'Artikel'
+                      : format
         : null;
 
     return (
