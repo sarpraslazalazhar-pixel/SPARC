@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
+import { Modal } from '@/Components/UI/Modal';
+import { AvatarCropper, MAX_AVATAR_SOURCE_BYTES } from '@/Components/Profile/AvatarCropper';
 import { ROLE_META, RoleBadge, type SystemRoleKey, type UserRoleKey } from '@/Components/UI/Semantics';
 import { ThemeSegmentedControl } from '@/Components/UI/ThemeSwitcher';
 import { useToast } from '@/Components/UI/Toast';
@@ -76,8 +78,6 @@ interface ProfileModalProps {
     user: ProfileModalUser;
     initialTab?: ProfileTabKey;
 }
-
-const MAX_AVATAR_BYTES = 3 * 1024 * 1024; // Matches backend ProfileController max:3072 (3 MB)
 
 const PROFILE_TABS: Array<{
     id: ProfileTabKey;
@@ -171,6 +171,7 @@ export const ProfileAccountWorkspace: React.FC<ProfileAccountWorkspaceProps> = (
     const [activeTab, setActiveTab] = useState<ProfileTabKey>(initialTab);
     const [tabDirection, setTabDirection] = useState<1 | -1>(1);
     const [uploadingAvatar, setUploadingAvatar] = useState(false);
+    const [cropFile, setCropFile] = useState<File | null>(null);
     const [showPasswords, setShowPasswords] = useState(false);
     const [justSavedTab, setJustSavedTab] = useState<ProfileTabKey | null>(null);
     const [browserPermission, setBrowserPermission] = useState<NotificationPermission | 'unsupported'>(() => {
@@ -209,6 +210,7 @@ export const ProfileAccountWorkspace: React.FC<ProfileAccountWorkspaceProps> = (
 
         setActiveTab(initialTab);
         setTabDirection(1);
+        setCropFile(null);
         setShowPasswords(false);
         setJustSavedTab(null);
 
@@ -354,32 +356,42 @@ export const ProfileAccountWorkspace: React.FC<ProfileAccountWorkspaceProps> = (
 
     const handleAvatarSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
         if (!file) {
             return;
         }
 
-        if (file.size > MAX_AVATAR_BYTES) {
-            toastError('Ukuran Terlalu Besar', 'Maksimal ukuran foto profil adalah 3 MB.');
-            if (fileInputRef.current) {
-                fileInputRef.current.value = '';
-            }
+        if (!file.type.startsWith('image/')) {
+            toastError('Format Tidak Didukung', 'Pilih file gambar JPG, PNG, WebP, atau GIF.');
             return;
         }
 
+        if (file.size > MAX_AVATAR_SOURCE_BYTES) {
+            toastError(
+                'Ukuran File Terlalu Besar',
+                'Pilih gambar maksimal 15 MB untuk diatur dan dipotong ke bingkai profil.'
+            );
+            return;
+        }
+
+        setCropFile(file);
+    };
+
+    const handleUploadCroppedAvatar = (croppedFile: File) => {
         setUploadingAvatar(true);
         router.post(
             '/profile/avatar',
             {
-                avatar_file: file,
+                avatar_file: croppedFile,
                 action: 'upload',
             },
             {
                 forceFormData: true,
                 preserveScroll: true,
                 onSuccess: () => {
-                    if (fileInputRef.current) {
-                        fileInputRef.current.value = '';
-                    }
+                    setCropFile(null);
                 },
                 onError: (errors) => {
                     const serverMessage = errors?.avatar_file
@@ -444,11 +456,37 @@ export const ProfileAccountWorkspace: React.FC<ProfileAccountWorkspaceProps> = (
 
     return (
         <div className="flex flex-col min-h-0 flex-1">
+            <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpg,image/jpeg,image/webp,image/gif"
+                className="hidden"
+                onChange={handleAvatarSelect}
+            />
+
             {/* SPARC Brand Accent Strip */}
             <div
                 aria-hidden="true"
                 className="h-1 w-full shrink-0 bg-gradient-to-r from-[var(--sparc-brand-navy)] via-[var(--sparc-brand-blue)] to-[var(--sparc-brand-green)]"
             />
+
+            {mode === 'modal' && cropFile ? (
+                <>
+                    <Dialog.Title className="sr-only">Atur Area Foto Profil</Dialog.Title>
+                    <Dialog.Description className="sr-only">
+                        Geser dan perbesar gambar agar pas di dalam bingkai lingkaran
+                    </Dialog.Description>
+                    <AvatarCropper
+                        file={cropFile}
+                        isUploading={uploadingAvatar}
+                        onCancel={() => setCropFile(null)}
+                        onPickAnother={() => fileInputRef.current?.click()}
+                        onConfirm={handleUploadCroppedAvatar}
+                        onError={toastError}
+                    />
+                </>
+            ) : (
+                <>
 
             {/* Top Account Identity Header */}
             <motion.div
@@ -522,14 +560,6 @@ export const ProfileAccountWorkspace: React.FC<ProfileAccountWorkspaceProps> = (
                                     <Camera className="w-3.5 h-3.5" aria-hidden="true" />
                                 )}
                             </motion.button>
-
-                            <input
-                                ref={fileInputRef}
-                                type="file"
-                                accept="image/png,image/jpg,image/jpeg,image/webp,image/gif"
-                                className="hidden"
-                                onChange={handleAvatarSelect}
-                            />
                         </div>
 
                         {/* Identity Meta */}
@@ -1114,6 +1144,28 @@ export const ProfileAccountWorkspace: React.FC<ProfileAccountWorkspaceProps> = (
                     )}
                 </AnimatePresence>
             </div>
+                </>
+            )}
+
+            {mode === 'page' && (
+                <Modal
+                    isOpen={Boolean(cropFile)}
+                    onClose={() => !uploadingAvatar && setCropFile(null)}
+                    maxWidth="md"
+                    bodyClassName="p-0 sm:p-0 flex flex-col"
+                >
+                    {cropFile && (
+                        <AvatarCropper
+                            file={cropFile}
+                            isUploading={uploadingAvatar}
+                            onCancel={() => setCropFile(null)}
+                            onPickAnother={() => fileInputRef.current?.click()}
+                            onConfirm={handleUploadCroppedAvatar}
+                            onError={toastError}
+                        />
+                    )}
+                </Modal>
+            )}
         </div>
     );
 };
