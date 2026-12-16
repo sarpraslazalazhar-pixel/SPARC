@@ -4,6 +4,7 @@ use App\Http\Controllers\WorkspaceV3Controller;
 use App\Jobs\GenerateStrategyDigestJob;
 use App\Jobs\RefreshTrendsJob;
 use App\Models\InstagramSchedule;
+use App\Models\YouTubeConnection;
 use App\Models\YouTubeSchedule;
 use App\Services\ContentAnalyzerService;
 use App\Services\HaloApuClientService;
@@ -205,7 +206,13 @@ Artisan::command('youtube:sync-metrics', function (YouTubeApiService $service): 
     }
 
     $service->syncVideoAnalyticsBatch(50);
-    $service->syncChannelProfileAndAnalytics(28);
+    $savedInsights = YouTubeConnection::current()->channel_insights ?? [];
+    $savedPreset = is_array($savedInsights) && ! empty($savedInsights['date_preset'])
+        ? (string) $savedInsights['date_preset']
+        : null;
+    $savedFrom = $savedPreset === 'custom' ? ($savedInsights['date_from'] ?? null) : null;
+    $savedTo = $savedPreset === 'custom' ? ($savedInsights['date_to'] ?? null) : null;
+    $service->syncChannelProfileAndAnalytics(28, $savedFrom, $savedTo, $savedPreset);
 
     $this->info(sprintf(
         'Berhasil menyinkronkan %d video YouTube (%d video baru diimpor).',

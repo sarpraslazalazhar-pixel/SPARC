@@ -558,12 +558,113 @@ class YouTubeApiService
     }
 
     /**
-     * Synchronize channel profile statistics and 28-day YouTube Analytics summary + daily series.
+     * Resolve a normalized YouTube Analytics date window from preset or custom `YYYY-MM-DD` range.
+     *
+     * @return array{preset: string, start_date: string, end_date: string, period_days: int, period_label: string, short_label: string}
+     */
+    public static function resolveAnalyticsDateWindow(
+        int $defaultDays = 28,
+        ?string $datePreset = null,
+        ?string $dateFrom = null,
+        ?string $dateTo = null,
+    ): array {
+        $today = now();
+        $todayStr = $today->toDateString();
+        $preset = strtolower(trim((string) $datePreset));
+
+        if ($preset === '' && (($dateFrom !== null && trim($dateFrom) !== '') || ($dateTo !== null && trim($dateTo) !== ''))) {
+            $preset = 'custom';
+        }
+
+        if ($preset === 'custom') {
+            $rawFrom = trim((string) $dateFrom);
+            $rawTo = trim((string) $dateTo);
+            $validFrom = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawFrom) === 1 ? Carbon::parse($rawFrom)->startOfDay() : null;
+            $validTo = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawTo) === 1 ? Carbon::parse($rawTo)->startOfDay() : null;
+
+            if ($validFrom !== null || $validTo !== null) {
+                $end = $validTo ?? $today->copy()->startOfDay();
+                if ($end->greaterThan($today->copy()->startOfDay())) {
+                    $end = $today->copy()->startOfDay();
+                }
+                $start = $validFrom ?? $end->copy()->subDays(max(1, $defaultDays - 1));
+                if ($start->greaterThan($end)) {
+                    [$start, $end] = [$end, $start];
+                }
+                $periodDays = (int) $start->diffInDays($end) + 1;
+                $startFmt = $start->format('d M Y');
+                $endFmt = $end->format('d M Y');
+                $shortFmt = $start->year === $end->year
+                    ? $start->format('d M').' – '.$end->format('d M Y')
+                    : $startFmt.' – '.$endFmt;
+
+                return [
+                    'preset' => 'custom',
+                    'start_date' => $start->toDateString(),
+                    'end_date' => $end->toDateString(),
+                    'period_days' => max(1, $periodDays),
+                    'period_label' => $startFmt === $endFmt ? $startFmt : "{$startFmt} – {$endFmt}",
+                    'short_label' => $startFmt === $endFmt ? $startFmt : $shortFmt,
+                ];
+            }
+
+            $preset = '';
+        }
+
+        if ($preset === '') {
+            $preset = match ($defaultDays) {
+                7 => 'last_7d',
+                90 => 'last_90d',
+                365 => 'last_365d',
+                default => 'last_28d',
+            };
+        }
+
+        if ($preset === 'lifetime') {
+            $start = Carbon::parse('2015-01-01')->startOfDay();
+            $end = $today->copy()->startOfDay();
+
+            return [
+                'preset' => 'lifetime',
+                'start_date' => $start->toDateString(),
+                'end_date' => $todayStr,
+                'period_days' => max(1, (int) $start->diffInDays($end) + 1),
+                'period_label' => 'Semua Waktu',
+                'short_label' => 'Semua Waktu',
+            ];
+        }
+
+        [$days, $periodLabel, $shortLabel, $normalizedPreset] = match ($preset) {
+            'last_7d' => [7, '7 Hari Terakhir', '7 Hari', 'last_7d'],
+            'last_90d' => [90, '90 Hari Terakhir', '90 Hari', 'last_90d'],
+            'last_365d' => [365, '1 Tahun Terakhir', '1 Tahun', 'last_365d'],
+            'last_28d' => [28, '28 Hari Terakhir', '28 Hari', 'last_28d'],
+            default => [max(1, $defaultDays), "{$defaultDays} Hari Terakhir", "{$defaultDays} Hari", 'last_28d'],
+        };
+
+        $startDate = $today->copy()->subDays(max(1, $days - 1))->toDateString();
+
+        return [
+            'preset' => $normalizedPreset,
+            'start_date' => $startDate,
+            'end_date' => $todayStr,
+            'period_days' => $days,
+            'period_label' => $periodLabel,
+            'short_label' => $shortLabel,
+        ];
+    }
+
+    /**
+     * Synchronize channel profile statistics and YouTube Analytics summary + daily series for the selected date window.
      *
      * @return array{success: bool, insights?: array<string, mixed>, warning?: string, error?: string}
      */
-    public function syncChannelProfileAndAnalytics(int $days = 28): array
-    {
+    public function syncChannelProfileAndAnalytics(
+        int $days = 28,
+        ?string $dateFrom = null,
+        ?string $dateTo = null,
+        ?string $datePreset = null,
+    ): array {
         $started = microtime(true);
         $token = $this->ensureValidAccessToken();
 
@@ -623,8 +724,9 @@ class YouTubeApiService
             $caps = self::mapCapabilitiesFromScopes($effectiveScopes);
 
             if ($caps['analytics']) {
-                $endDate = now()->toDateString();
-                $startDate = now()->subDays(max(1, $days - 1))->toDateString();
+                $window = self::resolveAnalyticsDateWindow($days, $datePreset, $dateFrom, $dateTo);
+                $startDate = $window['start_date'];
+                $endDate = $window['end_date'];
 
                 $summaryResp = $this->googleHttp($token)->get(self::ANALYTICS_API_BASE.'/reports', [
                     'ids' => 'channel==MINE',
@@ -642,6 +744,7 @@ class YouTubeApiService
                         'dimensions' => 'day',
                         'metrics' => 'views,estimatedMinutesWatched,likes,comments,shares,subscribersGained',
                         'sort' => 'day',
+                        'maxResults' => max(200, min(2000, $window['period_days'] + 10)),
                     ]);
 
                     $dailyRows = $dailyResp->successful() ? $this->parseAnalyticsKeyedRows($dailyResp->json()) : [];
@@ -670,12 +773,17 @@ class YouTubeApiService
                             'shares' => (int) ($r['shares'] ?? 0),
                             'subscribers_gained' => (int) ($r['subscribersGained'] ?? 0),
                         ], $dailyRows),
-                        'period_days' => $days,
-                        'synced_at' => now()->format('d M Y, H:i').' WIB',
+                        'period_days' => $window['period_days'],
+                        'date_preset' => $window['preset'],
+                        'date_from' => $startDate,
+                        'date_to' => $endDate,
+                        'period_label' => $window['period_label'],
+                        'short_label' => $window['short_label'],
+                        'synced_at' => now()->timezone('Asia/Jakarta')->format('d M Y, H:i').' WIB',
                     ];
                     $updates['channel_insights'] = $insights;
                 } else {
-                    $warning = $this->extractGoogleError($summaryResp->json(), 'Data YouTube Analytics 28 hari belum tersedia.');
+                    $warning = $this->extractGoogleError($summaryResp->json(), 'Data YouTube Analytics untuk periode terpilih belum tersedia.');
                 }
             }
 
@@ -700,12 +808,16 @@ class YouTubeApiService
     }
 
     /**
-     * Synchronize audience demographics (age/gender, top countries) & traffic sources (90 days).
+     * Synchronize audience demographics (age/gender, top countries) & traffic sources for the selected date window.
      *
      * @return array{success: bool, demographics?: array<string, mixed>, traffic_sources?: array<string, mixed>, error?: string}
      */
-    public function syncDemographicsAndTraffic(int $days = 90): array
-    {
+    public function syncDemographicsAndTraffic(
+        int $days = 90,
+        ?string $dateFrom = null,
+        ?string $dateTo = null,
+        ?string $datePreset = null,
+    ): array {
         $started = microtime(true);
         $token = $this->ensureValidAccessToken();
 
@@ -713,8 +825,9 @@ class YouTubeApiService
             return ['success' => false, 'error' => 'Koneksi YouTube belum terotorisasi.'];
         }
 
-        $endDate = now()->toDateString();
-        $startDate = now()->subDays(max(7, $days - 1))->toDateString();
+        $window = self::resolveAnalyticsDateWindow(max(7, $days), $datePreset, $dateFrom, $dateTo);
+        $startDate = $window['start_date'];
+        $endDate = $window['end_date'];
 
         try {
             $ageGenderResp = $this->googleHttp($token)->get(self::ANALYTICS_API_BASE.'/reports', [
@@ -807,19 +920,31 @@ class YouTubeApiService
                 }
             }
 
+            $syncedAtWib = now()->timezone('Asia/Jakarta')->format('d M Y, H:i').' WIB';
+
             $demographicsData = [
                 'age_gender' => $ageGenderMap,
                 'gender_distribution' => $genderTotals,
                 'top_countries' => $topCountries,
                 'has_data' => $ageGenderMap !== [] || $topCountries !== [],
-                'synced_at' => now()->format('d M Y, H:i').' WIB',
+                'date_preset' => $window['preset'],
+                'date_from' => $startDate,
+                'date_to' => $endDate,
+                'period_label' => $window['period_label'],
+                'short_label' => $window['short_label'],
+                'synced_at' => $syncedAtWib,
             ];
 
             $trafficData = [
                 'sources' => $trafficSources,
                 'total_views' => $totalTrafficViews,
                 'has_data' => $trafficSources !== [],
-                'synced_at' => now()->format('d M Y, H:i').' WIB',
+                'date_preset' => $window['preset'],
+                'date_from' => $startDate,
+                'date_to' => $endDate,
+                'period_label' => $window['period_label'],
+                'short_label' => $window['short_label'],
+                'synced_at' => $syncedAtWib,
             ];
 
             YouTubeConnection::current()->update([
@@ -1175,16 +1300,14 @@ class YouTubeApiService
                 $row = $rowsByVideo[$vid] ?? null;
 
                 if ($row === null) {
-                    // Mark watch_time_seconds = 0 so missing analytics for brand-new/zero-view videos do not loop endlessly
-                    if ($item->watch_time_seconds === null) {
-                        $item->update([
-                            'watch_time_seconds' => 0,
-                            'avg_view_duration_seconds' => 0.0,
-                            'subscribers_gained' => $item->subscribers_gained ?? 0,
-                            'metrics_synced_at' => now(),
-                        ]);
-                        $updatedCount++;
-                    }
+                    // Mark watch_time_seconds = 0 and advance metrics_synced_at so zero-view videos do not starve newer videos
+                    $item->update([
+                        'watch_time_seconds' => $item->watch_time_seconds ?? 0,
+                        'avg_view_duration_seconds' => $item->avg_view_duration_seconds ?? 0.0,
+                        'subscribers_gained' => $item->subscribers_gained ?? 0,
+                        'metrics_synced_at' => now(),
+                    ]);
+                    $updatedCount++;
 
                     continue;
                 }

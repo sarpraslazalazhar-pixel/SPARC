@@ -22,6 +22,7 @@ interface YouTubeDashStatus {
         views_28d?: number | null;
         watch_time_hours_28d?: number | null;
         net_subscribers_28d?: number | null;
+        short_label?: string;
     };
 }
 
@@ -119,7 +120,9 @@ export const YouTubeStatusStrip: React.FC<YouTubeStatusStripProps> = ({
                         {ytDash.channelInsights?.views_28d !== undefined &&
                             ytDash.channelInsights.views_28d !== null && (
                                 <span className="inline-flex items-baseline gap-1.5 border-l border-[var(--md-sys-color-outline-variant)]/70 pl-3 text-xs">
-                                    <span className="text-[var(--md-sys-color-on-surface-muted)]">Views 28h</span>
+                                    <span className="text-[var(--md-sys-color-on-surface-muted)]">
+                                        Views ({ytDash.channelInsights.short_label || '28h'})
+                                    </span>
                                     <strong className="tabular-nums font-semibold text-[var(--sparc-brand-blue-ink)]">
                                         {ytDash.channelInsights.views_28d.toLocaleString('id-ID')}
                                     </strong>
@@ -128,7 +131,9 @@ export const YouTubeStatusStrip: React.FC<YouTubeStatusStripProps> = ({
                         {ytDash.channelInsights?.watch_time_hours_28d !== undefined &&
                             ytDash.channelInsights.watch_time_hours_28d !== null && (
                                 <span className="inline-flex items-baseline gap-1.5 border-l border-[var(--md-sys-color-outline-variant)]/70 pl-3 text-xs">
-                                    <span className="text-[var(--md-sys-color-on-surface-muted)]">Watch Time 28h</span>
+                                    <span className="text-[var(--md-sys-color-on-surface-muted)]">
+                                        Watch Time ({ytDash.channelInsights.short_label || '28h'})
+                                    </span>
                                     <strong className="tabular-nums font-semibold text-[var(--sparc-brand-green-ink)]">
                                         {ytDash.channelInsights.watch_time_hours_28d.toLocaleString('id-ID')} jam
                                     </strong>
@@ -137,7 +142,9 @@ export const YouTubeStatusStrip: React.FC<YouTubeStatusStripProps> = ({
                         {ytDash.channelInsights?.net_subscribers_28d !== undefined &&
                             ytDash.channelInsights.net_subscribers_28d !== null && (
                                 <span className="inline-flex items-baseline gap-1.5 border-l border-[var(--md-sys-color-outline-variant)]/70 pl-3 text-xs">
-                                    <span className="text-[var(--md-sys-color-on-surface-muted)]">Net Sub 28h</span>
+                                    <span className="text-[var(--md-sys-color-on-surface-muted)]">
+                                        Net Sub ({ytDash.channelInsights.short_label || '28h'})
+                                    </span>
                                     <strong className="tabular-nums font-semibold text-[var(--md-sys-color-on-surface)]">
                                         {ytDash.channelInsights.net_subscribers_28d >= 0 ? '+' : ''}
                                         {ytDash.channelInsights.net_subscribers_28d.toLocaleString('id-ID')}

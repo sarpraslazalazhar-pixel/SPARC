@@ -1031,4 +1031,148 @@ class YouTubeIntegrationTest extends TestCase
         $this->assertSame(AiAnalysis::PERIODIC_DIGEST, $digest->type);
         $this->assertSame('Video edukasi YouTube konsisten', $digest->result['headline'] ?? null);
     }
+
+    public function test_youtube_analytics_date_preset_and_custom_range_filter_plus_library_date_filter(): void
+    {
+        $admin = $this->createUserWithRole('admin');
+        $this->actingAs($admin);
+        $this->seedConnectedYouTube();
+
+        Http::fake([
+            YouTubeApiService::DATA_API_BASE.'/channels*' => Http::response([
+                'items' => [
+                    [
+                        'id' => 'UC_SPARC_TEST_01',
+                        'snippet' => ['title' => 'Kanal Humas Resmi', 'customUrl' => '@humasresmi'],
+                        'statistics' => ['subscriberCount' => '14500', 'viewCount' => '540000', 'videoCount' => '14'],
+                        'contentDetails' => ['relatedPlaylists' => ['uploads' => 'UU_SPARC_TEST_01']],
+                    ],
+                ],
+            ], 200),
+            YouTubeApiService::ANALYTICS_API_BASE.'/reports*' => function (HttpClientRequest $req) {
+                $dims = (string) ($req['dimensions'] ?? '');
+                if ($dims === 'day') {
+                    return Http::response([
+                        'columnHeaders' => [
+                            ['name' => 'day'],
+                            ['name' => 'views'],
+                            ['name' => 'estimatedMinutesWatched'],
+                            ['name' => 'likes'],
+                            ['name' => 'comments'],
+                            ['name' => 'shares'],
+                            ['name' => 'subscribersGained'],
+                        ],
+                        'rows' => [
+                            ['2026-10-05', 2400, 720, 120, 14, 18, 22],
+                            ['2026-10-12', 3600, 1080, 190, 21, 30, 35],
+                        ],
+                    ], 200);
+                }
+                if ($dims === 'ageGroup,gender') {
+                    return Http::response([
+                        'columnHeaders' => [['name' => 'ageGroup'], ['name' => 'gender'], ['name' => 'viewerPercentage']],
+                        'rows' => [['age25-34', 'male', 55.0], ['age25-34', 'female', 45.0]],
+                    ], 200);
+                }
+                if ($dims === 'country') {
+                    return Http::response([
+                        'columnHeaders' => [['name' => 'country'], ['name' => 'views'], ['name' => 'estimatedMinutesWatched']],
+                        'rows' => [['ID', 5800, 1740]],
+                    ], 200);
+                }
+                if ($dims === 'insightTrafficSourceType') {
+                    return Http::response([
+                        'columnHeaders' => [['name' => 'insightTrafficSourceType'], ['name' => 'views'], ['name' => 'estimatedMinutesWatched']],
+                        'rows' => [['YT_SEARCH', 4100, 1260]],
+                    ], 200);
+                }
+
+                return Http::response([
+                    'columnHeaders' => [
+                        ['name' => 'views'],
+                        ['name' => 'estimatedMinutesWatched'],
+                        ['name' => 'averageViewDuration'],
+                        ['name' => 'averageViewPercentage'],
+                        ['name' => 'subscribersGained'],
+                        ['name' => 'subscribersLost'],
+                        ['name' => 'likes'],
+                        ['name' => 'comments'],
+                        ['name' => 'shares'],
+                    ],
+                    'rows' => [[6000, 1800, 195.4, 52.3, 57, 5, 310, 35, 48]],
+                ], 200);
+            },
+        ]);
+
+        // 1. Custom date range sync on `/settings/youtube/sync-profile` (including demographics & traffic)
+        $this->post('/settings/youtube/sync-profile', [
+            'date_preset' => 'custom',
+            'date_from' => '2026-10-01',
+            'date_to' => '2026-10-20',
+            'include_demographics' => true,
+        ])->assertRedirect();
+
+        Http::assertSent(fn (HttpClientRequest $req): bool => str_starts_with($req->url(), YouTubeApiService::ANALYTICS_API_BASE.'/reports')
+            && ($req['startDate'] ?? null) === '2026-10-01'
+            && ($req['endDate'] ?? null) === '2026-10-20'
+        );
+
+        $conn = YouTubeConnection::current();
+        $this->assertSame('custom', $conn->channel_insights['date_preset'] ?? null);
+        $this->assertSame('2026-10-01', $conn->channel_insights['date_from'] ?? null);
+        $this->assertSame('2026-10-20', $conn->channel_insights['date_to'] ?? null);
+        $this->assertSame(20, $conn->channel_insights['period_days'] ?? null);
+        $this->assertEquals(30.0, $conn->channel_insights['watch_time_hours_28d'] ?? null);
+        $this->assertSame(1800, $conn->channel_insights['estimated_minutes_watched_28d'] ?? null);
+        $this->assertSame('custom', $conn->traffic_sources_data['date_preset'] ?? null);
+        $this->assertSame('2026-10-01', $conn->traffic_sources_data['date_from'] ?? null);
+
+        // 2. Preset 90-day sync
+        $this->post('/settings/youtube/sync-profile', [
+            'date_preset' => 'last_90d',
+        ])->assertRedirect();
+
+        $conn90 = YouTubeConnection::current();
+        $this->assertSame('last_90d', $conn90->channel_insights['date_preset'] ?? null);
+        $this->assertSame(90, $conn90->channel_insights['period_days'] ?? null);
+        $this->assertSame('90 Hari Terakhir', $conn90->channel_insights['period_label'] ?? null);
+
+        // 3. `/youtube/library` date_from & date_to filtering + filtered watch-time KPI
+        ContentItem::factory()->create([
+            'title' => 'Video September Lama',
+            'platform' => 'youtube',
+            'format' => 'video_long',
+            'status' => 'published',
+            'publish_date' => '2026-09-10',
+            'external_id' => 'VID_SEP_01',
+            'views' => 9000,
+            'watch_time_seconds' => 18000, // 5.0 hours
+            'metrics_synced_at' => now(),
+        ]);
+
+        ContentItem::factory()->create([
+            'title' => 'Video Oktober Terfilter',
+            'platform' => 'youtube',
+            'format' => 'video_long',
+            'status' => 'published',
+            'publish_date' => '2026-10-12',
+            'external_id' => 'VID_OCT_02',
+            'views' => 4500,
+            'watch_time_seconds' => 10800, // 3.0 hours
+            'metrics_synced_at' => now(),
+        ]);
+
+        $this->get('/youtube/library?date_from=2026-10-01&date_to=2026-10-31')
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->component('YoutubeLibrary/Index')
+                ->where('filters.date_from', '2026-10-01')
+                ->where('filters.date_to', '2026-10-31')
+                ->where('kpi.totalVideos', 1)
+                ->where('kpi.totalViews', 4500)
+                ->where('kpi.totalWatchTimeHours', 3)
+                ->has('contentItems', 1)
+                ->where('contentItems.0.title', 'Video Oktober Terfilter')
+            );
+    }
 }

@@ -311,11 +311,27 @@ export default function ReportIndex({
         );
     };
 
-    const handleSyncYtProfile = () => {
+    const handleSyncYtProfile = (params?: {
+        date_preset?: string;
+        date_from?: string;
+        date_to?: string;
+        include_demographics?: boolean;
+    }) => {
         setIsSyncingYtProfile(true);
+        const currentPreset = ytAccount?.channelInsights?.date_preset || 'last_28d';
+        const payload =
+            params ??
+            (currentPreset === 'custom'
+                ? {
+                      date_preset: 'custom',
+                      date_from: ytAccount?.channelInsights?.date_from ?? undefined,
+                      date_to: ytAccount?.channelInsights?.date_to ?? undefined,
+                  }
+                : { date_preset: currentPreset });
+
         router.post(
             '/settings/youtube/sync-profile',
-            {},
+            payload,
             {
                 preserveScroll: true,
                 onFinish: () => setIsSyncingYtProfile(false),
@@ -323,11 +339,34 @@ export default function ReportIndex({
         );
     };
 
+    const handleApplyYtDateFilter = (filter: {
+        date_preset: string;
+        date_from?: string;
+        date_to?: string;
+    }) => {
+        handleSyncYtProfile({
+            ...filter,
+            include_demographics: true,
+        });
+    };
+
     const handleSyncYtDemographics = () => {
         setIsSyncingYtDemographics(true);
+        const currentPreset = ytAccount?.channelInsights?.date_preset;
+        const payload =
+            currentPreset === 'custom'
+                ? {
+                      date_preset: 'custom',
+                      date_from: ytAccount?.channelInsights?.date_from ?? undefined,
+                      date_to: ytAccount?.channelInsights?.date_to ?? undefined,
+                  }
+                : currentPreset
+                  ? { date_preset: currentPreset }
+                  : {};
+
         router.post(
             '/settings/youtube/sync-demographics',
-            {},
+            payload,
             {
                 preserveScroll: true,
                 onFinish: () => setIsSyncingYtDemographics(false),
@@ -1122,7 +1161,8 @@ export default function ReportIndex({
                                         ytVideos={youtubeVideos}
                                         canSync={Boolean(can?.managePublishing || can?.editContent || can?.manageSettings)}
                                         isSyncing={isSyncingYtProfile}
-                                        onSyncProfile={handleSyncYtProfile}
+                                        onSyncProfile={() => handleSyncYtProfile()}
+                                        onApplyDateFilter={handleApplyYtDateFilter}
                                         onSyncDemographics={handleSyncYtDemographics}
                                         isSyncingDemographics={isSyncingYtDemographics}
                                         onOpenFullTab={() => handleChangeLayer('youtube')}
@@ -1631,7 +1671,8 @@ export default function ReportIndex({
                             videoSyncProgress={ytSyncProgressCount}
                             isBackfillingAnalytics={isBackfillingYtAnalytics}
                             analyticsProgress={ytAnalyticsProgress}
-                            onSyncProfile={handleSyncYtProfile}
+                            onSyncProfile={() => handleSyncYtProfile()}
+                            onApplyDateFilter={handleApplyYtDateFilter}
                             onSyncDemographics={handleSyncYtDemographics}
                             onSyncVideos={(mode) => handleSyncYouTubeArchive(mode)}
                             onBackfillAnalytics={handleBackfillYtAnalytics}

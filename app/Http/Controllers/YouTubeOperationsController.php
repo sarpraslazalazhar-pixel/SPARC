@@ -353,7 +353,7 @@ class YouTubeOperationsController extends Controller
     }
 
     /**
-     * Sync channel profile & 28-day YouTube Analytics (`POST /settings/youtube/sync-profile`).
+     * Sync channel profile & YouTube Analytics for an optional date preset / custom range (`POST /settings/youtube/sync-profile`).
      */
     public function syncProfile(Request $request): RedirectResponse
     {
@@ -361,6 +361,13 @@ class YouTubeOperationsController extends Controller
         if (! ($state['can']['manageSettings'] || ($state['can']['manageIntegrations'] ?? false) || $state['can']['managePublishing'] || $state['can']['editContent'])) {
             abort(403, 'Peran Anda tidak diizinkan menyinkronkan profil & analitik YouTube.');
         }
+
+        $validated = $request->validate([
+            'date_preset' => ['nullable', 'string', 'in:last_7d,last_28d,last_90d,last_365d,lifetime,custom'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'],
+            'include_demographics' => ['nullable', 'boolean'],
+        ]);
 
         $service = new YouTubeApiService;
         if (! $service->isConfigured()) {
@@ -374,7 +381,11 @@ class YouTubeOperationsController extends Controller
             return back();
         }
 
-        $res = $service->syncChannelProfileAndAnalytics(28);
+        $datePreset = $validated['date_preset'] ?? null;
+        $dateFrom = $validated['date_from'] ?? null;
+        $dateTo = $validated['date_to'] ?? null;
+
+        $res = $service->syncChannelProfileAndAnalytics(28, $dateFrom, $dateTo, $datePreset);
         if (! ($res['success'] ?? false)) {
             WorkspaceV3Controller::flashToast(
                 $request,
@@ -386,11 +397,17 @@ class YouTubeOperationsController extends Controller
             return back();
         }
 
+        if (! empty($validated['include_demographics'])) {
+            $service->syncDemographicsAndTraffic(90, $dateFrom, $dateTo, $datePreset);
+        }
+
+        $periodLabel = (string) ($res['insights']['period_label'] ?? '28 Hari Terakhir');
+
         WorkspaceV3Controller::flashToast(
             $request,
             isset($res['warning']) ? 'warning' : 'success',
             'Profil & Analitik YouTube Disinkronkan',
-            $res['warning'] ?? 'Statistik subscriber, views 28 hari, dan watch time channel telah diperbarui.'
+            $res['warning'] ?? sprintf('Statistik subscriber, views, dan watch time channel (%s) telah diperbarui.', $periodLabel)
         );
 
         return back();
@@ -406,6 +423,12 @@ class YouTubeOperationsController extends Controller
             abort(403, 'Peran Anda tidak diizinkan menyinkronkan demografi audiens YouTube.');
         }
 
+        $validated = $request->validate([
+            'date_preset' => ['nullable', 'string', 'in:last_7d,last_28d,last_90d,last_365d,lifetime,custom'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
         $service = new YouTubeApiService;
         if (! $service->isConfigured()) {
             WorkspaceV3Controller::flashToast(
@@ -418,7 +441,12 @@ class YouTubeOperationsController extends Controller
             return back();
         }
 
-        $res = $service->syncDemographicsAndTraffic(90);
+        $res = $service->syncDemographicsAndTraffic(
+            90,
+            $validated['date_from'] ?? null,
+            $validated['date_to'] ?? null,
+            $validated['date_preset'] ?? null,
+        );
         if (! ($res['success'] ?? false)) {
             WorkspaceV3Controller::flashToast(
                 $request,

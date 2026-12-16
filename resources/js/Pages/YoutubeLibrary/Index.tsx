@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import {
     BarChart3,
+    Calendar,
     ChevronLeft,
     ChevronRight,
     Clock,
@@ -10,6 +11,7 @@ import {
     RefreshCw,
     Search,
     Video,
+    X,
 } from 'lucide-react';
 import { AppLayout, type SharedWorkspaceProps } from '@/Layouts/AppLayout';
 import { ContentDetailSheet } from '@/Components/ContentDetailSheet';
@@ -50,6 +52,8 @@ interface YoutubeLibraryPageProps {
         month?: string;
         format?: string;
         sort?: string;
+        date_from?: string;
+        date_to?: string;
     };
     archiveSyncState?: {
         savedCursor: string | null;
@@ -130,6 +134,8 @@ export default function YoutubeLibraryIndex({
 
     const [searchQuery, setSearchQuery] = useState(serverFilters?.q ?? '');
     const [monthFilter, setMonthFilter] = useState(serverFilters?.month ?? 'all');
+    const [dateFrom, setDateFrom] = useState(serverFilters?.date_from ?? '');
+    const [dateTo, setDateTo] = useState(serverFilters?.date_to ?? '');
     const [formatFilter, setFormatFilter] = useState<'all' | 'video_long' | 'shorts'>(
         (serverFilters?.format as 'all' | 'video_long' | 'shorts') || 'all'
     );
@@ -148,6 +154,8 @@ export default function YoutubeLibraryIndex({
         month?: string;
         format?: string;
         sort?: string;
+        dateFrom?: string;
+        dateTo?: string;
         page?: number;
     }) => {
         if (!isServerPaginated) {
@@ -157,13 +165,21 @@ export default function YoutubeLibraryIndex({
         const monthVal = next.month ?? monthFilter;
         const formatVal = next.format ?? formatFilter;
         const sortVal = next.sort ?? sortBy;
+        const fromVal = next.dateFrom ?? dateFrom;
+        const toVal = next.dateTo ?? dateTo;
         const pageVal = next.page ?? 1;
 
         const params: Record<string, string | number> = {};
         if (qVal !== '') {
             params.q = qVal;
         }
-        if (monthVal !== 'all') {
+        if (fromVal !== '') {
+            params.date_from = fromVal;
+        }
+        if (toVal !== '') {
+            params.date_to = toVal;
+        }
+        if (fromVal === '' && toVal === '' && monthVal !== 'all') {
             params.month = monthVal;
         }
         if (formatVal !== 'all') {
@@ -180,6 +196,31 @@ export default function YoutubeLibraryIndex({
             preserveState: true,
             preserveScroll: true,
             replace: true,
+        });
+    };
+
+    const hasActiveFilters =
+        searchQuery.trim() !== '' ||
+        monthFilter !== 'all' ||
+        formatFilter !== 'all' ||
+        dateFrom !== '' ||
+        dateTo !== '';
+
+    const handleResetFilters = () => {
+        setSearchQuery('');
+        setMonthFilter('all');
+        setFormatFilter('all');
+        setSortBy('newest');
+        setDateFrom('');
+        setDateTo('');
+        visitWithQuery({
+            q: '',
+            month: 'all',
+            format: 'all',
+            sort: 'newest',
+            dateFrom: '',
+            dateTo: '',
+            page: 1,
         });
     };
 
@@ -450,7 +491,13 @@ export default function YoutubeLibraryIndex({
                         onChange={(e) => {
                             const v = e.target.value;
                             setMonthFilter(v);
-                            visitWithQuery({ month: v, page: 1 });
+                            if (v !== 'all') {
+                                setDateFrom('');
+                                setDateTo('');
+                                visitWithQuery({ month: v, dateFrom: '', dateTo: '', page: 1 });
+                            } else {
+                                visitWithQuery({ month: v, page: 1 });
+                            }
                         }}
                         className="h-9 text-xs bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-lg px-3 text-[var(--md-sys-color-on-surface)] font-medium cursor-pointer capitalize"
                     >
@@ -461,6 +508,39 @@ export default function YoutubeLibraryIndex({
                             </option>
                         ))}
                     </select>
+
+                    <div className="inline-flex flex-wrap items-center gap-1.5 px-2.5 h-9 rounded-lg bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-xs">
+                        <Calendar className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)] shrink-0" aria-hidden="true" />
+                        <input
+                            type="date"
+                            aria-label="Dari tanggal tayang YouTube"
+                            value={dateFrom}
+                            onChange={(e) => {
+                                const v = e.target.value;
+                                setDateFrom(v);
+                                if (v !== '') {
+                                    setMonthFilter('all');
+                                }
+                                visitWithQuery({ dateFrom: v, month: v !== '' ? 'all' : monthFilter, page: 1 });
+                            }}
+                            className="bg-transparent text-xs text-[var(--md-sys-color-on-surface)] tabular-nums focus:outline-none cursor-pointer"
+                        />
+                        <span className="text-[var(--md-sys-color-on-surface-muted)]">–</span>
+                        <input
+                            type="date"
+                            aria-label="Sampai tanggal tayang YouTube"
+                            value={dateTo}
+                            onChange={(e) => {
+                                const v = e.target.value;
+                                setDateTo(v);
+                                if (v !== '') {
+                                    setMonthFilter('all');
+                                }
+                                visitWithQuery({ dateTo: v, month: v !== '' ? 'all' : monthFilter, page: 1 });
+                            }}
+                            className="bg-transparent text-xs text-[var(--md-sys-color-on-surface)] tabular-nums focus:outline-none cursor-pointer"
+                        />
+                    </div>
 
                     <select
                         aria-label="Filter format video YouTube"
@@ -492,10 +572,22 @@ export default function YoutubeLibraryIndex({
                         <option value="watch_time">Urutkan: Watch Time</option>
                         <option value="er">Urutkan: ER Tertinggi</option>
                     </select>
+
+                    {hasActiveFilters && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            icon={<X className="w-3.5 h-3.5" aria-hidden="true" />}
+                            onClick={handleResetFilters}
+                        >
+                            Reset
+                        </Button>
+                    )}
                 </div>
 
                 {/* Video Library Table */}
-                {kpi.totalVideos === 0 && !searchQuery && monthFilter === 'all' && formatFilter === 'all' ? (
+                {kpi.totalVideos === 0 && !hasActiveFilters ? (
                     <div className="bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] rounded-xl border border-[var(--md-sys-color-outline-variant)] p-12 text-center space-y-2 shadow-[var(--md-elevation-1)]">
                         <YoutubeIcon className="w-9 h-9 text-[var(--md-sys-color-on-surface-muted)] mx-auto" />
                         <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">

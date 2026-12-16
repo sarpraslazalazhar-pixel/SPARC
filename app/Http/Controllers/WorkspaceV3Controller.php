@@ -682,7 +682,7 @@ class WorkspaceV3Controller extends Controller
      *   monthOptions: array<int, string>,
      *   kpi: array{totalVideos: int, measuredCount: int, totalViews: int|null, totalWatchTimeHours: float|null, avgEr: float|null},
      *   pagination: array{currentPage: int, lastPage: int, perPage: int, total: int, from: int, to: int},
-     *   filters: array{q: string, month: string, format: string, sort: string}
+     *   filters: array{q: string, month: string, format: string, sort: string, date_from: string, date_to: string}
      * }
      */
     public static function queryYouTubeLibraryPage(Request $request, int $perPage = 50): array
@@ -694,6 +694,13 @@ class WorkspaceV3Controller extends Controller
         if (! in_array($sort, ['newest', 'views', 'watch_time', 'er'], true)) {
             $sort = 'newest';
         }
+        $rawDateFrom = trim((string) $request->query('date_from', ''));
+        $rawDateTo = trim((string) $request->query('date_to', ''));
+        $dateFrom = preg_match('/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/', $rawDateFrom) === 1 ? $rawDateFrom : '';
+        $dateTo = preg_match('/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/', $rawDateTo) === 1 ? $rawDateTo : '';
+        if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) {
+            [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
+        }
         $page = max(1, (int) $request->query('page', 1));
 
         if (! Schema::hasTable('content_items')) {
@@ -702,7 +709,7 @@ class WorkspaceV3Controller extends Controller
                 'monthOptions' => [],
                 'kpi' => ['totalVideos' => 0, 'measuredCount' => 0, 'totalViews' => null, 'totalWatchTimeHours' => null, 'avgEr' => null],
                 'pagination' => ['currentPage' => 1, 'lastPage' => 1, 'perPage' => $perPage, 'total' => 0, 'from' => 0, 'to' => 0],
-                'filters' => ['q' => $q, 'month' => $month, 'format' => $format, 'sort' => $sort],
+                'filters' => ['q' => $q, 'month' => $month, 'format' => $format, 'sort' => $sort, 'date_from' => $dateFrom, 'date_to' => $dateTo],
             ];
         }
 
@@ -718,7 +725,15 @@ class WorkspaceV3Controller extends Controller
             ->all();
 
         $baseQuery = ContentItem::query()->whereRaw('LOWER(platform) = ?', ['youtube']);
-        if ($month !== 'all' && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) === 1) {
+        if ($dateFrom !== '' || $dateTo !== '') {
+            if ($dateFrom !== '') {
+                $baseQuery->where('publish_date', '>=', $dateFrom);
+            }
+            if ($dateTo !== '') {
+                $baseQuery->where('publish_date', '<=', $dateTo);
+            }
+            $month = 'all';
+        } elseif ($month !== 'all' && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) === 1) {
             $monthStart = $month.'-01';
             $nextMonthStart = Carbon::createFromFormat('Y-m', $month)->addMonthNoOverflow()->format('Y-m-01');
             $baseQuery->where('publish_date', '>=', $monthStart)->where('publish_date', '<', $nextMonthStart);
@@ -873,6 +888,8 @@ class WorkspaceV3Controller extends Controller
                 'month' => $month,
                 'format' => $format,
                 'sort' => $sort,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
             ],
         ];
     }

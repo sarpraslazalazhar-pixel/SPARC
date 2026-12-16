@@ -1,8 +1,9 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Link } from '@inertiajs/react';
 import {
     Activity,
     BarChart3,
+    Calendar,
     Clock,
     ExternalLink,
     Eye,
@@ -27,6 +28,20 @@ export interface YouTubeArchiveSyncState {
     missingAnalyticsCount: number;
 }
 
+export type YouTubeDatePreset =
+    | 'last_7d'
+    | 'last_28d'
+    | 'last_90d'
+    | 'last_365d'
+    | 'lifetime'
+    | 'custom';
+
+export interface YouTubeDateFilterPayload {
+    date_preset: YouTubeDatePreset;
+    date_from?: string;
+    date_to?: string;
+}
+
 export interface YouTubeAnalyticsPanelProps {
     ytAccount: YouTubeConnectionSettings;
     ytVideos?: SparcContentItem[];
@@ -39,6 +54,7 @@ export interface YouTubeAnalyticsPanelProps {
     isBackfillingAnalytics?: boolean;
     analyticsProgress?: { updated: number; remaining: number } | null;
     onSyncProfile: () => void;
+    onApplyDateFilter?: (filter: YouTubeDateFilterPayload) => void;
     onSyncDemographics?: () => void;
     onSyncVideos?: (mode: 'smart' | 'archive') => void;
     onBackfillAnalytics?: () => void;
@@ -46,6 +62,15 @@ export interface YouTubeAnalyticsPanelProps {
     onOpenFullTab?: () => void;
     variant?: 'compact' | 'full';
 }
+
+const YOUTUBE_DATE_PRESETS: Array<{ id: YouTubeDatePreset; label: string }> = [
+    { id: 'last_7d', label: '7 Hari' },
+    { id: 'last_28d', label: '28 Hari' },
+    { id: 'last_90d', label: '90 Hari' },
+    { id: 'last_365d', label: '1 Tahun' },
+    { id: 'lifetime', label: 'Semua Waktu' },
+    { id: 'custom', label: 'Pilih Tanggal' },
+];
 
 type DailyMetricMode = 'views' | 'watch_minutes' | 'interactions' | 'subscribers';
 
@@ -167,6 +192,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
     isBackfillingAnalytics = false,
     analyticsProgress = null,
     onSyncProfile,
+    onApplyDateFilter,
     onSyncDemographics,
     onSyncVideos,
     onBackfillAnalytics,
@@ -182,7 +208,99 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
     const [avatarFailedUrl, setAvatarFailedUrl] = useState<string | null>(null);
 
     const insights = ytAccount.channelInsights;
-    const daily = useMemo(() => insights?.daily ?? [], [insights?.daily]);
+    const serverPreset = (insights?.date_preset as YouTubeDatePreset | undefined) || 'last_28d';
+    const serverDateFrom = insights?.date_from ?? '';
+    const serverDateTo = insights?.date_to ?? '';
+
+    const [datePreset, setDatePreset] = useState<YouTubeDatePreset>(serverPreset);
+    const [customDateFrom, setCustomDateFrom] = useState<string>(serverDateFrom);
+    const [customDateTo, setCustomDateTo] = useState<string>(serverDateTo);
+    const [videoScope, setVideoScope] = useState<'period' | 'all'>(() =>
+        serverPreset === 'custom' ? 'period' : 'all'
+    );
+
+    useEffect(() => {
+        setDatePreset(serverPreset);
+        if (serverDateFrom) {
+            setCustomDateFrom(serverDateFrom);
+        }
+        if (serverDateTo) {
+            setCustomDateTo(serverDateTo);
+        }
+        if (serverPreset === 'custom') {
+            setVideoScope('period');
+        }
+    }, [serverPreset, serverDateFrom, serverDateTo]);
+
+    const activePeriodLabel = insights?.period_label || '28 Hari Terakhir';
+    const activeShortLabel = insights?.short_label || '28 Hari';
+    const activeTrafficShortLabel =
+        ytAccount.trafficSourcesData?.short_label ||
+        ytAccount.demographicsData?.short_label ||
+        '90 Hari';
+
+    const effectiveDateFrom = datePreset === 'custom' ? customDateFrom || serverDateFrom : serverDateFrom;
+    const effectiveDateTo = datePreset === 'custom' ? customDateTo || serverDateTo : serverDateTo;
+
+    const handleSelectPreset = (nextPreset: YouTubeDatePreset) => {
+        setDatePreset(nextPreset);
+        setActiveDayIdx(null);
+        if (nextPreset === 'custom') {
+            if (!customDateFrom && serverDateFrom) {
+                setCustomDateFrom(serverDateFrom);
+            }
+            if (!customDateTo && serverDateTo) {
+                setCustomDateTo(serverDateTo);
+            }
+            return;
+        }
+        if (nextPreset === 'lifetime') {
+            setVideoScope('all');
+        } else {
+            setVideoScope('period');
+        }
+        if (canSync && onApplyDateFilter) {
+            onApplyDateFilter({ date_preset: nextPreset });
+        }
+    };
+
+    const handleSubmitCustomDates = () => {
+        if (!customDateFrom || !customDateTo) {
+            return;
+        }
+        const [normalizedFrom, normalizedTo] =
+            customDateFrom > customDateTo
+                ? [customDateTo, customDateFrom]
+                : [customDateFrom, customDateTo];
+        setCustomDateFrom(normalizedFrom);
+        setCustomDateTo(normalizedTo);
+        setVideoScope('period');
+        setActiveDayIdx(null);
+        if (canSync && onApplyDateFilter) {
+            onApplyDateFilter({
+                date_preset: 'custom',
+                date_from: normalizedFrom,
+                date_to: normalizedTo,
+            });
+        }
+    };
+
+    const rawDaily = useMemo(() => insights?.daily ?? [], [insights?.daily]);
+    const daily = useMemo(() => {
+        if (
+            datePreset === 'custom' &&
+            customDateFrom &&
+            customDateTo &&
+            (!canSync || !onApplyDateFilter || customDateFrom !== serverDateFrom || customDateTo !== serverDateTo)
+        ) {
+            const [from, to] =
+                customDateFrom > customDateTo
+                    ? [customDateTo, customDateFrom]
+                    : [customDateFrom, customDateTo];
+            return rawDaily.filter((d) => d.date >= from && d.date <= to);
+        }
+        return rawDaily;
+    }, [rawDaily, datePreset, customDateFrom, customDateTo, canSync, onApplyDateFilter, serverDateFrom, serverDateTo]);
     const trafficSources = ytAccount.trafficSourcesData?.sources ?? [];
     const demographics = ytAccount.demographicsData;
     const topCountries = useMemo(
@@ -273,12 +391,35 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
             .map(([, row]) => row);
     }, [demographics?.age_gender]);
 
+    const periodFilteredVideos = useMemo(() => {
+        if (!effectiveDateFrom && !effectiveDateTo) {
+            return ytVideos;
+        }
+        return ytVideos.filter((v) => {
+            const pub = (v.publishDate || '').slice(0, 10);
+            if (!pub) {
+                return false;
+            }
+            if (effectiveDateFrom && pub < effectiveDateFrom) {
+                return false;
+            }
+            if (effectiveDateTo && pub > effectiveDateTo) {
+                return false;
+            }
+            return true;
+        });
+    }, [ytVideos, effectiveDateFrom, effectiveDateTo]);
+
+    const scopedVideos = videoScope === 'period' && (effectiveDateFrom || effectiveDateTo)
+        ? periodFilteredVideos
+        : ytVideos;
+
     const formatBreakdown = useMemo(() => {
         const init = () => ({ count: 0, views: 0, watchSeconds: 0, interactions: 0 });
         const shorts = init();
         const longForm = init();
 
-        for (const v of ytVideos) {
+        for (const v of scopedVideos) {
             const bucket = isShortVideoFormat(v.format) ? shorts : longForm;
             bucket.count += 1;
             bucket.views += v.views ?? 0;
@@ -299,11 +440,11 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
             toSummary('shorts', 'YouTube Shorts (≤ 60 dtk)', shorts),
             toSummary('long', 'Video Panjang (Reguler)', longForm),
         ];
-    }, [ytVideos]);
+    }, [scopedVideos]);
 
     const topVideos = useMemo(
-        () => [...ytVideos].sort((a, b) => (b.views ?? 0) - (a.views ?? 0)).slice(0, 10),
-        [ytVideos]
+        () => [...scopedVideos].sort((a, b) => (b.views ?? 0) - (a.views ?? 0)).slice(0, 10),
+        [scopedVideos]
     );
 
     const chartW = 760;
@@ -330,7 +471,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
     const kpiCards = [
         {
             key: 'views',
-            label: 'Views 28 Hari',
+            label: `Views (${activeShortLabel})`,
             icon: Eye,
             color: 'var(--md-sys-color-primary)',
             value:
@@ -342,7 +483,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
         },
         {
             key: 'watch_time',
-            label: 'Watch Time 28 Hari',
+            label: `Watch Time (${activeShortLabel})`,
             icon: Clock,
             color: 'var(--md-sys-color-secondary)',
             value:
@@ -353,7 +494,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                 insights?.estimated_minutes_watched_28d !== null &&
                 insights?.estimated_minutes_watched_28d !== undefined
                     ? `${insights.estimated_minutes_watched_28d.toLocaleString('id-ID')} menit ditonton`
-                    : 'Durasi akumulatif 28 hari',
+                    : `Durasi akumulatif (${activeShortLabel})`,
             series: dailyPoints.map((d) => d.watch_minutes),
         },
         {
@@ -370,7 +511,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
         },
         {
             key: 'net_subs',
-            label: 'Net Subscriber (28H)',
+            label: `Net Subscriber (${activeShortLabel})`,
             icon: Users,
             color: 'var(--md-sys-color-primary)',
             value:
@@ -384,7 +525,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
             ? [
                   {
                       key: 'interactions',
-                      label: 'Interaksi 28 Hari',
+                      label: `Interaksi (${activeShortLabel})`,
                       icon: ThumbsUp,
                       color: 'var(--md-sys-color-secondary)',
                       value:
@@ -418,7 +559,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
         <div className="space-y-5">
             {/* MAIN CHANNEL ANALYTICS & DAILY TREND CARD */}
             <section
-                aria-label="Analitik Kanal YouTube 28 Hari Terakhir"
+                aria-label={`Analitik Kanal YouTube ${activePeriodLabel}`}
                 className="p-4 sm:p-5 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-5"
             >
                 {/* Header */}
@@ -443,7 +584,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                         <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                                 <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)] truncate">
-                                    Analitik Kanal YouTube (28 Hari)
+                                    Analitik Kanal YouTube ({activeShortLabel})
                                 </h3>
                                 <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
                                     {ytAccount.channelTitle || ytAccount.customUrl || 'Channel YouTube'}
@@ -514,6 +655,86 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                     </div>
                 </div>
 
+                {/* Date Range Filter Bar */}
+                <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 flex flex-col gap-2.5">
+                    <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-on-surface)] mr-1">
+                                <Calendar className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
+                                <span>Filter Tanggal:</span>
+                            </span>
+                            <div
+                                role="group"
+                                aria-label="Preset rentang tanggal analitik YouTube"
+                                className="inline-flex flex-wrap items-center gap-1"
+                            >
+                                {YOUTUBE_DATE_PRESETS.map((preset) => {
+                                    const active = datePreset === preset.id;
+                                    return (
+                                        <button
+                                            key={preset.id}
+                                            type="button"
+                                            disabled={isSyncing}
+                                            onClick={() => handleSelectPreset(preset.id)}
+                                            className={cn(
+                                                'px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] disabled:opacity-55',
+                                                active
+                                                    ? 'bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)] shadow-[var(--md-elevation-1)]'
+                                                    : 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                                            )}
+                                        >
+                                            {preset.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        {serverDateFrom && serverDateTo && (
+                            <span className="sparc-code-id tabular-nums text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                Rentang aktif: <strong className="text-[var(--md-sys-color-on-surface)]">{serverDateFrom}</strong> s/d{' '}
+                                <strong className="text-[var(--md-sys-color-on-surface)]">{serverDateTo}</strong>
+                                {insights?.synced_at ? ` • Watch time diperbarui ${insights.synced_at}` : ''}
+                            </span>
+                        )}
+                    </div>
+
+                    {datePreset === 'custom' && (
+                        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--md-sys-color-outline-variant)]/50">
+                            <label className="inline-flex items-center gap-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                                <span className="font-medium">Dari:</span>
+                                <input
+                                    type="date"
+                                    aria-label="Tanggal mulai analitik YouTube"
+                                    value={customDateFrom}
+                                    onChange={(e) => setCustomDateFrom(e.target.value)}
+                                    className="h-8 px-2.5 text-xs rounded-lg bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+                                />
+                            </label>
+                            <label className="inline-flex items-center gap-1.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                                <span className="font-medium">Sampai:</span>
+                                <input
+                                    type="date"
+                                    aria-label="Tanggal akhir analitik YouTube"
+                                    value={customDateTo}
+                                    onChange={(e) => setCustomDateTo(e.target.value)}
+                                    className="h-8 px-2.5 text-xs rounded-lg bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+                                />
+                            </label>
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                isLoading={isSyncing}
+                                disabled={!customDateFrom || !customDateTo || isSyncing}
+                                onClick={handleSubmitCustomDates}
+                            >
+                                Terapkan Tanggal
+                            </Button>
+                        </div>
+                    )}
+                </div>
+
                 {/* KPI Readout Cards + Mini Sparklines */}
                 <div
                     className={cn(
@@ -560,10 +781,10 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                         <div className="space-y-0.5">
                             <h4 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] flex items-center gap-1.5">
                                 <Activity className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                                <span>Tren Harian Channel YouTube (28 Hari Terakhir)</span>
+                                <span>Tren Harian Channel YouTube ({activePeriodLabel})</span>
                             </h4>
                             <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
-                                Pergerakan harian views, durasi tonton, interaksi, dan perolehan subscriber
+                                Pergerakan harian views, durasi tonton, interaksi, dan subscriber (data Watch Time harian Google difinalisasi H-1 s/d H-2)
                             </p>
                         </div>
 
@@ -656,7 +877,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                                     </span>
                                     {!hasAnyNonZeroDaily && (
                                         <span className="px-2 py-0.5 rounded-md bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)] text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
-                                            Belum ada aktivitas penayangan dalam 28 hari terakhir
+                                            Belum ada aktivitas penayangan pada periode {activeShortLabel}
                                         </span>
                                     )}
                                 </div>
@@ -851,7 +1072,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                         {trafficSources.length > 0 && (
                             <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] space-y-2">
                                 <h4 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                                    Sumber Trafik Utama (90 Hari)
+                                    Sumber Trafik Utama ({activeTrafficShortLabel})
                                 </h4>
                                 <div className="space-y-2">
                                     {trafficSources.slice(0, 5).map((src) => {
@@ -883,7 +1104,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                         {topCountries.length > 0 && (
                             <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] space-y-2">
                                 <h4 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                                    Sebaran Negara &amp; Gender Penonton (90 Hari)
+                                    Sebaran Negara &amp; Gender Penonton ({activeTrafficShortLabel})
                                 </h4>
                                 {demographics?.gender_distribution && (
                                     <div className="flex flex-wrap items-center gap-3 text-[11px] pb-1">
@@ -985,14 +1206,14 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                         {/* Traffic Sources Horizontal SVG Chart */}
                         <section
-                            aria-label="Sumber Trafik YouTube 90 Hari"
+                            aria-label={`Sumber Trafik YouTube ${activeTrafficShortLabel}`}
                             className="p-4 sm:p-5 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-4"
                         >
                             <div className="flex items-start justify-between gap-2">
                                 <div className="space-y-0.5">
                                     <h4 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] flex items-center gap-2">
                                         <Globe className="w-4 h-4 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                                        <span>Sumber Trafik Penonton (90 Hari)</span>
+                                        <span>Sumber Trafik Penonton ({activeTrafficShortLabel})</span>
                                     </h4>
                                     <p className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
                                         Dari mana penonton menemukan video &amp; Shorts channel Anda
@@ -1096,7 +1317,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                             <div className="space-y-0.5">
                                 <h4 className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] flex items-center gap-2">
                                     <Users className="w-4 h-4 text-[var(--md-sys-color-secondary)]" aria-hidden="true" />
-                                    <span>Demografi &amp; Geografi Penonton (90 Hari)</span>
+                                    <span>Demografi &amp; Geografi Penonton ({activeTrafficShortLabel})</span>
                                 </h4>
                                 <p className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
                                     Proporsi gender, rentang usia penonton, dan negara teratas
@@ -1305,15 +1526,54 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                                     <span>Perbandingan Format (Shorts vs Video Panjang) &amp; Video Teratas</span>
                                 </h4>
                                 <p className="text-xs text-[var(--md-sys-color-on-surface-muted)]">
-                                    Ringkasan performa dari {ytVideos.length.toLocaleString('id-ID')} konten YouTube yang tersimpan di SPARC
+                                    Menampilkan {scopedVideos.length.toLocaleString('id-ID')} dari{' '}
+                                    {ytVideos.length.toLocaleString('id-ID')} konten YouTube yang tersimpan di SPARC
                                 </p>
                             </div>
-                            <Link
-                                href="/youtube/library"
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline shrink-0"
-                            >
-                                Buka Library Konten YouTube <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                            </Link>
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                {ytVideos.length > 0 && (effectiveDateFrom || effectiveDateTo) && (
+                                    <div
+                                        role="group"
+                                        aria-label="Cakupan tanggal daftar video YouTube"
+                                        className="inline-flex items-center p-0.5 rounded-lg bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]"
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={() => setVideoScope('period')}
+                                            className={cn(
+                                                'px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors',
+                                                videoScope === 'period'
+                                                    ? 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-elevation-1)]'
+                                                    : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                                            )}
+                                        >
+                                            Sesuai Tanggal ({periodFilteredVideos.length})
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setVideoScope('all')}
+                                            className={cn(
+                                                'px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors',
+                                                videoScope === 'all'
+                                                    ? 'bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-elevation-1)]'
+                                                    : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                                            )}
+                                        >
+                                            Semua Video ({ytVideos.length})
+                                        </button>
+                                    </div>
+                                )}
+                                <Link
+                                    href={
+                                        effectiveDateFrom || effectiveDateTo
+                                            ? `/youtube/library?date_from=${encodeURIComponent(effectiveDateFrom)}&date_to=${encodeURIComponent(effectiveDateTo)}`
+                                            : '/youtube/library'
+                                    }
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline"
+                                >
+                                    Buka Library Konten YouTube <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                                </Link>
+                            </div>
                         </div>
 
                         {ytVideos.length === 0 ? (
@@ -1339,6 +1599,23 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                                         </Button>
                                     </div>
                                 )}
+                            </div>
+                        ) : scopedVideos.length === 0 ? (
+                            <div className="py-8 px-4 text-center rounded-xl bg-[var(--md-sys-color-surface-container-low)] space-y-2.5">
+                                <Calendar className="w-7 h-7 text-[var(--md-sys-color-on-surface-muted)] mx-auto" aria-hidden="true" />
+                                <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                                    Tidak ada video YouTube yang dipublikasikan pada rentang {effectiveDateFrom} s/d {effectiveDateTo}
+                                </p>
+                                <div>
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => setVideoScope('all')}
+                                    >
+                                        Tampilkan Semua Video ({ytVideos.length.toLocaleString('id-ID')})
+                                    </Button>
+                                </div>
                             </div>
                         ) : (
                             <div className="space-y-5">

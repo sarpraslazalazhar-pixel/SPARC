@@ -668,6 +668,11 @@ export interface YouTubeChannelInsights {
         subscribers_gained: number;
     }>;
     period_days?: number;
+    date_preset?: string;
+    date_from?: string | null;
+    date_to?: string | null;
+    period_label?: string;
+    short_label?: string;
     synced_at?: string;
 }
 
@@ -680,6 +685,11 @@ export interface YouTubeDemographicsData {
     };
     top_countries: Record<string, number>;
     has_data: boolean;
+    date_preset?: string;
+    date_from?: string | null;
+    date_to?: string | null;
+    period_label?: string;
+    short_label?: string;
     synced_at?: string;
 }
 
@@ -749,6 +759,11 @@ export interface YouTubeConnectionSettings {
         sources: YouTubeTrafficSource[];
         total_views: number;
         has_data: boolean;
+        date_preset?: string;
+        date_from?: string | null;
+        date_to?: string | null;
+        period_label?: string;
+        short_label?: string;
         synced_at?: string;
     } | null;
     quotaUsage?: {

@@ -1295,21 +1295,24 @@ class SparcExcelReportService
         ];
         $rows[] = ['height' => 10, 'cells' => []];
 
+        $periodLabelUpper = strtoupper((string) ($insights['period_label'] ?? '28 HARI TERAKHIR'));
+        $shortPeriod = (string) ($insights['short_label'] ?? '28H');
+
         $rows[] = [
             'height' => 22,
-            'cells' => $this->mergedRowCells(8, 'RINGKASAN PERFORMA KANAL YOUTUBE (28 HARI TERAKHIR)', 3),
+            'cells' => $this->mergedRowCells(8, "RINGKASAN PERFORMA KANAL YOUTUBE ({$periodLabelUpper})", 3),
         ];
         $rows[] = [
             'height' => 22,
             'cells' => [
                 ['value' => 'Channel YouTube', 'style' => 4],
                 ['value' => 'Subscriber', 'style' => 6],
-                ['value' => 'Views (28H)', 'style' => 6],
+                ['value' => "Views ({$shortPeriod})", 'style' => 6],
                 ['value' => 'Watch Time (Jam)', 'style' => 6],
                 ['value' => 'Rata-Rata Durasi (dtk)', 'style' => 6],
-                ['value' => 'Net Subscriber (28H)', 'style' => 6],
-                ['value' => 'Likes (28H)', 'style' => 6],
-                ['value' => 'Shares (28H)', 'style' => 6],
+                ['value' => "Net Subscriber ({$shortPeriod})", 'style' => 6],
+                ['value' => "Likes ({$shortPeriod})", 'style' => 6],
+                ['value' => "Shares ({$shortPeriod})", 'style' => 6],
             ],
         ];
         $rows[] = [
@@ -1332,11 +1335,12 @@ class SparcExcelReportService
         $trafficSources = is_array($yt['trafficSourcesData']['sources'] ?? null)
             ? $yt['trafficSourcesData']['sources']
             : [];
+        $trafficPeriodUpper = strtoupper((string) ($yt['trafficSourcesData']['period_label'] ?? '90 HARI TERAKHIR'));
         $trafficSecIdx = count($rows) + 1;
         $merges[] = "A{$trafficSecIdx}:H{$trafficSecIdx}";
         $rows[] = [
             'height' => 22,
-            'cells' => $this->mergedRowCells(8, 'SUMBER TRAFIK AUDIENS YOUTUBE (90 HARI TERAKHIR)', 3),
+            'cells' => $this->mergedRowCells(8, "SUMBER TRAFIK AUDIENS YOUTUBE ({$trafficPeriodUpper})", 3),
         ];
         $rows[] = [
             'height' => 22,
