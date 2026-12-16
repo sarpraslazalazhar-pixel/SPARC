@@ -121,7 +121,12 @@ export const WeeklyScheduleCard: React.FC<WeeklyScheduleCardProps> = ({
                 title: item.title,
                 platform: item.platform,
                 formatLabel: formatPlatformFormatLabel(item.platform, item.format),
-                thumbnailUrl: item.igThumbnailUrl || item.resultDesignUrl || item.igMediaUrl || null,
+                thumbnailUrl:
+                    item.igThumbnailUrl ||
+                    item.externalThumbnailUrl ||
+                    item.resultDesignUrl ||
+                    item.igMediaUrl ||
+                    null,
                 statusKind: st.kind,
                 statusLabel: st.label,
                 contentItem: item,
@@ -211,6 +216,7 @@ export const WeeklyScheduleCard: React.FC<WeeklyScheduleCardProps> = ({
                             <img
                                 src={row.thumbnailUrl ?? ''}
                                 alt={row.title}
+                                referrerPolicy="no-referrer"
                                 onError={() =>
                                     setFailedThumbs((prev) => ({
                                         ...prev,

@@ -2,22 +2,14 @@ import React, { useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
 import {
     AlertCircle,
-    Check,
     CheckCircle2,
     ChevronDown,
-    Copy,
-    RefreshCw,
-    Save,
-    Sparkles,
     Unlink,
 } from 'lucide-react';
 import { YoutubeIcon } from '@/Components/Icons';
-import { SecretInput } from '@/Components/Integrations/SecretInput';
 import { Button } from '@/Components/UI/Button';
 import { ConfirmDialog } from '@/Components/UI/ConfirmDialog';
-import { Input } from '@/Components/UI/Input';
 import { useToast } from '@/Components/UI/Toast';
-import { copyToClipboard } from '@/lib/utils';
 import type { YouTubeConnectionSettings } from '@/types/sparc';
 
 const DEFAULT_YOUTUBE_SCOPES = [
@@ -38,11 +30,10 @@ const OPTIONAL_YOUTUBE_SCOPES = [
 ];
 
 export const YouTubeSettingsCard: React.FC<{ youtube?: YouTubeConnectionSettings }> = ({ youtube }) => {
-    const { success: toastSuccess, error: toastError } = useToast();
+    const { error: toastError } = useToast();
 
-    const [copiedUri, setCopiedUri] = useState(false);
-    const [showEditCreds, setShowEditCreds] = useState(!youtube?.hasClientSecret);
     const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
+    const [avatarFailedUrl, setAvatarFailedUrl] = useState<string | null>(null);
     const [isTestingYt, setIsTestingYt] = useState(false);
     const [isRefreshingToken, setIsRefreshingToken] = useState(false);
     const [isSyncingProfile, setIsSyncingProfile] = useState(false);
@@ -51,9 +42,6 @@ export const YouTubeSettingsCard: React.FC<{ youtube?: YouTubeConnectionSettings
     const [isDisconnecting, setIsDisconnecting] = useState(false);
 
     const ytForm = useForm({
-        client_id: youtube?.clientId ?? '',
-        client_secret: '',
-        clear_client_secret: false,
         requested_scopes: youtube?.requestedScopes ?? DEFAULT_YOUTUBE_SCOPES,
     });
 
@@ -65,41 +53,28 @@ export const YouTubeSettingsCard: React.FC<{ youtube?: YouTubeConnectionSettings
         ytForm.setData('requested_scopes', next);
     };
 
-    const handleCopyRedirectUri = async () => {
-        const uri =
-            youtube?.redirectUri ||
-            (typeof window !== 'undefined'
-                ? `${window.location.origin}/settings/youtube/oauth/callback`
-                : '/settings/youtube/oauth/callback');
-        const ok = await copyToClipboard(uri);
-        if (ok) {
-            setCopiedUri(true);
-            setTimeout(() => setCopiedUri(false), 2500);
-            toastSuccess('Tautan Disalin', 'Authorized Redirect URI YouTube telah disalin ke clipboard.');
-        }
-    };
-
-    const handleSaveCredentials = (e: React.FormEvent) => {
-        e.preventDefault();
-        ytForm.patch('/settings/youtube', {
-            preserveScroll: true,
-            onSuccess: () => {
-                ytForm.setData((prev) => ({
-                    ...prev,
-                    client_secret: '',
-                    clear_client_secret: false,
-                }));
-                setShowEditCreds(false);
-            },
-            onError: () => {
-                toastError('Penyimpanan Gagal', 'Periksa kembali Google Client ID dan Client Secret.');
-            },
-        });
-    };
+    const initialScopes = youtube?.requestedScopes ?? DEFAULT_YOUTUBE_SCOPES;
 
     const handleGoogleLogin = (e: React.MouseEvent) => {
         e.preventDefault();
+        if (!youtube?.oauthReady) {
+            toastError(
+                'Integrasi Belum Aktif',
+                'Integrasi YouTube belum diaktifkan pada server. Hubungi administrator sistem.'
+            );
+
+            return;
+        }
         setIsConnectingGoogle(true);
+
+        const nextSorted = [...new Set(ytForm.data.requested_scopes)].sort().join('|');
+        const initialSorted = [...new Set(initialScopes)].sort().join('|');
+
+        if (nextSorted === initialSorted) {
+            window.location.href = '/settings/youtube/oauth/redirect';
+
+            return;
+        }
 
         ytForm.patch('/settings/youtube', {
             preserveScroll: true,
@@ -108,7 +83,7 @@ export const YouTubeSettingsCard: React.FC<{ youtube?: YouTubeConnectionSettings
             },
             onError: () => {
                 setIsConnectingGoogle(false);
-                toastError('Konfigurasi Gagal Disimpan', 'Periksa kembali Google Client ID dan Client Secret Anda.');
+                toastError('Konfigurasi Gagal Disimpan', 'Gagal menyimpan cakupan izin Google OAuth.');
             },
         });
     };
@@ -178,12 +153,6 @@ export const YouTubeSettingsCard: React.FC<{ youtube?: YouTubeConnectionSettings
         });
     };
 
-    const redirectUriDisplay =
-        youtube?.redirectUri ||
-        (typeof window !== 'undefined'
-            ? `${window.location.origin}/settings/youtube/oauth/callback`
-            : '/settings/youtube/oauth/callback');
-
     return (
         <>
             <div className="p-5 rounded-2xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-4">
@@ -233,12 +202,21 @@ export const YouTubeSettingsCard: React.FC<{ youtube?: YouTubeConnectionSettings
                     <div className="space-y-3">
                         <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-secondary-container)]/60 flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div className="flex items-center gap-2.5 min-w-0">
-                                {youtube.thumbnailUrl && (
+                                {youtube.thumbnailUrl && avatarFailedUrl !== youtube.thumbnailUrl ? (
                                     <img
                                         src={youtube.thumbnailUrl}
                                         alt={youtube.channelTitle || 'YouTube Channel'}
+                                        referrerPolicy="no-referrer"
+                                        onError={() => setAvatarFailedUrl(youtube.thumbnailUrl ?? null)}
                                         className="w-9 h-9 rounded-full object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0"
                                     />
+                                ) : (
+                                    <div
+                                        aria-hidden="true"
+                                        className="w-9 h-9 rounded-full bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] flex items-center justify-center shrink-0"
+                                    >
+                                        <YoutubeIcon className="w-4 h-4" />
+                                    </div>
                                 )}
                                 <div className="space-y-0.5 min-w-0">
                                     <div className="flex flex-wrap items-center gap-x-2 font-bold text-[var(--md-sys-color-on-secondary-container)]">
@@ -402,146 +380,41 @@ export const YouTubeSettingsCard: React.FC<{ youtube?: YouTubeConnectionSettings
                     </div>
                 )}
 
-                {/* Setup Guide when disconnected */}
-                {!youtube?.connected && (
-                    <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-primary-container)]/50 text-xs space-y-2">
-                        <div className="flex items-center gap-2 font-bold text-[var(--md-sys-color-on-primary-container)]">
-                            <Sparkles className="w-4 h-4 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                            <span>3 Langkah Setup YouTube di Google Cloud Console:</span>
+                {/* Direct OAuth Readiness & Scopes */}
+                {!youtube?.oauthReady ? (
+                    <div className="p-3 rounded-xl bg-[var(--md-sys-color-tertiary-container)]/50 border border-[var(--md-sys-color-tertiary)]/30 space-y-1 text-xs">
+                        <div className="flex items-center gap-1.5 font-bold text-[var(--md-sys-color-on-surface)]">
+                            <AlertCircle className="w-3.5 h-3.5 text-[var(--md-sys-color-tertiary)] shrink-0" aria-hidden="true" />
+                            <span>Integrasi YouTube Belum Diaktifkan</span>
                         </div>
-                        <ol className="list-decimal list-inside space-y-1 text-[var(--md-sys-color-on-surface-variant)] text-[11px] leading-relaxed">
-                            <li>Aktifkan <strong>YouTube Data API v3</strong> dan <strong>YouTube Analytics API</strong> di Google Cloud Console.</li>
-                            <li>Salin <strong>Authorized Redirect URI</strong> di bawah ke OAuth 2.0 Client ID (tipe Web Application).</li>
-                            <li>Isi <strong>Client ID</strong> (atau gunakan dari <code>.env</code>) &amp; <strong>Client Secret</strong>, lalu klik Hubungkan.</li>
-                        </ol>
-                    </div>
-                )}
-
-                {/* Redirect URI Box */}
-                <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                            Authorized Redirect URI (Google Cloud):
-                        </span>
-                        <button
-                            type="button"
-                            onClick={handleCopyRedirectUri}
-                            className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--md-sys-color-primary)] hover:underline cursor-pointer rounded px-1.5 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
-                        >
-                            {copiedUri ? <Check className="w-3 h-3 text-[var(--md-sys-color-secondary)]" aria-hidden="true" /> : <Copy className="w-3 h-3" aria-hidden="true" />}
-                            {copiedUri ? 'Disalin!' : 'Salin URI'}
-                        </button>
-                    </div>
-                    <div className="px-2.5 py-2 rounded-lg bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] text-[11px] font-mono break-all text-[var(--md-sys-color-on-surface-variant)] select-all">
-                        {redirectUriDisplay}
-                    </div>
-                    <div className="flex items-start gap-1.5 pt-0.5 text-[11px] text-[var(--md-sys-color-on-surface-muted)] leading-normal">
-                        <AlertCircle className="w-3.5 h-3.5 text-[var(--md-sys-color-tertiary)] shrink-0 mt-0.5" aria-hidden="true" />
-                        <span>
-                            Untuk produksi permanen tanpa kedaluwarsa 7 hari, publikasikan OAuth Consent Screen ke status <strong>In Production</strong> (atau Internal Workspace).
-                        </span>
-                    </div>
-                </div>
-
-                {/* Credentials Summary or Edit Form */}
-                {youtube?.hasClientSecret && !showEditCreds ? (
-                    <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-between gap-3 text-xs">
-                        <div className="space-y-0.5 min-w-0">
-                            <div className="flex items-center gap-1.5 font-bold text-[var(--md-sys-color-on-surface)]">
-                                <CheckCircle2 className="w-3.5 h-3.5 text-[var(--md-sys-color-secondary)] shrink-0" aria-hidden="true" />
-                                <span>Kredensial Google OAuth Terkonfigurasi</span>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-x-3 text-[11px] text-[var(--md-sys-color-on-surface-variant)] font-mono truncate">
-                                <span className="truncate max-w-[260px]">
-                                    Client ID ({youtube.clientIdSource === 'env' ? 'dari .env' : 'tersimpan'}): {youtube.clientId}
-                                </span>
-                                <span>Secret: Terenkripsi</span>
-                            </div>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setShowEditCreds(true)}
-                            className="text-[11px] font-bold text-[var(--md-sys-color-primary)] hover:underline cursor-pointer rounded px-1.5 py-1 shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
-                        >
-                            Ubah Kredensial
-                        </button>
+                        <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                            Integrasi YouTube belum diaktifkan pada server. Hubungi administrator sistem untuk mengaktifkan konfigurasi OAuth.
+                        </p>
                     </div>
                 ) : (
-                    <form onSubmit={handleSaveCredentials} className="space-y-3" noValidate>
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                                Kredensial Google OAuth 2.0:
-                            </span>
-                            {youtube?.hasClientSecret && (
-                                <button
-                                    type="button"
-                                    onClick={() => setShowEditCreds(false)}
-                                    className="text-[11px] font-bold text-[var(--md-sys-color-on-surface-muted)] hover:underline cursor-pointer rounded px-1.5 py-0.5"
+                    <details className="group rounded-xl bg-[var(--md-sys-color-surface-container-low)] px-3 py-2.5 text-xs">
+                        <summary className="flex items-center justify-between cursor-pointer select-none font-semibold text-[var(--md-sys-color-on-surface)]">
+                            <span>Cakupan Izin Akses YouTube (Opsional)</span>
+                            <ChevronDown className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-muted)] group-open:rotate-180 transition-transform motion-reduce:transition-none" aria-hidden="true" />
+                        </summary>
+                        <div className="space-y-1.5 text-[11px] pt-2.5 mt-2 border-t border-[var(--md-sys-color-outline-variant)]/60">
+                            {OPTIONAL_YOUTUBE_SCOPES.map((sc) => (
+                                <label
+                                    key={sc.key}
+                                    className="flex items-start gap-2 cursor-pointer text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]"
                                 >
-                                    Batal Ubah
-                                </button>
-                            )}
+                                    <input
+                                        type="checkbox"
+                                        className="mt-0.5 rounded border-[var(--md-sys-color-outline)] accent-[var(--md-sys-color-primary)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1"
+                                        checked={ytForm.data.requested_scopes.includes(sc.key)}
+                                        onChange={() => toggleScope(sc.key)}
+                                    />
+                                    <span>{sc.label}</span>
+                                </label>
+                            ))}
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                            <Input
-                                label="Google Client ID"
-                                placeholder="xxx.apps.googleusercontent.com"
-                                helperText={
-                                    youtube?.clientIdSource === 'env'
-                                        ? 'Terbaca otomatis dari konfigurasi .env (YOUTUBE_CLIENT_ID).'
-                                        : undefined
-                                }
-                                value={ytForm.data.client_id}
-                                onChange={(e) => ytForm.setData('client_id', e.target.value)}
-                                error={ytForm.errors.client_id}
-                            />
-                            <SecretInput
-                                label="Google Client Secret"
-                                value={ytForm.data.client_secret}
-                                onChange={(val) => ytForm.setData('client_secret', val)}
-                                hasStoredSecret={Boolean(youtube?.hasClientSecret)}
-                                clearChecked={ytForm.data.clear_client_secret}
-                                onClearChange={(next) => ytForm.setData('clear_client_secret', next)}
-                                placeholder="GOCSPX-..."
-                                error={ytForm.errors.client_secret}
-                            />
-                        </div>
-                        <div className="flex justify-end">
-                            <Button
-                                type="submit"
-                                variant="outline"
-                                size="sm"
-                                isLoading={ytForm.processing}
-                                icon={<Save className="w-3.5 h-3.5" aria-hidden="true" />}
-                            >
-                                Simpan Kredensial YouTube
-                            </Button>
-                        </div>
-                    </form>
+                    </details>
                 )}
-
-                {/* Smart Scopes */}
-                <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] space-y-2">
-                    <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] block">
-                        Cakupan Izin Google OAuth (Smart Scopes):
-                    </span>
-                    <div className="space-y-1.5 text-[11px]">
-                        {OPTIONAL_YOUTUBE_SCOPES.map((sc) => (
-                            <label
-                                key={sc.key}
-                                className="flex items-start gap-2 cursor-pointer text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]"
-                            >
-                                <input
-                                    type="checkbox"
-                                    className="mt-0.5 rounded border-[var(--md-sys-color-outline)] accent-[var(--md-sys-color-primary)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] focus-visible:ring-offset-1"
-                                    checked={ytForm.data.requested_scopes.includes(sc.key)}
-                                    onChange={() => toggleScope(sc.key)}
-                                />
-                                <span>{sc.label}</span>
-                            </label>
-                        ))}
-                    </div>
-                </div>
 
                 {/* Primary Google OAuth Button */}
                 <Button
@@ -549,6 +422,7 @@ export const YouTubeSettingsCard: React.FC<{ youtube?: YouTubeConnectionSettings
                     variant="primary"
                     size="lg"
                     className="w-full justify-center"
+                    disabled={!youtube?.oauthReady}
                     isLoading={isConnectingGoogle}
                     onClick={handleGoogleLogin}
                     icon={<YoutubeIcon className="w-4 h-4 shrink-0" aria-hidden="true" />}
@@ -556,8 +430,8 @@ export const YouTubeSettingsCard: React.FC<{ youtube?: YouTubeConnectionSettings
                     {isConnectingGoogle
                         ? 'Menghubungkan ke Google…'
                         : youtube?.connected
-                          ? 'Perbarui Otorisasi Google (Ganti Channel)'
-                          : 'Hubungkan via Google OAuth'}
+                          ? 'Ganti Akun / Perbarui Login Google'
+                          : 'Login dengan Google (Hubungkan YouTube)'}
                 </Button>
 
                 {/* Sync Logs */}

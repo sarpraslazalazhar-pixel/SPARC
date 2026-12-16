@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Hidden(['client_secret', 'access_token', 'refresh_token', 'candidate_channels'])]
+#[Hidden(['client_id', 'client_secret', 'access_token', 'refresh_token', 'candidate_channels'])]
 class YouTubeConnection extends Model
 {
     use HasFactory;
@@ -84,28 +84,18 @@ class YouTubeConnection extends Model
     }
 
     /**
-     * Resolve effective Google OAuth Client ID (DB override or config).
+     * Resolve effective Google OAuth Client ID strictly from server .env / config.
      */
     public function resolvedClientId(): string
     {
-        $dbId = trim((string) ($this->client_id ?? ''));
-        if ($dbId !== '') {
-            return $dbId;
-        }
-
         return trim((string) config('services.youtube.client_id', ''));
     }
 
     /**
-     * Resolve effective Google OAuth Client Secret (DB override or config).
+     * Resolve effective Google OAuth Client Secret strictly from server .env / config.
      */
     public function resolvedClientSecret(): string
     {
-        $dbSecret = trim((string) ($this->client_secret ?? ''));
-        if ($dbSecret !== '') {
-            return $dbSecret;
-        }
-
         return trim((string) config('services.youtube.client_secret', ''));
     }
 

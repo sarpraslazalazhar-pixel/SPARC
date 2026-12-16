@@ -62,29 +62,9 @@ class YouTubeApiService
      */
     public function resolveAppCredentials(): array
     {
-        $clientId = '';
-        $clientSecret = '';
-
-        try {
-            if (Schema::hasTable('youtube_connections')) {
-                $conn = YouTubeConnection::current();
-                $clientId = $conn->resolvedClientId();
-                $clientSecret = $conn->resolvedClientSecret();
-            }
-        } catch (\Throwable) {
-            // Fallback to config
-        }
-
-        if ($clientId === '') {
-            $clientId = trim((string) config('services.youtube.client_id', ''));
-        }
-        if ($clientSecret === '') {
-            $clientSecret = trim((string) config('services.youtube.client_secret', ''));
-        }
-
         return [
-            'client_id' => $clientId,
-            'client_secret' => $clientSecret,
+            'client_id' => trim((string) config('services.youtube.client_id', '')),
+            'client_secret' => trim((string) config('services.youtube.client_secret', '')),
             'redirect_uri' => $this->resolveRedirectUri(),
         ];
     }

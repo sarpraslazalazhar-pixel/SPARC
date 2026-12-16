@@ -98,7 +98,7 @@ class YouTubeIntegrationTest extends TestCase
         return $conn->fresh() ?? $conn;
     }
 
-    public function test_env_fallback_encrypted_secret_storage_and_no_secret_leak_in_settings(): void
+    public function test_env_only_credentials_and_no_secret_or_client_id_leak_in_settings(): void
     {
         $admin = $this->createUserWithRole('admin');
         $this->actingAs($admin);
@@ -107,19 +107,28 @@ class YouTubeIntegrationTest extends TestCase
         $this->assertSame('test-yt-client-id.apps.googleusercontent.com', $conn->resolvedClientId());
         $this->assertSame('test-yt-client-secret', $conn->resolvedClientSecret());
 
+        // Even if credential fields are sent via PATCH, only requested_scopes are persisted; DB credentials stay ignored
+        $conn->forceFill([
+            'client_id' => 'db-override-should-ignore.apps.googleusercontent.com',
+            'client_secret' => 'db-secret-should-ignore',
+        ])->save();
+
         $this->patch('/settings/youtube', [
-            'client_id' => 'override-client-id.apps.googleusercontent.com',
-            'client_secret' => 'super-secret-yt-value-999',
+            'client_id' => 'attacker-client-id.apps.googleusercontent.com',
+            'client_secret' => 'attacker-secret-value-999',
+            'requested_scopes' => [
+                YouTubeApiService::SCOPE_READONLY,
+                YouTubeApiService::SCOPE_ANALYTICS,
+            ],
         ])->assertRedirect();
 
-        $rawSecretInDb = (string) DB::table('youtube_connections')->where('id', $conn->id)->value('client_secret');
-        $this->assertNotSame('', $rawSecretInDb);
-        $this->assertNotSame('super-secret-yt-value-999', $rawSecretInDb);
-        $this->assertStringNotContainsString('super-secret-yt-value-999', $rawSecretInDb);
-
         $freshConn = YouTubeConnection::current();
-        $this->assertSame('override-client-id.apps.googleusercontent.com', $freshConn->resolvedClientId());
-        $this->assertSame('super-secret-yt-value-999', $freshConn->resolvedClientSecret());
+        $this->assertSame('test-yt-client-id.apps.googleusercontent.com', $freshConn->resolvedClientId());
+        $this->assertSame('test-yt-client-secret', $freshConn->resolvedClientSecret());
+        $this->assertSame([
+            YouTubeApiService::SCOPE_READONLY,
+            YouTubeApiService::SCOPE_ANALYTICS,
+        ], $freshConn->requested_scopes);
 
         $freshConn->update([
             'access_token' => 'secret-access-tok-abc',
@@ -130,18 +139,25 @@ class YouTubeIntegrationTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->component('Settings/Index')
-                ->where('settings.youtube.clientId', 'override-client-id.apps.googleusercontent.com')
+                ->where('settings.youtube.hasClientId', true)
                 ->where('settings.youtube.hasClientSecret', true)
+                ->where('settings.youtube.oauthReady', true)
                 ->where('settings.youtube.hasAccessToken', true)
                 ->where('settings.youtube.hasRefreshToken', true)
                 ->where('settings.youtube', function ($yt): bool {
                     $arr = collect($yt)->all();
                     $serialized = json_encode($arr) ?: '';
 
-                    return ! array_key_exists('client_secret', $arr)
+                    return ! array_key_exists('clientId', $arr)
+                        && ! array_key_exists('clientIdSource', $arr)
+                        && ! array_key_exists('client_id', $arr)
+                        && ! array_key_exists('client_secret', $arr)
                         && ! array_key_exists('access_token', $arr)
                         && ! array_key_exists('refresh_token', $arr)
-                        && ! str_contains($serialized, 'super-secret-yt-value-999')
+                        && ! str_contains($serialized, 'test-yt-client-id.apps.googleusercontent.com')
+                        && ! str_contains($serialized, 'test-yt-client-secret')
+                        && ! str_contains($serialized, 'db-override-should-ignore')
+                        && ! str_contains($serialized, 'attacker-secret-value-999')
                         && ! str_contains($serialized, 'secret-access-tok-abc')
                         && ! str_contains($serialized, 'secret-refresh-tok-xyz');
                 })

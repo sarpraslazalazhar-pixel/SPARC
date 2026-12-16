@@ -151,10 +151,17 @@ export default function ReportIndex({
     const { props } = usePage<SharedWorkspaceProps>();
     const can = props.auth?.can;
     const { success: toastSuccess, error: toastError } = useToast();
-    const [activeLayer, setActiveLayer] = useState<'content' | 'ads' | 'creator' | 'operational' | 'team'>(() => {
+    const [activeLayer, setActiveLayer] = useState<'content' | 'youtube' | 'ads' | 'creator' | 'operational' | 'team'>(() => {
         if (typeof window !== 'undefined') {
             const tab = new URLSearchParams(window.location.search).get('tab');
-            if (tab === 'content' || tab === 'ads' || tab === 'creator' || tab === 'operational' || tab === 'team') {
+            if (
+                tab === 'content' ||
+                tab === 'youtube' ||
+                tab === 'ads' ||
+                tab === 'creator' ||
+                tab === 'operational' ||
+                tab === 'team'
+            ) {
                 return tab;
             }
         }
@@ -222,7 +229,7 @@ export default function ReportIndex({
         }
     }, [serverAdsPreset, serverAdsDateFrom, serverAdsDateTo]);
 
-    const handleChangeLayer = (id: 'content' | 'ads' | 'creator' | 'operational' | 'team') => {
+    const handleChangeLayer = (id: 'content' | 'youtube' | 'ads' | 'creator' | 'operational' | 'team') => {
         setActiveLayer(id);
         if (typeof window !== 'undefined') {
             const url = new URL(window.location.href);
@@ -789,6 +796,11 @@ export default function ReportIndex({
         });
     };
 
+    const youtubeVideos = useMemo(
+        () => contentItems.filter((ci) => ci.platform === 'youtube'),
+        [contentItems]
+    );
+
     const handleDownloadExcelReport = () => {
         const params = new URLSearchParams({
             platform: platformFilter,
@@ -898,6 +910,7 @@ export default function ReportIndex({
                         ariaLabel="Lapisan laporan performa"
                         tabs={[
                             { id: 'content', label: 'Performa Konten' },
+                            { id: 'youtube', label: 'Analitik YouTube' },
                             { id: 'ads', label: 'Monitoring Iklan (Meta Ads)' },
                             { id: 'creator', label: 'Wawasan Kreator & Demografi' },
                             { id: 'operational', label: 'Operasional Produksi' },
@@ -1104,12 +1117,15 @@ export default function ReportIndex({
                             (ytAccount?.connected ? (
                                 <>
                                     <YouTubeAnalyticsPanel
+                                        variant="compact"
                                         ytAccount={ytAccount}
+                                        ytVideos={youtubeVideos}
                                         canSync={Boolean(can?.managePublishing || can?.editContent || can?.manageSettings)}
                                         isSyncing={isSyncingYtProfile}
                                         onSyncProfile={handleSyncYtProfile}
                                         onSyncDemographics={handleSyncYtDemographics}
                                         isSyncingDemographics={isSyncingYtDemographics}
+                                        onOpenFullTab={() => handleChangeLayer('youtube')}
                                     />
 
                                     {youtubeArchiveSyncState &&
@@ -1302,6 +1318,7 @@ export default function ReportIndex({
                                                                         src={pub.mediaPreviewUrl}
                                                                         alt={pub.title}
                                                                         loading={idx < 3 ? 'eager' : 'lazy'}
+                                                                        referrerPolicy="no-referrer"
                                                                         className="w-9 h-9 rounded-lg object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0"
                                                                     />
                                                                 )}
@@ -1596,6 +1613,61 @@ export default function ReportIndex({
                         </div>
                     </div>
                 )}
+
+                {/* =========================================================
+                    LAYER: DEDICATED YOUTUBE ANALYTICS & CHARTS
+                   ========================================================= */}
+                {activeLayer === 'youtube' &&
+                    (ytAccount?.connected ? (
+                        <YouTubeAnalyticsPanel
+                            variant="full"
+                            ytAccount={ytAccount}
+                            ytVideos={youtubeVideos}
+                            archiveSyncState={youtubeArchiveSyncState}
+                            canSync={Boolean(can?.managePublishing || can?.editContent || can?.manageSettings)}
+                            isSyncing={isSyncingYtProfile}
+                            isSyncingDemographics={isSyncingYtDemographics}
+                            isSyncingVideos={isSyncingYtArchive}
+                            videoSyncProgress={ytSyncProgressCount}
+                            isBackfillingAnalytics={isBackfillingYtAnalytics}
+                            analyticsProgress={ytAnalyticsProgress}
+                            onSyncProfile={handleSyncYtProfile}
+                            onSyncDemographics={handleSyncYtDemographics}
+                            onSyncVideos={(mode) => handleSyncYouTubeArchive(mode)}
+                            onBackfillAnalytics={handleBackfillYtAnalytics}
+                            onOpenVideoDetail={(id) => setActiveDetailId(id)}
+                        />
+                    ) : (
+                        <div className="p-6 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+                            <div className="flex items-start gap-3">
+                                <AlertCircle className="w-5 h-5 text-[var(--md-sys-color-tertiary)] shrink-0 mt-0.5" />
+                                <div className="space-y-1">
+                                    <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                                        Channel YouTube Belum Terhubung ke Laporan
+                                    </p>
+                                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                                        Hubungkan akun Google melalui menu Pengaturan untuk menampilkan grafik views 28 hari, watch time, sumber trafik, demografi penonton, serta performa Shorts vs Video Panjang.
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                <Link
+                                    href="/youtube/library"
+                                    className="inline-flex items-center justify-center h-9 px-3.5 rounded-lg border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] font-semibold hover:bg-[var(--md-sys-color-surface-container)] transition-colors"
+                                >
+                                    Buka Library YT
+                                </Link>
+                                {can?.manageSettings && (
+                                    <Link
+                                        href="/settings"
+                                        className="inline-flex items-center justify-center h-9 px-3.5 rounded-lg bg-[var(--md-sys-color-primary-filled)] text-[var(--md-sys-color-on-primary)] font-semibold whitespace-nowrap active:scale-[0.98] transition-colors"
+                                    >
+                                        Hubungkan di Pengaturan
+                                    </Link>
+                                )}
+                            </div>
+                        </div>
+                    ))}
 
                 {/* =========================================================
                     LAYER 4: META MARKETING API & ADS MONITORING

@@ -545,6 +545,7 @@ export default function YoutubeLibraryIndex({
                                                                 src={thumb}
                                                                 alt={item.title}
                                                                 loading={idx < 4 ? 'eager' : 'lazy'}
+                                                                referrerPolicy="no-referrer"
                                                                 className="w-full h-full object-cover"
                                                             />
                                                         ) : (

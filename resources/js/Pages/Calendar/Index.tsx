@@ -368,7 +368,8 @@ export default function CalendarIndex({
                     picName: item.picName,
                     description: item.caption || item.brief,
                     publishedUrl: item.publishedUrl,
-                    thumbnailUrl: item.igThumbnailUrl || item.igMediaUrl || undefined,
+                    thumbnailUrl:
+                        item.igThumbnailUrl || item.externalThumbnailUrl || item.igMediaUrl || undefined,
                     metricsSummary:
                         item.platform === 'instagram' &&
                         (item.reach !== undefined || (item.views ?? 0) > 0 || (item.likes ?? 0) > 0)
@@ -1374,6 +1375,7 @@ export default function CalendarIndex({
                                                     <img
                                                         src={entry.thumbnailUrl}
                                                         alt={entry.title}
+                                                        referrerPolicy="no-referrer"
                                                         className="w-12 h-12 rounded-xl object-cover border border-[var(--md-sys-color-outline-variant)] shrink-0"
                                                     />
                                                 )}
@@ -1558,6 +1560,7 @@ export default function CalendarIndex({
                                 <img
                                     src={selectedEntry.thumbnailUrl}
                                     alt={selectedEntry.title}
+                                    referrerPolicy="no-referrer"
                                     className="w-full max-h-52 object-cover"
                                 />
                             </div>

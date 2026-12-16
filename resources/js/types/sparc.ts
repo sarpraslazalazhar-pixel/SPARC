@@ -709,8 +709,7 @@ export interface YouTubeScheduleItem {
 }
 
 export interface YouTubeConnectionSettings {
-    clientId?: string;
-    clientIdSource?: 'database' | 'env' | 'none';
+    hasClientId?: boolean;
     hasClientSecret?: boolean;
     redirectUri?: string;
     oauthReady?: boolean;

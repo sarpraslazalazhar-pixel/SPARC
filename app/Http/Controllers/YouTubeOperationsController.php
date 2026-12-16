@@ -48,46 +48,27 @@ class YouTubeOperationsController extends Controller
     }
 
     /**
-     * Update Google OAuth Client credentials & requested scopes (`PATCH /settings/youtube`).
+     * Update Google OAuth requested scopes (`PATCH /settings/youtube`).
+     * Client credentials are managed exclusively in server .env.
      */
     public function updateSettings(UpdateYouTubeSettingsRequest $request): RedirectResponse
     {
         $validated = $request->validated();
         $conn = YouTubeConnection::current();
 
-        $updates = [];
-
-        if (array_key_exists('client_id', $validated)) {
-            $clientId = trim((string) ($validated['client_id'] ?? ''));
-            $updates['client_id'] = $clientId !== '' ? $clientId : null;
-        }
-
-        if ($request->boolean('clear_client_secret')) {
-            $updates['client_secret'] = null;
-        } elseif (! empty($validated['client_secret'])) {
-            $rawSecret = trim((string) $validated['client_secret']);
-            if ($rawSecret !== '' && ! str_starts_with($rawSecret, '••••')) {
-                $updates['client_secret'] = $rawSecret;
-            }
-        }
-
         if (array_key_exists('requested_scopes', $validated) && is_array($validated['requested_scopes'])) {
             $scopes = array_values(array_unique(array_merge(
                 [YouTubeApiService::SCOPE_READONLY],
                 array_intersect($validated['requested_scopes'], YouTubeApiService::FULL_OAUTH_SCOPES)
             )));
-            $updates['requested_scopes'] = $scopes;
-        }
-
-        if ($updates !== []) {
-            $conn->update($updates);
+            $conn->update(['requested_scopes' => $scopes]);
         }
 
         WorkspaceV3Controller::flashToast(
             $request,
             'success',
             'Konfigurasi YouTube Disimpan',
-            'Kredensial Google OAuth & cakupan izin YouTube berhasil diperbarui.'
+            'Cakupan izin Google OAuth YouTube berhasil diperbarui.'
         );
 
         return back();
@@ -156,7 +137,7 @@ class YouTubeOperationsController extends Controller
                 $request,
                 'error',
                 'Kredensial Google OAuth Belum Lengkap',
-                'Pastikan Google Client ID dan Client Secret telah terisi sebelum menghubungkan akun YouTube.'
+                'Pastikan YOUTUBE_CLIENT_ID dan YOUTUBE_CLIENT_SECRET sudah diisi di file .env server sebelum menghubungkan akun YouTube.'
             );
 
             return to_route('settings.index');

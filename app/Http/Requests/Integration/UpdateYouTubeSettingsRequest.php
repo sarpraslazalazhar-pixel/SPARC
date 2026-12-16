@@ -25,9 +25,6 @@ class UpdateYouTubeSettingsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'client_id' => ['nullable', 'string', 'max:255'],
-            'client_secret' => ['nullable', 'string', 'max:500'],
-            'clear_client_secret' => ['nullable', 'boolean'],
             'requested_scopes' => ['nullable', 'array'],
             'requested_scopes.*' => ['string', Rule::in(YouTubeApiService::FULL_OAUTH_SCOPES)],
         ];

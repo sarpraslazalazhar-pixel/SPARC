@@ -6065,17 +6065,13 @@ class WorkspaceV3Controller extends Controller
             }
         }
 
-        $dbClientId = trim((string) ($conn?->client_id ?? ''));
         $envClientId = trim((string) config('services.youtube.client_id', ''));
-        $clientId = $dbClientId !== '' ? $dbClientId : $envClientId;
-        $clientIdSource = $dbClientId !== '' ? 'database' : ($envClientId !== '' ? 'env' : 'none');
-
-        $dbSecret = trim((string) ($conn?->client_secret ?? ''));
         $envSecret = trim((string) config('services.youtube.client_secret', ''));
-        $hasClientSecret = $dbSecret !== '' || $envSecret !== '';
+        $hasClientId = $envClientId !== '';
+        $hasClientSecret = $envSecret !== '';
 
         $redirectUri = $service->resolveRedirectUri();
-        $oauthReady = $clientId !== '' && $hasClientSecret;
+        $oauthReady = $hasClientId && $hasClientSecret;
 
         $connected = (bool) ($conn?->connected);
         $grantedScopes = is_array($conn?->granted_scopes) && ! empty($conn->granted_scopes)
@@ -6100,8 +6096,7 @@ class WorkspaceV3Controller extends Controller
             ->all();
 
         return [
-            'clientId' => $clientId,
-            'clientIdSource' => $clientIdSource,
+            'hasClientId' => $hasClientId,
             'hasClientSecret' => $hasClientSecret,
             'redirectUri' => $redirectUri,
             'oauthReady' => $oauthReady,
