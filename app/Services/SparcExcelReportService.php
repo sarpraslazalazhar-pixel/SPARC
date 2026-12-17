@@ -99,7 +99,8 @@ class SparcExcelReportService
      *   contentItems: array<int, array<string, mixed>>,
      *   team: array<int, array<string, mixed>>,
      *   instagramSettings?: array<string, mixed>,
-     *   youtubeSettings?: array<string, mixed>
+     *   youtubeSettings?: array<string, mixed>,
+     *   youtubeVideos?: array<int, array<string, mixed>>
      * }  $payload
      * @return string Raw binary contents of the .xlsx file
      */
@@ -116,6 +117,7 @@ class SparcExcelReportService
         $team = $payload['team'] ?? [];
         $ig = $payload['instagramSettings'] ?? [];
         $yt = $payload['youtubeSettings'] ?? [];
+        $youtubeVideos = $payload['youtubeVideos'] ?? $contentItems;
 
         $filteredPubs = self::filterPublications($publications, $platformFilter, $formatFilter, $dateFrom, $dateTo);
 
@@ -132,7 +134,7 @@ class SparcExcelReportService
             $this->buildMetaAdsSheet($ig, $today),
             $this->buildOperationalPipelineSheet($contentItems, $today),
             $this->buildTeamWorkloadSheet($team, $today),
-            $this->buildYouTubeAnalyticsSheet($contentItems, $yt, $today),
+            $this->buildYouTubeAnalyticsSheet($youtubeVideos, $yt, $today),
         ];
         $activeTabMap = [
             'content' => 0,
@@ -1383,13 +1385,75 @@ class SparcExcelReportService
 
         $rows[] = ['height' => 12, 'cells' => []];
 
+        // Extended Analytics: Devices, Playback Locations, Subscriber Status
+        $extended = is_array($yt['extendedAnalyticsData'] ?? null) ? $yt['extendedAnalyticsData'] : [];
+        $devices = is_array($extended['device_types'] ?? null) ? $extended['device_types'] : [];
+        $subscribedStatus = is_array($extended['subscribed_status'] ?? null) ? $extended['subscribed_status'] : [];
+        $extPeriodUpper = strtoupper((string) ($extended['period_label'] ?? ($insights['period_label'] ?? '28 HARI TERAKHIR')));
+
+        if (! empty($devices) || ! empty($subscribedStatus)) {
+            $extSecIdx = count($rows) + 1;
+            $merges[] = "A{$extSecIdx}:H{$extSecIdx}";
+            $rows[] = [
+                'height' => 22,
+                'cells' => $this->mergedRowCells(8, "PERANGKAT & STATUS SUBSCRIBER PENONTON ({$extPeriodUpper})", 3),
+            ];
+            $rows[] = [
+                'height' => 22,
+                'cells' => [
+                    ['value' => 'Kategori', 'style' => 4],
+                    ['value' => 'Segmen', 'style' => 4],
+                    ['value' => 'Views', 'style' => 6],
+                    ['value' => 'Watch Time (Jam)', 'style' => 6],
+                    ['value' => '', 'style' => 4],
+                    ['value' => '', 'style' => 4],
+                    ['value' => '', 'style' => 4],
+                    ['value' => '', 'style' => 4],
+                ],
+            ];
+            $extRowIdx = 0;
+            foreach ($subscribedStatus as $subRow) {
+                $isEven = ($extRowIdx++ % 2) === 1;
+                $rows[] = [
+                    'height' => 20,
+                    'cells' => [
+                        ['value' => 'Status Langganan', 'style' => $isEven ? 8 : 7],
+                        ['value' => (string) ($subRow['label'] ?? $subRow['status'] ?? '—'), 'style' => $isEven ? 8 : 7],
+                        ['value' => (int) ($subRow['views'] ?? 0), 'type' => 'n', 'style' => $isEven ? 12 : 11],
+                        ['value' => (string) ($subRow['watch_time_hours'] ?? 0), 'style' => $isEven ? 10 : 9],
+                        ['value' => '', 'style' => $isEven ? 8 : 7],
+                        ['value' => '', 'style' => $isEven ? 8 : 7],
+                        ['value' => '', 'style' => $isEven ? 8 : 7],
+                        ['value' => '', 'style' => $isEven ? 8 : 7],
+                    ],
+                ];
+            }
+            foreach ($devices as $devRow) {
+                $isEven = ($extRowIdx++ % 2) === 1;
+                $rows[] = [
+                    'height' => 20,
+                    'cells' => [
+                        ['value' => 'Perangkat', 'style' => $isEven ? 8 : 7],
+                        ['value' => (string) ($devRow['label'] ?? $devRow['device'] ?? '—'), 'style' => $isEven ? 8 : 7],
+                        ['value' => (int) ($devRow['views'] ?? 0), 'type' => 'n', 'style' => $isEven ? 12 : 11],
+                        ['value' => (string) ($devRow['watch_time_hours'] ?? 0), 'style' => $isEven ? 10 : 9],
+                        ['value' => '', 'style' => $isEven ? 8 : 7],
+                        ['value' => '', 'style' => $isEven ? 8 : 7],
+                        ['value' => '', 'style' => $isEven ? 8 : 7],
+                        ['value' => '', 'style' => $isEven ? 8 : 7],
+                    ],
+                ];
+            }
+            $rows[] = ['height' => 12, 'cells' => []];
+        }
+
         // Top YouTube Videos
         $ytVideos = array_values(array_filter(
             $contentItems,
             static fn (array $c): bool => strtolower((string) ($c['platform'] ?? '')) === 'youtube'
         ));
         usort($ytVideos, static fn (array $a, array $b): int => ((int) ($b['views'] ?? 0)) <=> ((int) ($a['views'] ?? 0)));
-        $ytVideos = array_slice($ytVideos, 0, 50);
+        $ytVideos = array_slice($ytVideos, 0, 200);
 
         $vidSecIdx = count($rows) + 1;
         $merges[] = "A{$vidSecIdx}:H{$vidSecIdx}";

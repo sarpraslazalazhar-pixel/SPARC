@@ -224,6 +224,7 @@ class YouTubeOperationsController extends Controller
             'description' => $chosen['description'],
             'thumbnail_url' => $chosen['thumbnailUrl'],
             'uploads_playlist_id' => $chosen['uploadsPlaylistId'],
+            'channel_published_at' => $chosen['publishedAt'] ?? null,
             'subscriber_count' => $chosen['subscriberCount'],
             'view_count' => $chosen['viewCount'],
             'video_count' => $chosen['videoCount'],
@@ -235,6 +236,13 @@ class YouTubeOperationsController extends Controller
 
         if (empty($tokenRes['scopes'])) {
             $service->inspectTokenScopes($accessToken);
+        }
+
+        // Best-effort initial playlists & analytics pull (silent if not yet permitted or testing)
+        try {
+            $service->syncPlaylists();
+        } catch (\Throwable) {
+            // Best effort
         }
 
         $displayHandle = $chosen['customUrl'] !== '' ? $chosen['customUrl'] : $chosen['title'];
@@ -294,12 +302,15 @@ class YouTubeOperationsController extends Controller
             'description' => (string) ($chosen['description'] ?? ''),
             'thumbnail_url' => (string) ($chosen['thumbnailUrl'] ?? ''),
             'uploads_playlist_id' => (string) ($chosen['uploadsPlaylistId'] ?? ''),
+            'channel_published_at' => $chosen['publishedAt'] ?? null,
             'subscriber_count' => $chosen['subscriberCount'] ?? null,
             'view_count' => $chosen['viewCount'] ?? null,
             'video_count' => $chosen['videoCount'] ?? null,
             'channel_insights' => null,
             'demographics_data' => null,
             'traffic_sources_data' => null,
+            'extended_analytics_data' => null,
+            'playlists_data' => null,
             'archive_next_page_token' => null,
             'connected' => true,
             'last_tested_at' => now(),
@@ -367,6 +378,8 @@ class YouTubeOperationsController extends Controller
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d'],
             'include_demographics' => ['nullable', 'boolean'],
+            'include_extended' => ['nullable', 'boolean'],
+            'include_playlists' => ['nullable', 'boolean'],
         ]);
 
         $service = new YouTubeApiService;
@@ -399,6 +412,14 @@ class YouTubeOperationsController extends Controller
 
         if (! empty($validated['include_demographics'])) {
             $service->syncDemographicsAndTraffic(90, $dateFrom, $dateTo, $datePreset);
+        }
+
+        if (! empty($validated['include_extended']) || ! empty($validated['include_demographics'])) {
+            $service->syncExtendedAnalytics(28, $dateFrom, $dateTo, $datePreset);
+        }
+
+        if (! empty($validated['include_playlists'])) {
+            $service->syncPlaylists();
         }
 
         $periodLabel = (string) ($res['insights']['period_label'] ?? '28 Hari Terakhir');
@@ -458,11 +479,63 @@ class YouTubeOperationsController extends Controller
             return back();
         }
 
+        $service->syncExtendedAnalytics(
+            90,
+            $validated['date_from'] ?? null,
+            $validated['date_to'] ?? null,
+            $validated['date_preset'] ?? null,
+        );
+
         WorkspaceV3Controller::flashToast(
             $request,
             'success',
-            'Demografi & Trafik YouTube Disinkronkan',
-            'Data sebaran usia, gender, negara, dan sumber trafik audiens telah diperbarui.'
+            'Demografi, Trafik & Perangkat Disinkronkan',
+            'Data sebaran usia, gender, negara, sumber trafik, perangkat, dan status subscriber telah diperbarui.'
+        );
+
+        return back();
+    }
+
+    /**
+     * Sync channel playlists from YouTube Data API (`POST /settings/youtube/sync-playlists`).
+     */
+    public function syncPlaylists(Request $request): RedirectResponse
+    {
+        $state = WorkspaceV3Controller::resolveAuthContextData($request);
+        if (! ($state['can']['manageSettings'] || ($state['can']['manageIntegrations'] ?? false) || $state['can']['managePublishing'] || $state['can']['editContent'])) {
+            abort(403, 'Peran Anda tidak diizinkan menyinkronkan daftar playlist YouTube.');
+        }
+
+        $service = new YouTubeApiService;
+        if (! $service->isConfigured()) {
+            WorkspaceV3Controller::flashToast(
+                $request,
+                'error',
+                'YouTube Belum Terhubung',
+                'Hubungkan channel YouTube terlebih dahulu di menu Pengaturan.'
+            );
+
+            return back();
+        }
+
+        $res = $service->syncPlaylists();
+        if (! ($res['success'] ?? false)) {
+            WorkspaceV3Controller::flashToast(
+                $request,
+                'error',
+                'Sinkronisasi Playlist Gagal',
+                $res['error'] ?? 'Gagal menarik daftar playlist dari YouTube Data API.'
+            );
+
+            return back();
+        }
+
+        $count = count($res['playlists'] ?? []);
+        WorkspaceV3Controller::flashToast(
+            $request,
+            'success',
+            'Daftar Playlist YouTube Disinkronkan',
+            sprintf('%d playlist aktif dari channel Anda siap dipilih saat unggah video.', $count)
         );
 
         return back();
@@ -494,6 +567,9 @@ class YouTubeOperationsController extends Controller
             'channel_insights' => null,
             'demographics_data' => null,
             'traffic_sources_data' => null,
+            'extended_analytics_data' => null,
+            'playlists_data' => null,
+            'channel_published_at' => null,
             'granted_scopes' => null,
             'archive_next_page_token' => null,
             'access_token' => null,
@@ -549,6 +625,10 @@ class YouTubeOperationsController extends Controller
             'page_token' => ['nullable', 'string', 'max:500'],
             'batch_size' => ['nullable', 'integer', 'min:5', 'max:50'],
             'finish' => ['nullable', 'boolean'],
+            'include_full_analytics' => ['nullable', 'boolean'],
+            'date_preset' => ['nullable', 'string', 'in:last_7d,last_28d,last_90d,last_365d,lifetime,custom'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'],
             'mode' => ['nullable', 'string', 'in:smart,archive'],
             'reset_cursor' => ['nullable', 'boolean'],
         ]);
@@ -562,7 +642,21 @@ class YouTubeOperationsController extends Controller
         }
 
         if ($request->boolean('finish')) {
-            $service->syncChannelProfileAndAnalytics(28);
+            $savedInsights = YouTubeConnection::current()->channel_insights ?? [];
+            $savedPreset = is_array($savedInsights) && ! empty($savedInsights['date_preset'])
+                ? (string) $savedInsights['date_preset']
+                : null;
+            $preset = $validated['date_preset'] ?? $savedPreset;
+            $from = $validated['date_from'] ?? ($preset === 'custom' && is_array($savedInsights) ? ($savedInsights['date_from'] ?? null) : null);
+            $to = $validated['date_to'] ?? ($preset === 'custom' && is_array($savedInsights) ? ($savedInsights['date_to'] ?? null) : null);
+
+            $service->syncChannelProfileAndAnalytics(28, $from, $to, $preset);
+
+            if ($request->boolean('include_full_analytics')) {
+                $service->syncDemographicsAndTraffic(90, $from, $to, $preset);
+                $service->syncExtendedAnalytics(28, $from, $to, $preset);
+                $service->syncPlaylists();
+            }
 
             return response()->json([
                 'success' => true,

@@ -197,7 +197,7 @@ export async function runYouTubeAnalyticsBackfill(options?: {
     let remaining = 0;
     let iterations = 0;
 
-    while (iterations < 30) {
+    while (iterations < 100) {
         iterations += 1;
         const xsrf = resolveXsrfToken();
         try {
@@ -252,5 +252,181 @@ export async function runYouTubeAnalyticsBackfill(options?: {
         success: true,
         updatedCount: totalUpdated,
         remainingCount: remaining,
+    };
+}
+
+export interface FullYouTubeSyncProgress {
+    stage: 'catalog' | 'watch_time' | 'analytics_playlists';
+    label: string;
+    fetchedCount: number;
+    syncedCount: number;
+    importedCount: number;
+    analyticsUpdatedCount: number;
+    analyticsRemainingCount: number;
+}
+
+export interface FullYouTubeSyncResult {
+    success: boolean;
+    fetchedCount: number;
+    syncedCount: number;
+    importedCount: number;
+    analyticsUpdatedCount: number;
+    error?: string;
+}
+
+/**
+ * Run complete YouTube synchronization: full video catalog -> watch time backfill -> channel analytics,
+ * extended breakdowns (device, playback location, subscriber status), and playlists.
+ */
+export async function runFullYouTubeSync(options?: {
+    resetCursor?: boolean;
+    onProgress?: (progress: FullYouTubeSyncProgress) => void;
+}): Promise<FullYouTubeSyncResult> {
+    let fetchedCount = 0;
+    let syncedCount = 0;
+    let importedCount = 0;
+    let analyticsUpdatedCount = 0;
+
+    options?.onProgress?.({
+        stage: 'catalog',
+        label: 'Menarik seluruh katalog video YouTube…',
+        fetchedCount: 0,
+        syncedCount: 0,
+        importedCount: 0,
+        analyticsUpdatedCount: 0,
+        analyticsRemainingCount: 0,
+    });
+
+    const catalogResult = await runChunkedYouTubeSync({
+        mode: 'archive',
+        includeProfile: false,
+        resetCursor: options?.resetCursor ?? true,
+        onProgress: (p) => {
+            fetchedCount = p.fetchedCount;
+            syncedCount = p.syncedCount;
+            importedCount = p.importedCount;
+            options?.onProgress?.({
+                stage: 'catalog',
+                label: `Menarik katalog video (${p.syncedCount} diproses)…`,
+                fetchedCount: p.fetchedCount,
+                syncedCount: p.syncedCount,
+                importedCount: p.importedCount,
+                analyticsUpdatedCount: 0,
+                analyticsRemainingCount: 0,
+            });
+        },
+    });
+
+    if (!catalogResult.success) {
+        return {
+            success: false,
+            fetchedCount: catalogResult.fetchedCount,
+            syncedCount: catalogResult.syncedCount,
+            importedCount: catalogResult.importedCount,
+            analyticsUpdatedCount: 0,
+            error: catalogResult.error || 'Gagal menarik katalog video YouTube.',
+        };
+    }
+
+    fetchedCount = catalogResult.fetchedCount;
+    syncedCount = catalogResult.syncedCount;
+    importedCount = catalogResult.importedCount;
+
+    options?.onProgress?.({
+        stage: 'watch_time',
+        label: 'Mengambil metrik Watch Time & retensi per video…',
+        fetchedCount,
+        syncedCount,
+        importedCount,
+        analyticsUpdatedCount: 0,
+        analyticsRemainingCount: 0,
+    });
+
+    const backfillResult = await runYouTubeAnalyticsBackfill({
+        batchSize: 50,
+        onProgress: (updated, remaining) => {
+            analyticsUpdatedCount = updated;
+            options?.onProgress?.({
+                stage: 'watch_time',
+                label:
+                    remaining > 0
+                        ? `Mengambil Watch Time (${updated} selesai, sisa ${remaining})…`
+                        : `Watch Time ${updated} video diperbarui…`,
+                fetchedCount,
+                syncedCount,
+                importedCount,
+                analyticsUpdatedCount: updated,
+                analyticsRemainingCount: remaining,
+            });
+        },
+    });
+
+    if (!backfillResult.success) {
+        return {
+            success: false,
+            fetchedCount,
+            syncedCount,
+            importedCount,
+            analyticsUpdatedCount: backfillResult.updatedCount,
+            error: backfillResult.error || 'Gagal menarik Watch Time video YouTube.',
+        };
+    }
+
+    analyticsUpdatedCount = backfillResult.updatedCount;
+
+    options?.onProgress?.({
+        stage: 'analytics_playlists',
+        label: 'Menyegarkan analitik channel, demografi, perangkat & playlist…',
+        fetchedCount,
+        syncedCount,
+        importedCount,
+        analyticsUpdatedCount,
+        analyticsRemainingCount: 0,
+    });
+
+    const xsrf = resolveXsrfToken();
+    try {
+        const res = await fetch('/content/youtube/sync-batch', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}),
+            },
+            body: JSON.stringify({
+                finish: true,
+                include_full_analytics: true,
+            }),
+        });
+        const data = await parseJsonSafe<SyncBatchResponse>(res);
+        if (!res.ok || data?.success === false) {
+            return {
+                success: false,
+                fetchedCount,
+                syncedCount,
+                importedCount,
+                analyticsUpdatedCount,
+                error: data?.error || data?.message || `Gagal memperbarui analitik & playlist channel (HTTP ${res.status}).`,
+            };
+        }
+    } catch (err) {
+        return {
+            success: false,
+            fetchedCount,
+            syncedCount,
+            importedCount,
+            analyticsUpdatedCount,
+            error: err instanceof Error ? err.message : 'Koneksi terputus saat menyegarkan analitik channel.',
+        };
+    }
+
+    return {
+        success: true,
+        fetchedCount,
+        syncedCount,
+        importedCount,
+        analyticsUpdatedCount,
     };
 }

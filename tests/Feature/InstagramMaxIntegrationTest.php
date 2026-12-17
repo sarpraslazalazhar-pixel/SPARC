@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\ContentItem;
-use App\Models\InstagramComment;
 use App\Models\InstagramConnection;
 use App\Models\InstagramSchedule;
 use App\Models\User;
@@ -233,7 +232,6 @@ class InstagramMaxIntegrationTest extends TestCase
                     ['permission' => 'pages_read_engagement', 'status' => 'granted'],
                     ['permission' => 'instagram_manage_insights', 'status' => 'granted'],
                     ['permission' => 'instagram_content_publish', 'status' => 'granted'],
-                    ['permission' => 'instagram_manage_comments', 'status' => 'granted'],
                 ],
             ], 200),
         ]);
@@ -256,7 +254,7 @@ class InstagramMaxIntegrationTest extends TestCase
         );
         $this->assertSame(18, $conn->rate_limit_usage['call_pct'] ?? null);
         $this->assertContains('instagram_content_publish', $conn->granted_scopes ?? []);
-        $this->assertContains('instagram_manage_comments', $conn->granted_scopes ?? []);
+        $this->assertNotContains('instagram_manage_comments', InstagramGraphService::FULL_OAUTH_SCOPES);
     }
 
     public function test_direct_publishing_enforces_checklist_gate_and_publishes_image_carousel_resumable_reels_and_schedules(): void
@@ -392,113 +390,16 @@ class InstagramMaxIntegrationTest extends TestCase
         $this->assertSame('https://www.instagram.com/p/LiveSched104/', $futureItem->fresh()->published_url);
     }
 
-    public function test_public_comments_sync_reply_hide_convert_to_content_idea_and_delete(): void
+    public function test_instagram_comments_routes_and_scope_are_removed(): void
     {
-        $publishedPost = ContentItem::factory()->create([
-            'platform' => 'instagram',
-            'status' => 'published',
-            'ig_media_id' => '180555999',
-            'published_url' => 'https://www.instagram.com/p/PostPublic01/',
-        ]);
+        $this->assertNotContains('instagram_manage_comments', InstagramGraphService::FULL_OAUTH_SCOPES);
 
-        Http::fake([
-            'https://graph.facebook.com/v21.0/17841400111222?*' => Http::response(['id' => '17841400111222'], 200),
-            'https://graph.facebook.com/v21.0/17841400111222/media*' => Http::response([
-                'data' => [
-                    [
-                        'id' => '180555999',
-                        'caption' => 'Informasi Jadwal Pelayanan Paspor Akhir Pekan',
-                        'permalink' => 'https://www.instagram.com/p/PostPublic01/',
-                        'comments' => [
-                            'data' => [
-                                [
-                                    'id' => '179000111222',
-                                    'username' => 'warga_budiman',
-                                    'text' => 'Kak apakah hari Sabtu buka untuk lansia tanpa kuota online?',
-                                    'timestamp' => '2026-10-27T04:15:00+0000',
-                                    'like_count' => 9,
-                                    'hidden' => false,
-                                ],
-                            ],
-                        ],
-                    ],
-                ],
-            ], 200),
-            'https://graph.facebook.com/v21.0/179000111222/replies' => Http::response([
-                'id' => '179000999888',
-            ], 200),
-            'https://graph.facebook.com/v21.0/179000111222*' => Http::response([
-                'success' => true,
-            ], 200),
-        ]);
-
-        // 1. Sync public comments
-        $this->post('/instagram/comments/sync')->assertRedirect();
-
-        $comment = InstagramComment::where('ig_comment_id', '179000111222')->firstOrFail();
-        $this->assertSame($publishedPost->id, $comment->content_item_id);
-        $this->assertFalse($comment->is_replied);
-
-        // 2. Render centralized IG Comments inbox (and test media_id filter & reset)
-        $this->get('/instagram/comments')
-            ->assertOk()
-            ->assertInertia(fn (AssertableInertia $page) => $page
-                ->component('Comments/Index')
-                ->where('summary.unreplied', 1)
-                ->has('comments', 1)
-                ->has('postsWithComments', 1)
-            );
-
-        $this->get('/instagram/comments?media_id=180555999')
-            ->assertOk()
-            ->assertInertia(fn (AssertableInertia $page) => $page
-                ->component('Comments/Index')
-                ->where('filters.media_id', '180555999')
-                ->where('summary.total', 1)
-                ->has('comments', 1)
-            );
-
-        $this->get('/instagram/comments?media_id=all')
-            ->assertOk()
-            ->assertInertia(fn (AssertableInertia $page) => $page
-                ->component('Comments/Index')
-                ->where('filters.media_id', '')
-                ->where('summary.total', 1)
-                ->has('comments', 1)
-            );
-
-        // 3. Reply officially
-        $this->post("/instagram/comments/{$comment->id}/reply", [
-            'message' => 'Halo Kak @warga_budiman, layanan ramah lansia buka setiap Sabtu pukul 08.00–11.30 WIB langsung di loket prioritas.',
-        ])->assertRedirect();
-
-        $this->assertTrue($comment->fresh()->is_replied);
-        $this->assertStringContainsString('loket prioritas', (string) $comment->fresh()->reply_text);
-
-        // 4. Hide comment
-        $this->patch("/instagram/comments/{$comment->id}/hide", ['hide' => true])->assertRedirect();
-        $this->assertTrue($comment->fresh()->is_hidden);
-
-        // 5. Convert audience question into SPARC ContentItem idea
-        $this->post("/instagram/comments/{$comment->id}/convert", [
-            'title' => 'Panduan Loket Prioritas Lansia Hari Sabtu',
-            'format' => 'reels',
-            'pillar' => 'edukasi',
-            'pic_name' => 'Nadia Putri',
-        ])->assertRedirect();
-
-        $convertedId = $comment->fresh()->converted_content_item_id;
-        $this->assertNotNull($convertedId);
-        $this->assertDatabaseHas('content_items', [
-            'id' => $convertedId,
-            'title' => 'Panduan Loket Prioritas Lansia Hari Sabtu',
-            'status' => 'inbox',
-            'platform' => 'instagram',
-        ]);
-
-        // 6. Delete comment permanently
-        $this->delete("/instagram/comments/{$comment->id}")->assertRedirect();
-        $this->assertDatabaseMissing('instagram_comments', ['id' => $comment->id]);
+        $this->get('/instagram/comments')->assertNotFound();
+        $this->post('/instagram/comments/sync')->assertNotFound();
+        $this->post('/instagram/comments/1/reply', ['message' => 'Test'])->assertNotFound();
+        $this->patch('/instagram/comments/1/hide', ['hide' => true])->assertNotFound();
+        $this->post('/instagram/comments/1/convert', [])->assertNotFound();
+        $this->delete('/instagram/comments/1')->assertNotFound();
     }
 
     public function test_instagram_grid_routes_are_removed_and_return_404(): void
@@ -774,60 +675,6 @@ class InstagramMaxIntegrationTest extends TestCase
         $this->assertDatabaseHas('content_items', ['ig_media_id' => '1802003']);
         $this->assertDatabaseHas('content_items', ['ig_media_id' => '1802004']);
         $this->assertSame(4, ContentItem::whereNotNull('ig_media_id')->count());
-    }
-
-    public function test_sync_comments_uses_two_phase_pagination_across_multiple_media_pages(): void
-    {
-        Http::fake([
-            'https://graph.facebook.com/v21.0/17841400111222?*' => Http::response([
-                'id' => '17841400111222',
-                'username' => 'humas_sparc',
-            ], 200),
-            'https://graph.facebook.com/v21.0/17841400111222/media?after=cm_cursor_2*' => Http::response([
-                'data' => [
-                    [
-                        'id' => '1809992',
-                        'caption' => 'Postingan Lama dengan Komentar',
-                        'permalink' => 'https://www.instagram.com/p/OldCommented/',
-                        'comments_count' => 1,
-                    ],
-                ],
-            ], 200),
-            'https://graph.facebook.com/v21.0/17841400111222/media*' => Http::response([
-                'data' => [
-                    [
-                        'id' => '1809991',
-                        'caption' => 'Postingan Tanpa Komentar',
-                        'permalink' => 'https://www.instagram.com/p/NoComments/',
-                        'comments_count' => 0,
-                    ],
-                ],
-                'paging' => [
-                    'next' => 'https://graph.facebook.com/v21.0/17841400111222/media?after=cm_cursor_2&limit=50',
-                ],
-            ], 200),
-            'https://graph.facebook.com/v21.0/1809992/comments*' => Http::response([
-                'data' => [
-                    [
-                        'id' => '179888001',
-                        'from' => ['id' => '991', 'username' => 'penanya_lama'],
-                        'text' => 'Izin bertanya jadwal pendaftaran gelombang kedua?',
-                        'timestamp' => '2026-10-05T09:00:00+0000',
-                        'like_count' => 4,
-                        'hidden' => false,
-                    ],
-                ],
-            ], 200),
-        ]);
-
-        $this->post('/instagram/comments/sync')->assertRedirect();
-
-        $this->assertDatabaseHas('instagram_comments', [
-            'ig_comment_id' => '179888001',
-            'ig_media_id' => '1809992',
-            'username' => 'penanya_lama',
-            'is_replied' => false,
-        ]);
     }
 
     public function test_sync_audience_demographics_uses_meta_v21_follower_demographics_breakdowns(): void

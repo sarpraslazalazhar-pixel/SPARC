@@ -668,6 +668,8 @@ export interface YouTubeChannelInsights {
         subscribers_gained: number;
     }>;
     period_days?: number;
+    granularity?: 'day' | 'month';
+    last_final_date?: string | null;
     date_preset?: string;
     date_from?: string | null;
     date_to?: string | null;
@@ -698,6 +700,36 @@ export interface YouTubeTrafficSource {
     label: string;
     views: number;
     watch_time_hours: number;
+}
+
+export interface YouTubeExtendedBreakdownItem {
+    device?: string;
+    location?: string;
+    status?: string;
+    label: string;
+    views: number;
+    watch_time_hours: number;
+}
+
+export interface YouTubeExtendedAnalyticsData {
+    device_types: YouTubeExtendedBreakdownItem[];
+    playback_locations: YouTubeExtendedBreakdownItem[];
+    subscribed_status: YouTubeExtendedBreakdownItem[];
+    has_data: boolean;
+    date_preset?: string;
+    date_from?: string | null;
+    date_to?: string | null;
+    period_label?: string;
+    short_label?: string;
+    synced_at?: string;
+}
+
+export interface YouTubePlaylistItem {
+    id: string;
+    title: string;
+    item_count: number;
+    privacy_status: string;
+    thumbnail_url?: string;
 }
 
 export interface YouTubeScheduleItem {
@@ -731,6 +763,7 @@ export interface YouTubeConnectionSettings {
     customUrl?: string;
     description?: string | null;
     thumbnailUrl?: string | null;
+    channelPublishedAt?: string | null;
     subscriberCount?: number | null;
     viewCount?: number | null;
     videoCount?: number | null;
@@ -743,6 +776,7 @@ export interface YouTubeConnectionSettings {
         title: string;
         customUrl?: string;
         thumbnailUrl?: string;
+        publishedAt?: string | null;
         subscriberCount?: number | null;
         videoCount?: number | null;
     }>;
@@ -764,6 +798,12 @@ export interface YouTubeConnectionSettings {
         date_to?: string | null;
         period_label?: string;
         short_label?: string;
+        synced_at?: string;
+    } | null;
+    extendedAnalyticsData?: YouTubeExtendedAnalyticsData | null;
+    playlistsData?: {
+        items: YouTubePlaylistItem[];
+        total: number;
         synced_at?: string;
     } | null;
     quotaUsage?: {
@@ -842,7 +882,7 @@ export interface SparcSystemSettings {
             basic: boolean;
             insights: boolean;
             publish: boolean;
-            comments: boolean;
+            comments?: boolean;
             ads?: boolean;
         };
         accountInsights?: InstagramAccountInsights;

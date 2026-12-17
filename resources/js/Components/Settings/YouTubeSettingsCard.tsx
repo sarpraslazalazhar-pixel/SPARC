@@ -38,6 +38,7 @@ export const YouTubeSettingsCard: React.FC<{ youtube?: YouTubeConnectionSettings
     const [isRefreshingToken, setIsRefreshingToken] = useState(false);
     const [isSyncingProfile, setIsSyncingProfile] = useState(false);
     const [isSyncingDemographics, setIsSyncingDemographics] = useState(false);
+    const [isSyncingPlaylists, setIsSyncingPlaylists] = useState(false);
     const [disconnectModalOpen, setDisconnectModalOpen] = useState(false);
     const [isDisconnecting, setIsDisconnecting] = useState(false);
 
@@ -144,6 +145,18 @@ export const YouTubeSettingsCard: React.FC<{ youtube?: YouTubeConnectionSettings
         );
     };
 
+    const handleSyncPlaylists = () => {
+        setIsSyncingPlaylists(true);
+        router.post(
+            '/settings/youtube/sync-playlists',
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setIsSyncingPlaylists(false),
+            }
+        );
+    };
+
     const handleDisconnect = () => {
         setIsDisconnecting(true);
         router.delete('/settings/youtube/disconnect', {
@@ -235,6 +248,12 @@ export const YouTubeSettingsCard: React.FC<{ youtube?: YouTubeConnectionSettings
                                         {youtube.viewCount !== null && youtube.viewCount !== undefined && (
                                             <span>{youtube.viewCount.toLocaleString('id-ID')} total views</span>
                                         )}
+                                        {youtube.channelPublishedAt && (
+                                            <span>Berdiri sejak {youtube.channelPublishedAt}</span>
+                                        )}
+                                        {youtube.playlistsData && (
+                                            <span>{youtube.playlistsData.total.toLocaleString('id-ID')} playlist</span>
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -274,6 +293,15 @@ export const YouTubeSettingsCard: React.FC<{ youtube?: YouTubeConnectionSettings
                                         onClick={handleSyncDemographics}
                                     >
                                         Sync Demografi
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        isLoading={isSyncingPlaylists}
+                                        onClick={handleSyncPlaylists}
+                                    >
+                                        Sync Playlist
                                     </Button>
                                     <Button
                                         type="button"

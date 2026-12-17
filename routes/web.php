@@ -111,14 +111,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/publishing/youtube/publish', [YouTubeOperationsController::class, 'publishOrSchedule'])->middleware('permission:publishing.manage')->name('publishing.youtube.publish');
     Route::delete('/publishing/youtube/schedules/{schedule}', [YouTubeOperationsController::class, 'cancelSchedule'])->middleware('permission:publishing.manage')->name('publishing.youtube.cancelSchedule');
 
-    Route::get('/instagram/comments', [InstagramOperationsController::class, 'commentsIndex'])->middleware('permission:content.view')->name('instagram.comments.index');
     Route::get('/instagram/library', [InstagramOperationsController::class, 'libraryIndex'])->middleware('permission:content.view')->name('instagram.library.index');
     Route::get('/youtube/library', [YouTubeOperationsController::class, 'libraryIndex'])->middleware('permission:content.view')->name('youtube.library.index');
-    Route::post('/instagram/comments/sync', [InstagramOperationsController::class, 'syncComments'])->middleware('permission:comments.moderate|publishing.manage')->name('instagram.comments.sync');
-    Route::post('/instagram/comments/{comment}/reply', [InstagramOperationsController::class, 'replyComment'])->middleware('permission:comments.moderate|publishing.manage')->name('instagram.comments.reply');
-    Route::patch('/instagram/comments/{comment}/hide', [InstagramOperationsController::class, 'toggleHideComment'])->middleware('permission:comments.moderate|publishing.manage')->name('instagram.comments.hide');
-    Route::delete('/instagram/comments/{comment}', [InstagramOperationsController::class, 'destroyComment'])->middleware('permission:comments.moderate|publishing.manage')->name('instagram.comments.destroy');
-    Route::post('/instagram/comments/{comment}/convert', [InstagramOperationsController::class, 'convertToContent'])->middleware('permission:content.edit')->name('instagram.comments.convert');
 
     Route::get('/report', [WorkspaceV3Controller::class, 'report'])->middleware('permission:reports.view')->name('report.index');
     Route::get('/report/export-excel', [WorkspaceV3Controller::class, 'exportReportExcel'])->middleware('permission:reports.view')->name('report.export.excel');
@@ -153,6 +147,7 @@ Route::middleware('auth')->group(function () {
             'instagramSettings' => $state['settings']['instagram'] ?? [],
             'archiveSyncState' => WorkspaceV3Controller::buildInstagramArchiveSyncState(),
             'youtubeSettings' => WorkspaceV3Controller::resolveYouTubeSettingsPayload($request),
+            'youtubeVideos' => WorkspaceV3Controller::queryYouTubeReportVideos($cleanDateFrom, $cleanDateTo),
             'youtubeArchiveSyncState' => WorkspaceV3Controller::buildYouTubeArchiveSyncState(),
             'reportSummary' => WorkspaceV3Controller::buildReportSummaryFromDb(
                 $cleanDateFrom,
@@ -269,6 +264,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/settings/youtube/refresh-token', [YouTubeOperationsController::class, 'refreshToken'])->middleware('permission:settings.manage|integrations.manage')->name('settings.youtube.refreshToken');
     Route::post('/settings/youtube/sync-profile', [YouTubeOperationsController::class, 'syncProfile'])->middleware('permission:settings.manage|integrations.manage|publishing.manage|content.edit')->name('settings.youtube.syncProfile');
     Route::post('/settings/youtube/sync-demographics', [YouTubeOperationsController::class, 'syncDemographics'])->middleware('permission:settings.manage|integrations.manage|publishing.manage|content.edit')->name('settings.youtube.syncDemographics');
+    Route::post('/settings/youtube/sync-playlists', [YouTubeOperationsController::class, 'syncPlaylists'])->middleware('permission:settings.manage|integrations.manage|publishing.manage|content.edit')->name('settings.youtube.syncPlaylists');
     Route::delete('/settings/youtube/disconnect', [YouTubeOperationsController::class, 'disconnect'])->middleware('permission:settings.manage|integrations.manage')->name('settings.youtube.disconnect');
 
     Route::get('/trash', function (Request $request) {

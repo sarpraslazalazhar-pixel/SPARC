@@ -534,6 +534,7 @@ class YouTubeApiService
                     'description' => (string) ($snippet['description'] ?? ''),
                     'thumbnailUrl' => (string) ($thumbs['high']['url'] ?? $thumbs['medium']['url'] ?? $thumbs['default']['url'] ?? ''),
                     'uploadsPlaylistId' => (string) ($details['relatedPlaylists']['uploads'] ?? ''),
+                    'publishedAt' => self::parsePublishedDateString($snippet['publishedAt'] ?? null),
                     'subscriberCount' => isset($stats['subscriberCount']) ? (int) $stats['subscriberCount'] : null,
                     'viewCount' => isset($stats['viewCount']) ? (int) $stats['viewCount'] : null,
                     'videoCount' => isset($stats['videoCount']) ? (int) $stats['videoCount'] : null,
@@ -558,15 +559,32 @@ class YouTubeApiService
     }
 
     /**
+     * Parse an ISO-8601 timestamp string into a `YYYY-MM-DD` date string (Asia/Jakarta).
+     */
+    public static function parsePublishedDateString(mixed $raw): ?string
+    {
+        if (! is_string($raw) || trim($raw) === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($raw)->timezone('Asia/Jakarta')->toDateString();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
      * Resolve a normalized YouTube Analytics date window from preset or custom `YYYY-MM-DD` range.
      *
-     * @return array{preset: string, start_date: string, end_date: string, period_days: int, period_label: string, short_label: string}
+     * @return array{preset: string, start_date: string, end_date: string, period_days: int, granularity: string, period_label: string, short_label: string}
      */
     public static function resolveAnalyticsDateWindow(
         int $defaultDays = 28,
         ?string $datePreset = null,
         ?string $dateFrom = null,
         ?string $dateTo = null,
+        ?string $channelPublishedAt = null,
     ): array {
         $today = now();
         $todayStr = $today->toDateString();
@@ -603,6 +621,7 @@ class YouTubeApiService
                     'start_date' => $start->toDateString(),
                     'end_date' => $end->toDateString(),
                     'period_days' => max(1, $periodDays),
+                    'granularity' => $periodDays > 400 ? 'month' : 'day',
                     'period_label' => $startFmt === $endFmt ? $startFmt : "{$startFmt} – {$endFmt}",
                     'short_label' => $startFmt === $endFmt ? $startFmt : $shortFmt,
                 ];
@@ -621,14 +640,23 @@ class YouTubeApiService
         }
 
         if ($preset === 'lifetime') {
-            $start = Carbon::parse('2015-01-01')->startOfDay();
             $end = $today->copy()->startOfDay();
+            $parsedPub = $channelPublishedAt && preg_match('/^\d{4}-\d{2}-\d{2}$/', $channelPublishedAt) === 1
+                ? Carbon::parse($channelPublishedAt)->startOfDay()
+                : null;
+            if ($parsedPub !== null && $parsedPub->lessThanOrEqualTo($end) && $parsedPub->greaterThanOrEqualTo(Carbon::parse('2005-02-14'))) {
+                $start = $parsedPub;
+            } else {
+                $start = Carbon::parse('2015-01-01')->startOfDay();
+            }
+            $periodDays = max(1, (int) $start->diffInDays($end) + 1);
 
             return [
                 'preset' => 'lifetime',
                 'start_date' => $start->toDateString(),
                 'end_date' => $todayStr,
-                'period_days' => max(1, (int) $start->diffInDays($end) + 1),
+                'period_days' => $periodDays,
+                'granularity' => $periodDays > 400 ? 'month' : 'day',
                 'period_label' => 'Semua Waktu',
                 'short_label' => 'Semua Waktu',
             ];
@@ -649,6 +677,7 @@ class YouTubeApiService
             'start_date' => $startDate,
             'end_date' => $todayStr,
             'period_days' => $days,
+            'granularity' => $days > 400 ? 'month' : 'day',
             'period_label' => $periodLabel,
             'short_label' => $shortLabel,
         ];
@@ -704,6 +733,8 @@ class YouTubeApiService
             $thumbs = is_array($snippet['thumbnails'] ?? null) ? $snippet['thumbnails'] : [];
 
             $resolvedChannelId = (string) ($channelItem['id'] ?? $channelId);
+            $resolvedPublishedAt = self::parsePublishedDateString($snippet['publishedAt'] ?? null)
+                ?? $conn->channel_published_at?->toDateString();
             $updates = [
                 'channel_id' => $resolvedChannelId,
                 'channel_title' => (string) ($snippet['title'] ?? $conn->channel_title ?? ''),
@@ -711,6 +742,7 @@ class YouTubeApiService
                 'description' => (string) ($snippet['description'] ?? $conn->description ?? ''),
                 'thumbnail_url' => (string) ($thumbs['high']['url'] ?? $thumbs['medium']['url'] ?? $thumbs['default']['url'] ?? $conn->thumbnail_url ?? ''),
                 'uploads_playlist_id' => (string) ($details['relatedPlaylists']['uploads'] ?? $conn->uploads_playlist_id ?? ''),
+                'channel_published_at' => $resolvedPublishedAt,
                 'subscriber_count' => isset($stats['subscriberCount']) ? (int) $stats['subscriberCount'] : $conn->subscriber_count,
                 'view_count' => isset($stats['viewCount']) ? (int) $stats['viewCount'] : $conn->view_count,
                 'video_count' => isset($stats['videoCount']) ? (int) $stats['videoCount'] : $conn->video_count,
@@ -724,9 +756,10 @@ class YouTubeApiService
             $caps = self::mapCapabilitiesFromScopes($effectiveScopes);
 
             if ($caps['analytics']) {
-                $window = self::resolveAnalyticsDateWindow($days, $datePreset, $dateFrom, $dateTo);
+                $window = self::resolveAnalyticsDateWindow($days, $datePreset, $dateFrom, $dateTo, $resolvedPublishedAt);
                 $startDate = $window['start_date'];
                 $endDate = $window['end_date'];
+                $granularity = $window['granularity'];
 
                 $summaryResp = $this->googleHttp($token)->get(self::ANALYTICS_API_BASE.'/reports', [
                     'ids' => 'channel==MINE',
@@ -737,17 +770,40 @@ class YouTubeApiService
 
                 if ($summaryResp->successful()) {
                     $parsedSummary = $this->parseAnalyticsSingleRow($summaryResp->json());
-                    $dailyResp = $this->googleHttp($token)->get(self::ANALYTICS_API_BASE.'/reports', [
+
+                    // YouTube Analytics API v2 requires 1st-of-month bounds when dimensions=month
+                    $seriesStart = $granularity === 'month'
+                        ? Carbon::parse($startDate)->startOfMonth()->toDateString()
+                        : $startDate;
+                    $seriesEnd = $granularity === 'month'
+                        ? Carbon::parse($endDate)->startOfMonth()->toDateString()
+                        : $endDate;
+                    if ($seriesStart > $seriesEnd) {
+                        $seriesStart = $seriesEnd;
+                    }
+
+                    $seriesResp = $this->googleHttp($token)->get(self::ANALYTICS_API_BASE.'/reports', [
                         'ids' => 'channel==MINE',
-                        'startDate' => $startDate,
-                        'endDate' => $endDate,
-                        'dimensions' => 'day',
+                        'startDate' => $seriesStart,
+                        'endDate' => $seriesEnd,
+                        'dimensions' => $granularity,
                         'metrics' => 'views,estimatedMinutesWatched,likes,comments,shares,subscribersGained',
-                        'sort' => 'day',
-                        'maxResults' => max(200, min(2000, $window['period_days'] + 10)),
+                        'sort' => $granularity,
+                        'maxResults' => max(200, min(2000, $granularity === 'month' ? 240 : $window['period_days'] + 10)),
                     ]);
 
-                    $dailyRows = $dailyResp->successful() ? $this->parseAnalyticsKeyedRows($dailyResp->json()) : [];
+                    $seriesRows = $seriesResp->successful() ? $this->parseAnalyticsKeyedRows($seriesResp->json()) : [];
+                    $dailyMapped = array_map(static fn (array $r): array => [
+                        'date' => (string) ($r[$granularity] ?? $r['day'] ?? $r['month'] ?? ''),
+                        'views' => (int) ($r['views'] ?? 0),
+                        'estimated_minutes_watched' => (int) ($r['estimatedMinutesWatched'] ?? 0),
+                        'likes' => (int) ($r['likes'] ?? 0),
+                        'comments' => (int) ($r['comments'] ?? 0),
+                        'shares' => (int) ($r['shares'] ?? 0),
+                        'subscribers_gained' => (int) ($r['subscribersGained'] ?? 0),
+                    ], $seriesRows);
+
+                    $lastSeriesEntry = $dailyMapped !== [] ? $dailyMapped[count($dailyMapped) - 1] : null;
                     $minutesWatched = (int) round((float) ($parsedSummary['estimatedMinutesWatched'] ?? 0));
                     $subGained = (int) ($parsedSummary['subscribersGained'] ?? 0);
                     $subLost = (int) ($parsedSummary['subscribersLost'] ?? 0);
@@ -764,15 +820,9 @@ class YouTubeApiService
                         'likes_28d' => (int) ($parsedSummary['likes'] ?? 0),
                         'comments_28d' => (int) ($parsedSummary['comments'] ?? 0),
                         'shares_28d' => (int) ($parsedSummary['shares'] ?? 0),
-                        'daily' => array_map(static fn (array $r): array => [
-                            'date' => (string) ($r['day'] ?? ''),
-                            'views' => (int) ($r['views'] ?? 0),
-                            'estimated_minutes_watched' => (int) ($r['estimatedMinutesWatched'] ?? 0),
-                            'likes' => (int) ($r['likes'] ?? 0),
-                            'comments' => (int) ($r['comments'] ?? 0),
-                            'shares' => (int) ($r['shares'] ?? 0),
-                            'subscribers_gained' => (int) ($r['subscribersGained'] ?? 0),
-                        ], $dailyRows),
+                        'daily' => $dailyMapped,
+                        'granularity' => $granularity,
+                        'last_final_date' => is_array($lastSeriesEntry) ? ($lastSeriesEntry['date'] ?? null) : null,
                         'period_days' => $window['period_days'],
                         'date_preset' => $window['preset'],
                         'date_from' => $startDate,
@@ -825,7 +875,9 @@ class YouTubeApiService
             return ['success' => false, 'error' => 'Koneksi YouTube belum terotorisasi.'];
         }
 
-        $window = self::resolveAnalyticsDateWindow(max(7, $days), $datePreset, $dateFrom, $dateTo);
+        $conn = YouTubeConnection::current();
+        $channelPubAt = $conn->channel_published_at?->toDateString();
+        $window = self::resolveAnalyticsDateWindow(max(7, $days), $datePreset, $dateFrom, $dateTo, $channelPubAt);
         $startDate = $window['start_date'];
         $endDate = $window['end_date'];
 
@@ -961,6 +1013,214 @@ class YouTubeApiService
             ];
         } catch (\Throwable $e) {
             $this->appendSyncLog('sync_demographics', 'error', $started, $e->getMessage());
+
+            return ['success' => false, 'error' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * Synchronize YouTube Studio extended breakdowns: device types, playback locations, and subscribed status.
+     *
+     * @return array{success: bool, extended?: array<string, mixed>, error?: string}
+     */
+    public function syncExtendedAnalytics(
+        ?int $days = null,
+        ?string $dateFrom = null,
+        ?string $dateTo = null,
+        ?string $datePreset = null,
+    ): array {
+        $started = microtime(true);
+        $token = $this->ensureValidAccessToken();
+
+        if (empty($token)) {
+            return ['success' => false, 'error' => 'Koneksi YouTube belum terotorisasi.'];
+        }
+
+        $conn = YouTubeConnection::current();
+        $existingInsights = is_array($conn->channel_insights) ? $conn->channel_insights : [];
+        $resolvedPreset = $datePreset ?? ($existingInsights['date_preset'] ?? null);
+        $resolvedFrom = $dateFrom ?? ($resolvedPreset === 'custom' ? ($existingInsights['date_from'] ?? null) : null);
+        $resolvedTo = $dateTo ?? ($resolvedPreset === 'custom' ? ($existingInsights['date_to'] ?? null) : null);
+        $channelPubAt = $conn->channel_published_at?->toDateString();
+
+        $window = self::resolveAnalyticsDateWindow(max(7, $days ?? 28), $resolvedPreset, $resolvedFrom, $resolvedTo, $channelPubAt);
+        $startDate = $window['start_date'];
+        $endDate = $window['end_date'];
+
+        try {
+            $deviceResp = $this->googleHttp($token)->get(self::ANALYTICS_API_BASE.'/reports', [
+                'ids' => 'channel==MINE',
+                'startDate' => $startDate,
+                'endDate' => $endDate,
+                'dimensions' => 'deviceType',
+                'metrics' => 'views,estimatedMinutesWatched',
+                'sort' => '-views',
+                'maxResults' => 15,
+            ]);
+
+            if (! $deviceResp->successful()) {
+                $err = $this->extractGoogleError($deviceResp->json(), 'Gagal menarik data perangkat YouTube Analytics.');
+                $this->appendSyncLog('sync_extended_analytics', 'error', $started, $err);
+
+                return ['success' => false, 'error' => $err];
+            }
+
+            $deviceTypes = [];
+            foreach ($this->parseAnalyticsKeyedRows($deviceResp->json()) as $row) {
+                $code = (string) ($row['deviceType'] ?? '');
+                if ($code === '') {
+                    continue;
+                }
+                $minutes = (float) ($row['estimatedMinutesWatched'] ?? 0);
+                $deviceTypes[] = [
+                    'device' => $code,
+                    'label' => $this->formatDeviceTypeLabel($code),
+                    'views' => (int) ($row['views'] ?? 0),
+                    'watch_time_hours' => round($minutes / 60, 1),
+                ];
+            }
+
+            $playbackResp = $this->googleHttp($token)->get(self::ANALYTICS_API_BASE.'/reports', [
+                'ids' => 'channel==MINE',
+                'startDate' => $startDate,
+                'endDate' => $endDate,
+                'dimensions' => 'insightPlaybackLocationType',
+                'metrics' => 'views,estimatedMinutesWatched',
+                'sort' => '-views',
+                'maxResults' => 15,
+            ]);
+
+            $playbackLocations = [];
+            if ($playbackResp->successful()) {
+                foreach ($this->parseAnalyticsKeyedRows($playbackResp->json()) as $row) {
+                    $code = (string) ($row['insightPlaybackLocationType'] ?? '');
+                    if ($code === '') {
+                        continue;
+                    }
+                    $minutes = (float) ($row['estimatedMinutesWatched'] ?? 0);
+                    $playbackLocations[] = [
+                        'location' => $code,
+                        'label' => $this->formatPlaybackLocationLabel($code),
+                        'views' => (int) ($row['views'] ?? 0),
+                        'watch_time_hours' => round($minutes / 60, 1),
+                    ];
+                }
+            }
+
+            $subsResp = $this->googleHttp($token)->get(self::ANALYTICS_API_BASE.'/reports', [
+                'ids' => 'channel==MINE',
+                'startDate' => $startDate,
+                'endDate' => $endDate,
+                'dimensions' => 'subscribedStatus',
+                'metrics' => 'views,estimatedMinutesWatched',
+            ]);
+
+            $subscribedStatus = [];
+            if ($subsResp->successful()) {
+                foreach ($this->parseAnalyticsKeyedRows($subsResp->json()) as $row) {
+                    $code = strtoupper((string) ($row['subscribedStatus'] ?? ''));
+                    if ($code === '') {
+                        continue;
+                    }
+                    $minutes = (float) ($row['estimatedMinutesWatched'] ?? 0);
+                    $subscribedStatus[] = [
+                        'status' => $code,
+                        'label' => $code === 'SUBSCRIBED' ? 'Subscriber' : ($code === 'UNSUBSCRIBED' ? 'Bukan Subscriber' : $code),
+                        'views' => (int) ($row['views'] ?? 0),
+                        'watch_time_hours' => round($minutes / 60, 1),
+                    ];
+                }
+            }
+
+            $extendedData = [
+                'device_types' => $deviceTypes,
+                'playback_locations' => $playbackLocations,
+                'subscribed_status' => $subscribedStatus,
+                'has_data' => $deviceTypes !== [] || $playbackLocations !== [] || $subscribedStatus !== [],
+                'date_preset' => $window['preset'],
+                'date_from' => $startDate,
+                'date_to' => $endDate,
+                'period_label' => $window['period_label'],
+                'short_label' => $window['short_label'],
+                'synced_at' => now()->timezone('Asia/Jakarta')->format('d M Y, H:i').' WIB',
+            ];
+
+            $conn->update(['extended_analytics_data' => $extendedData]);
+            $this->appendSyncLog('sync_extended_analytics', 'success', $started, 'Analitik perangkat, lokasi pemutaran, dan subscriber YouTube diperbarui.');
+
+            return ['success' => true, 'extended' => $extendedData];
+        } catch (\Throwable $e) {
+            $this->appendSyncLog('sync_extended_analytics', 'error', $started, $e->getMessage());
+
+            return ['success' => false, 'error' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * Synchronize the channel's YouTube playlists for direct upload & organization (1 quota unit per 50 playlists).
+     *
+     * @return array{success: bool, playlists?: array<int, array<string, mixed>>, error?: string}
+     */
+    public function syncPlaylists(): array
+    {
+        $started = microtime(true);
+        $token = $this->ensureValidAccessToken();
+
+        if (empty($token)) {
+            return ['success' => false, 'error' => 'Koneksi YouTube belum terotorisasi.'];
+        }
+
+        try {
+            $resp = $this->googleHttp($token)->get(self::DATA_API_BASE.'/playlists', [
+                'part' => 'snippet,contentDetails,status',
+                'mine' => 'true',
+                'maxResults' => 50,
+            ]);
+            $this->recordQuotaUnits(1, 'playlists.list');
+
+            if (! $resp->successful()) {
+                $err = $this->extractGoogleError($resp->json(), 'Gagal menarik daftar playlist YouTube.');
+                $this->appendSyncLog('sync_playlists', 'error', $started, $err);
+
+                return ['success' => false, 'error' => $err];
+            }
+
+            $playlists = [];
+            foreach ((array) $resp->json('items', []) as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $id = trim((string) ($item['id'] ?? ''));
+                if ($id === '') {
+                    continue;
+                }
+                $snippet = is_array($item['snippet'] ?? null) ? $item['snippet'] : [];
+                $details = is_array($item['contentDetails'] ?? null) ? $item['contentDetails'] : [];
+                $status = is_array($item['status'] ?? null) ? $item['status'] : [];
+                $thumbs = is_array($snippet['thumbnails'] ?? null) ? $snippet['thumbnails'] : [];
+
+                $playlists[] = [
+                    'id' => $id,
+                    'title' => (string) ($snippet['title'] ?? 'Playlist YouTube'),
+                    'item_count' => (int) ($details['itemCount'] ?? 0),
+                    'privacy_status' => (string) ($status['privacyStatus'] ?? 'public'),
+                    'thumbnail_url' => (string) ($thumbs['medium']['url'] ?? $thumbs['default']['url'] ?? ''),
+                ];
+            }
+
+            YouTubeConnection::current()->update([
+                'playlists_data' => [
+                    'items' => $playlists,
+                    'total' => count($playlists),
+                    'synced_at' => now()->timezone('Asia/Jakarta')->format('d M Y, H:i').' WIB',
+                ],
+            ]);
+
+            $this->appendSyncLog('sync_playlists', 'success', $started, sprintf('%d playlist YouTube disinkronkan.', count($playlists)));
+
+            return ['success' => true, 'playlists' => $playlists];
+        } catch (\Throwable $e) {
+            $this->appendSyncLog('sync_playlists', 'error', $started, $e->getMessage());
 
             return ['success' => false, 'error' => $e->getMessage()];
         }
@@ -2061,6 +2321,34 @@ class YouTubeApiService
         };
     }
 
+    protected function formatDeviceTypeLabel(string $code): string
+    {
+        return match (strtoupper($code)) {
+            'MOBILE' => 'Ponsel (Smartphone)',
+            'DESKTOP' => 'Komputer / Desktop',
+            'TV' => 'Smart TV',
+            'TABLET' => 'Tablet',
+            'GAME_CONSOLE' => 'Konsol Game',
+            'UNKNOWN_PLATFORM' => 'Lainnya',
+            default => str_replace('_', ' ', ucwords(strtolower($code), '_')),
+        };
+    }
+
+    protected function formatPlaybackLocationLabel(string $code): string
+    {
+        return match (strtoupper($code)) {
+            'WATCH' => 'Halaman Tonton YouTube',
+            'SHORTS' => 'Feed YouTube Shorts',
+            'BROWSE' => 'Beranda / Jelajah',
+            'EMBEDDED' => 'Tertanam di Website / Aplikasi',
+            'CHANNEL' => 'Halaman Channel',
+            'MOBILE' => 'Aplikasi Seluler',
+            'YT_OTHER' => 'Halaman YouTube Lainnya',
+            'EXTERNAL_APP' => 'Aplikasi Eksternal',
+            default => str_replace('_', ' ', ucwords(strtolower($code), '_')),
+        };
+    }
+
     protected function extractGoogleError(mixed $json, string $fallback): string
     {
         if (! is_array($json)) {
@@ -2109,7 +2397,7 @@ class YouTubeApiService
                     'daily_limit' => self::DAILY_QUOTA_LIMIT,
                     'usage_pct' => min(100, round(($used / self::DAILY_QUOTA_LIMIT) * 100, 1)),
                     'by_operation' => $byOp,
-                    'updated_at' => now()->format('d M Y, H:i').' WIB',
+                    'updated_at' => now()->timezone('Asia/Jakarta')->format('d M Y, H:i').' WIB',
                 ],
             ]);
         } catch (\Throwable) {
@@ -2133,7 +2421,7 @@ class YouTubeApiService
 
             array_unshift($logs, [
                 'id' => 'ytlog-'.Str::lower(Str::random(6)),
-                'timestamp' => now()->format('d M Y H:i:s'),
+                'timestamp' => now()->timezone('Asia/Jakarta')->format('d M Y H:i:s'),
                 'operation' => $operation,
                 'status' => $status === 'success' ? 'success' : 'error',
                 'latencyMs' => $latencyMs,

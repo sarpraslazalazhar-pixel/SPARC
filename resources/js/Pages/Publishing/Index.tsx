@@ -15,6 +15,7 @@ import {
     Layers,
     Link2,
     Plus,
+    RefreshCw,
     Search,
     Send,
     ShieldCheck,
@@ -98,6 +99,7 @@ export default function PublishingIndex({
     const [igModalPub, setIgModalPub] = useState<SparcPublication | null>(null);
     const [ytModalPub, setYtModalPub] = useState<SparcPublication | null>(null);
     const [cancellingScheduleId, setCancellingScheduleId] = useState<string | null>(null);
+    const [isSyncingYtPlaylists, setIsSyncingYtPlaylists] = useState(false);
 
     const bestPostingHours =
         instagramSettings?.bestPostingHours ?? props.instagramStatus?.bestPostingHours ?? [];
@@ -200,6 +202,7 @@ export default function PublishingIndex({
         description: string;
         tags: string;
         category_id: string;
+        playlist_id: string;
         privacy_status: 'public' | 'unlisted' | 'private';
         made_for_kids: boolean;
         publish_mode: 'immediate' | 'scheduled';
@@ -216,6 +219,7 @@ export default function PublishingIndex({
         description: '',
         tags: '',
         category_id: '22',
+        playlist_id: '',
         privacy_status: 'private',
         made_for_kids: false,
         publish_mode: 'immediate',
@@ -256,6 +260,7 @@ export default function PublishingIndex({
             description: prefillDescription.slice(0, 5000),
             tags: 'humas,sparc,edukasi',
             category_id: '22',
+            playlist_id: '',
             privacy_status: 'public',
             made_for_kids: false,
             publish_mode: 'immediate',
@@ -1886,6 +1891,44 @@ export default function PublishingIndex({
                                 <option value="unlisted">Unlisted</option>
                                 <option value="private">Private</option>
                             </Select>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row sm:items-end gap-2">
+                            <div className="flex-1">
+                                <Select
+                                    label="Tambahkan ke Playlist YouTube (Opsional)"
+                                    value={ytPublishForm.data.playlist_id}
+                                    onChange={(e) => ytPublishForm.setData('playlist_id', e.target.value)}
+                                >
+                                    <option value="">Tanpa Playlist</option>
+                                    {(youtubeSettings?.playlistsData?.items ?? []).map((pl) => (
+                                        <option key={pl.id} value={pl.id}>
+                                            {pl.title} ({pl.item_count} video)
+                                        </option>
+                                    ))}
+                                </Select>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                isLoading={isSyncingYtPlaylists}
+                                icon={<RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
+                                onClick={() => {
+                                    setIsSyncingYtPlaylists(true);
+                                    router.post(
+                                        '/settings/youtube/sync-playlists',
+                                        {},
+                                        {
+                                            preserveScroll: true,
+                                            preserveState: true,
+                                            onFinish: () => setIsSyncingYtPlaylists(false),
+                                        }
+                                    );
+                                }}
+                            >
+                                Muat Playlist
+                            </Button>
                         </div>
 
                         <label className="flex items-center gap-2 text-xs font-medium text-[var(--md-sys-color-on-surface)] cursor-pointer">

@@ -17,6 +17,7 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpClientRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -1174,5 +1175,376 @@ class YouTubeIntegrationTest extends TestCase
                 ->has('contentItems', 1)
                 ->where('contentItems.0.title', 'Video Oktober Terfilter')
             );
+    }
+
+    public function test_lifetime_preset_uses_channel_published_at_with_monthly_granularity_and_first_of_month_bounds(): void
+    {
+        $user = $this->createUserWithRole('admin');
+        $this->actingAs($user);
+        $this->seedConnectedYouTube([
+            'channel_published_at' => '2022-03-14',
+        ]);
+
+        Http::fake([
+            'https://www.googleapis.com/youtube/v3/channels*' => Http::response([
+                'items' => [[
+                    'id' => 'UC_SPARC_TEST_01',
+                    'snippet' => [
+                        'title' => 'Kanal Humas Resmi',
+                        'customUrl' => '@humasresmi',
+                        'publishedAt' => '2022-03-14T08:30:00Z',
+                        'thumbnails' => ['high' => ['url' => 'https://yt3.ggpht.com/avatar.jpg']],
+                    ],
+                    'statistics' => [
+                        'subscriberCount' => '15000',
+                        'viewCount' => '800000',
+                        'videoCount' => '45',
+                    ],
+                    'contentDetails' => [
+                        'relatedPlaylists' => ['uploads' => 'UU_SPARC_TEST_01'],
+                    ],
+                ]],
+            ], 200),
+            'https://youtubeanalytics.googleapis.com/v2/reports*' => function (HttpClientRequest $req) {
+                $query = [];
+                parse_str((string) parse_url($req->url(), PHP_URL_QUERY), $query);
+
+                if (($query['dimensions'] ?? '') === 'month') {
+                    return Http::response([
+                        'columnHeaders' => [
+                            ['name' => 'month'],
+                            ['name' => 'views'],
+                            ['name' => 'estimatedMinutesWatched'],
+                            ['name' => 'likes'],
+                            ['name' => 'comments'],
+                            ['name' => 'shares'],
+                            ['name' => 'subscribersGained'],
+                        ],
+                        'rows' => [
+                            ['2022-03', 12000, 48000, 450, 40, 20, 120],
+                            ['2026-10', 42000, 180000, 1900, 140, 95, 410],
+                        ],
+                    ], 200);
+                }
+
+                return Http::response([
+                    'columnHeaders' => [
+                        ['name' => 'views'],
+                        ['name' => 'estimatedMinutesWatched'],
+                        ['name' => 'averageViewDuration'],
+                        ['name' => 'averageViewPercentage'],
+                        ['name' => 'subscribersGained'],
+                        ['name' => 'subscribersLost'],
+                        ['name' => 'likes'],
+                        ['name' => 'comments'],
+                        ['name' => 'shares'],
+                    ],
+                    'rows' => [
+                        [800000, 2400000, 210, 44.5, 16000, 1000, 32000, 2500, 1900],
+                    ],
+                ], 200);
+            },
+        ]);
+
+        $this->post('/settings/youtube/sync-profile', [
+            'date_preset' => 'lifetime',
+        ])->assertRedirect();
+
+        $expectedMonthStart = now()->startOfMonth()->toDateString();
+
+        Http::assertSent(function (HttpClientRequest $req): bool {
+            if (! str_contains($req->url(), 'youtubeanalytics.googleapis.com/v2/reports')) {
+                return false;
+            }
+            $query = [];
+            parse_str((string) parse_url($req->url(), PHP_URL_QUERY), $query);
+
+            return empty($query['dimensions'])
+                && ($query['startDate'] ?? '') === '2022-03-14'
+                && ($query['endDate'] ?? '') === now()->toDateString();
+        });
+
+        Http::assertSent(function (HttpClientRequest $req) use ($expectedMonthStart): bool {
+            if (! str_contains($req->url(), 'youtubeanalytics.googleapis.com/v2/reports')) {
+                return false;
+            }
+            $query = [];
+            parse_str((string) parse_url($req->url(), PHP_URL_QUERY), $query);
+
+            return ($query['dimensions'] ?? '') === 'month'
+                && ($query['startDate'] ?? '') === '2022-03-01'
+                && ($query['endDate'] ?? '') === $expectedMonthStart;
+        });
+
+        $conn = YouTubeConnection::current()->fresh();
+        $this->assertSame('2022-03-14', $conn->channel_published_at?->toDateString());
+        $this->assertSame('lifetime', $conn->channel_insights['date_preset'] ?? null);
+        $this->assertSame('month', $conn->channel_insights['granularity'] ?? null);
+        $this->assertSame('2026-10', $conn->channel_insights['last_final_date'] ?? null);
+        $this->assertCount(2, $conn->channel_insights['daily'] ?? []);
+    }
+
+    public function test_sync_batch_finish_preserves_saved_date_preset_and_populates_extended_analytics_and_playlists(): void
+    {
+        $user = $this->createUserWithRole('admin');
+        $this->actingAs($user);
+        $this->seedConnectedYouTube([
+            'channel_insights' => [
+                'date_preset' => 'last_90d',
+                'date_from' => now()->subDays(89)->toDateString(),
+                'date_to' => now()->toDateString(),
+            ],
+        ]);
+
+        Http::fake([
+            'https://www.googleapis.com/youtube/v3/channels*' => Http::response([
+                'items' => [[
+                    'id' => 'UC_SPARC_TEST_01',
+                    'snippet' => [
+                        'title' => 'Kanal Humas Resmi',
+                        'customUrl' => '@humasresmi',
+                        'publishedAt' => '2023-06-01T00:00:00Z',
+                        'thumbnails' => ['high' => ['url' => 'https://yt3.ggpht.com/avatar.jpg']],
+                    ],
+                    'statistics' => ['subscriberCount' => '14250', 'viewCount' => '525000', 'videoCount' => '15'],
+                    'contentDetails' => ['relatedPlaylists' => ['uploads' => 'UU_SPARC_TEST_01']],
+                ]],
+            ], 200),
+            'https://www.googleapis.com/youtube/v3/playlists*' => Http::response([
+                'items' => [[
+                    'id' => 'PL_EDUKASI_01',
+                    'snippet' => [
+                        'title' => 'Edukasi Layanan Publik',
+                        'thumbnails' => ['medium' => ['url' => 'https://i.ytimg.com/pl.jpg']],
+                    ],
+                    'contentDetails' => ['itemCount' => 14],
+                    'status' => ['privacyStatus' => 'public'],
+                ]],
+            ], 200),
+            'https://youtubeanalytics.googleapis.com/v2/reports*' => function (HttpClientRequest $req) {
+                $query = [];
+                parse_str((string) parse_url($req->url(), PHP_URL_QUERY), $query);
+                $dims = (string) ($query['dimensions'] ?? '');
+
+                return match ($dims) {
+                    'day' => Http::response([
+                        'columnHeaders' => [['name' => 'day'], ['name' => 'views'], ['name' => 'estimatedMinutesWatched'], ['name' => 'likes'], ['name' => 'comments'], ['name' => 'shares'], ['name' => 'subscribersGained']],
+                        'rows' => [[now()->subDays(2)->toDateString(), 1500, 3600, 80, 12, 5, 18]],
+                    ], 200),
+                    'insightTrafficSourceType' => Http::response([
+                        'columnHeaders' => [['name' => 'insightTrafficSourceType'], ['name' => 'views'], ['name' => 'estimatedMinutesWatched']],
+                        'rows' => [['YT_SEARCH', 4200, 12600]],
+                    ], 200),
+                    'ageGroup,gender' => Http::response([
+                        'columnHeaders' => [['name' => 'ageGroup'], ['name' => 'gender'], ['name' => 'viewerPercentage']],
+                        'rows' => [['age25-34', 'female', 48.0]],
+                    ], 200),
+                    'country' => Http::response([
+                        'columnHeaders' => [['name' => 'country'], ['name' => 'views']],
+                        'rows' => [['ID', 9100]],
+                    ], 200),
+                    'deviceType' => Http::response([
+                        'columnHeaders' => [['name' => 'deviceType'], ['name' => 'views'], ['name' => 'estimatedMinutesWatched']],
+                        'rows' => [['MOBILE', 7200, 18000], ['TV', 1200, 5400]],
+                    ], 200),
+                    'insightPlaybackLocationType' => Http::response([
+                        'columnHeaders' => [['name' => 'insightPlaybackLocationType'], ['name' => 'views'], ['name' => 'estimatedMinutesWatched']],
+                        'rows' => [['WATCH', 6900, 19200]],
+                    ], 200),
+                    'subscribedStatus' => Http::response([
+                        'columnHeaders' => [['name' => 'subscribedStatus'], ['name' => 'views'], ['name' => 'estimatedMinutesWatched']],
+                        'rows' => [['UNSUBSCRIBED', 5800, 14400], ['SUBSCRIBED', 2600, 9000]],
+                    ], 200),
+                    default => Http::response([
+                        'columnHeaders' => [['name' => 'views'], ['name' => 'estimatedMinutesWatched'], ['name' => 'averageViewDuration'], ['name' => 'averageViewPercentage'], ['name' => 'subscribersGained'], ['name' => 'subscribersLost'], ['name' => 'likes'], ['name' => 'comments'], ['name' => 'shares']],
+                        'rows' => [[9100, 23400, 155, 42.1, 140, 15, 320, 24, 18]],
+                    ], 200),
+                };
+            },
+        ]);
+
+        $this->postJson('/content/youtube/sync-batch', [
+            'finish' => true,
+            'include_full_analytics' => true,
+        ])->assertOk()->assertJsonPath('success', true);
+
+        $conn = YouTubeConnection::current()->fresh();
+        $this->assertSame('last_90d', $conn->channel_insights['date_preset'] ?? null);
+        $this->assertSame(90, $conn->channel_insights['period_days'] ?? null);
+        $this->assertTrue($conn->extended_analytics_data['has_data'] ?? false);
+        $this->assertSame('MOBILE', $conn->extended_analytics_data['device_types'][0]['device'] ?? null);
+        $this->assertSame('WATCH', $conn->extended_analytics_data['playback_locations'][0]['location'] ?? null);
+        $this->assertSame('Bukan Subscriber', $conn->extended_analytics_data['subscribed_status'][0]['label'] ?? null);
+        $this->assertSame(1, $conn->playlists_data['total'] ?? 0);
+        $this->assertSame('Edukasi Layanan Publik', $conn->playlists_data['items'][0]['title'] ?? null);
+    }
+
+    public function test_report_passes_complete_youtube_videos_beyond_500_mixed_items_and_excel_exports_extended_analytics(): void
+    {
+        $user = $this->createUserWithRole('admin');
+        $this->actingAs($user);
+        $this->seedConnectedYouTube([
+            'extended_analytics_data' => [
+                'has_data' => true,
+                'short_label' => '28 Hari',
+                'device_types' => [
+                    ['device' => 'MOBILE', 'label' => 'Ponsel', 'views' => 4200, 'watch_time_hours' => 120.5],
+                ],
+                'playback_locations' => [
+                    ['location' => 'WATCH', 'label' => 'Halaman Watch YouTube', 'views' => 3800, 'watch_time_hours' => 110.0],
+                ],
+                'subscribed_status' => [
+                    ['status' => 'SUBSCRIBED', 'label' => 'Subscriber', 'views' => 1500, 'watch_time_hours' => 60.0],
+                ],
+            ],
+        ]);
+
+        // Bulk-insert 508 published Instagram rows newer than older YouTube videos to prove no 500-row cutoff
+        $now = now()->format('Y-m-d H:i:s');
+        $bulkRows = [];
+        for ($i = 1; $i <= 508; $i++) {
+            $bulkRows[] = [
+                'content_id' => sprintf('SPARC-IG-BULK-%04d', $i),
+                'title' => "Bulk IG Post #{$i}",
+                'platform' => 'instagram',
+                'format' => 'Feed IG',
+                'pillar' => 'edukasi',
+                'status' => 'published',
+                'priority' => 'normal',
+                'pic_name' => 'Tim Humas',
+                'pic_role' => 'creator',
+                'pic_avatar' => '',
+                'production_deadline' => '2026-10-15',
+                'publish_date' => '2026-10-20',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+        foreach (array_chunk($bulkRows, 50) as $chunk) {
+            DB::table('content_items')->insert($chunk);
+        }
+
+        for ($y = 1; $y <= 3; $y++) {
+            ContentItem::factory()->create([
+                'title' => "Arsip YouTube Lengkap #{$y}",
+                'platform' => 'youtube',
+                'format' => 'video_long',
+                'status' => 'published',
+                'publish_date' => '2025-05-0'.$y,
+                'external_id' => 'YT_ARCHIVE_00'.$y,
+                'views' => 1000 * $y,
+                'watch_time_seconds' => 3600 * $y,
+                'updated_at' => now()->subMonths(6),
+            ]);
+        }
+
+        $this->get('/report')
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->component('Report/Index')
+                ->has('youtubeVideos', 3)
+            );
+
+        $excelResp = $this->get('/report/export-excel');
+        $excelResp->assertOk();
+
+        $tmpXlsx = tempnam(sys_get_temp_dir(), 'sparc_yt_');
+        $this->assertNotFalse($tmpXlsx);
+        file_put_contents($tmpXlsx, $excelResp->getContent());
+
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($tmpXlsx) === true);
+        $sheet6Xml = $zip->getFromName('xl/worksheets/sheet6.xml');
+        $zip->close();
+        @unlink($tmpXlsx);
+
+        $this->assertIsString($sheet6Xml);
+        $this->assertStringContainsString('Arsip YouTube Lengkap #1', $sheet6Xml);
+        $this->assertStringContainsString('Status Langganan', $sheet6Xml);
+        $this->assertStringContainsString('Ponsel', $sheet6Xml);
+        $this->assertStringContainsString('PERANGKAT &amp; STATUS SUBSCRIBER PENONTON', $sheet6Xml);
+    }
+
+    public function test_youtube_sync_all_command_and_playlist_sync_endpoint_succeed(): void
+    {
+        $user = $this->createUserWithRole('admin');
+        $this->actingAs($user);
+        $this->seedConnectedYouTube();
+
+        Http::fake([
+            'https://www.googleapis.com/youtube/v3/playlists*' => Http::response([
+                'items' => [[
+                    'id' => 'PL_MAIN_01',
+                    'snippet' => ['title' => 'Berita Utama SPARC', 'thumbnails' => []],
+                    'contentDetails' => ['itemCount' => 8],
+                    'status' => ['privacyStatus' => 'public'],
+                ]],
+            ], 200),
+            'https://www.googleapis.com/youtube/v3/playlistItems*' => Http::response([
+                'items' => [[
+                    'contentDetails' => ['videoId' => 'VID_CMD_01'],
+                    'snippet' => ['publishedAt' => '2026-10-15T10:00:00Z'],
+                ]],
+            ], 200),
+            'https://www.googleapis.com/youtube/v3/videos*' => Http::response([
+                'items' => [[
+                    'id' => 'VID_CMD_01',
+                    'snippet' => [
+                        'title' => 'Video Sync All CLI',
+                        'description' => 'Diambil via youtube:sync-all',
+                        'publishedAt' => '2026-10-15T10:00:00Z',
+                        'thumbnails' => ['high' => ['url' => 'https://i.ytimg.com/cmd.jpg']],
+                    ],
+                    'contentDetails' => ['duration' => 'PT3M15S'],
+                    'statistics' => ['viewCount' => '3200', 'likeCount' => '180', 'commentCount' => '12'],
+                ]],
+            ], 200),
+            'https://www.googleapis.com/youtube/v3/channels*' => Http::response([
+                'items' => [[
+                    'id' => 'UC_SPARC_TEST_01',
+                    'snippet' => ['title' => 'Kanal Humas Resmi', 'publishedAt' => '2023-01-10T00:00:00Z'],
+                    'statistics' => ['subscriberCount' => '14210', 'viewCount' => '523200', 'videoCount' => '13'],
+                    'contentDetails' => ['relatedPlaylists' => ['uploads' => 'UU_SPARC_TEST_01']],
+                ]],
+            ], 200),
+            'https://youtubeanalytics.googleapis.com/v2/reports*' => function (HttpClientRequest $req) {
+                $query = [];
+                parse_str((string) parse_url($req->url(), PHP_URL_QUERY), $query);
+                $dims = (string) ($query['dimensions'] ?? '');
+
+                return match ($dims) {
+                    'video' => Http::response([
+                        'columnHeaders' => [['name' => 'video'], ['name' => 'views'], ['name' => 'estimatedMinutesWatched'], ['name' => 'averageViewDuration'], ['name' => 'shares'], ['name' => 'subscribersGained']],
+                        'rows' => [['VID_CMD_01', 3200, 720, 135, 11, 9]],
+                    ], 200),
+                    'deviceType' => Http::response([
+                        'columnHeaders' => [['name' => 'deviceType'], ['name' => 'views'], ['name' => 'estimatedMinutesWatched']],
+                        'rows' => [['MOBILE', 2100, 500]],
+                    ], 200),
+                    'subscribedStatus' => Http::response([
+                        'columnHeaders' => [['name' => 'subscribedStatus'], ['name' => 'views'], ['name' => 'estimatedMinutesWatched']],
+                        'rows' => [['SUBSCRIBED', 1100, 300]],
+                    ], 200),
+                    default => Http::response([
+                        'columnHeaders' => [['name' => 'views'], ['name' => 'estimatedMinutesWatched']],
+                        'rows' => [[3200, 720]],
+                    ], 200),
+                };
+            },
+        ]);
+
+        $this->post('/settings/youtube/sync-playlists')->assertRedirect();
+        $this->assertSame('Berita Utama SPARC', YouTubeConnection::current()->playlists_data['items'][0]['title'] ?? null);
+
+        $exitCode = Artisan::call('youtube:sync-all');
+        $this->assertSame(0, $exitCode);
+
+        $this->assertDatabaseHas('content_items', [
+            'external_id' => 'VID_CMD_01',
+            'platform' => 'youtube',
+            'views' => 3200,
+            'watch_time_seconds' => 43200,
+        ]);
+        $this->assertTrue(YouTubeConnection::current()->extended_analytics_data['has_data'] ?? false);
     }
 }

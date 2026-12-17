@@ -30,6 +30,7 @@ export default function AnalyticsIndex({
     instagramSettings,
     archiveSyncState,
     youtubeSettings,
+    youtubeVideos,
     youtubeArchiveSyncState,
     reportSummary,
     filters,
@@ -73,6 +74,7 @@ export default function AnalyticsIndex({
             instagramSettings={instagramSettings}
             archiveSyncState={archiveSyncState}
             youtubeSettings={youtubeSettings}
+            youtubeVideos={youtubeVideos}
             youtubeArchiveSyncState={youtubeArchiveSyncState}
             reportSummary={reportSummary}
             filters={filters}

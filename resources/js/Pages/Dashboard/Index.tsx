@@ -177,7 +177,6 @@ export default function DashboardIndex({
 
     const igDash = settings?.instagram ?? props.instagramStatus;
     const ytDash = (settings as { youtube?: typeof props.youtubeStatus } | undefined)?.youtube ?? props.youtubeStatus;
-    const unrepliedIgCount = props.workspaceBadges?.unrepliedComments ?? 0;
 
     useEffect(() => {
         if (!(can?.editContent || can?.managePublishing)) {
@@ -945,7 +944,6 @@ export default function DashboardIndex({
                 >
                     <InstagramStatusStrip
                         igDash={igDash}
-                        unrepliedIgCount={unrepliedIgCount}
                         canManageSettings={Boolean(can?.manageSettings)}
                         canSync={Boolean(can?.managePublishing || can?.editContent || can?.manageSettings)}
                         isSyncing={isSyncingIgDash}

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from '@inertiajs/react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { MessageCircle, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { InstagramIcon } from '@/Components/Icons';
 import {
     DASHBOARD_CARD_CLASS,
@@ -25,7 +25,6 @@ interface InstagramDashStatus {
 
 interface InstagramStatusStripProps {
     igDash?: InstagramDashStatus;
-    unrepliedIgCount: number;
     canManageSettings: boolean;
     canSync: boolean;
     isSyncing: boolean;
@@ -35,7 +34,6 @@ interface InstagramStatusStripProps {
 
 export const InstagramStatusStrip: React.FC<InstagramStatusStripProps> = ({
     igDash,
-    unrepliedIgCount,
     canManageSettings,
     canSync,
     isSyncing,
@@ -71,7 +69,7 @@ export const InstagramStatusStrip: React.FC<InstagramStatusStripProps> = ({
                             Instagram Graph API belum terhubung
                         </h2>
                         <p className="text-xs sm:text-sm text-[var(--md-sys-color-on-surface-muted)] mt-0.5 [overflow-wrap:anywhere]">
-                            Hubungkan akun Instagram Bisnis agar postingan, analitik, dan komentar tersinkron otomatis ke Dashboard &amp; Laporan.
+                            Hubungkan akun Instagram Bisnis agar postingan dan analitik tersinkron otomatis ke Dashboard &amp; Laporan.
                         </p>
                     </div>
                 </div>
@@ -189,27 +187,6 @@ export const InstagramStatusStrip: React.FC<InstagramStatusStripProps> = ({
                     )}
                 >
                     Report
-                </Link>
-                <Link
-                    href="/instagram/comments"
-                    className={cn(
-                        'inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] hover:bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] transition-colors active:scale-[0.98]',
-                        DASHBOARD_FOCUS_RING
-                    )}
-                >
-                    <MessageCircle className="w-3.5 h-3.5 text-[var(--sparc-brand-blue)]" aria-hidden="true" />
-                    <span>Komentar IG</span>
-                    {unrepliedIgCount > 0 && (
-                        <span
-                            style={{
-                                backgroundColor: 'var(--sparc-brand-amber-soft)',
-                                color: 'var(--sparc-brand-amber-ink)',
-                            }}
-                            className="tabular-nums px-1.5 py-0.5 rounded-md text-[11px] font-semibold leading-none"
-                        >
-                            {unrepliedIgCount}
-                        </span>
-                    )}
                 </Link>
                 {canSync && (
                     <Button

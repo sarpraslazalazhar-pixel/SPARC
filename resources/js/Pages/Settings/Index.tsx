@@ -59,7 +59,6 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
         'pages_read_engagement',
         'instagram_manage_insights',
         'instagram_content_publish',
-        'instagram_manage_comments',
         'ads_read',
     ];
 
@@ -749,12 +748,11 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                             </Button>
                                         </div>
                                     </div>
-                                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-[11px]">
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
                                         {[
                                             { key: 'basic', label: 'Profil & Media', ok: settings.instagram.capabilities?.basic ?? true },
                                             { key: 'insights', label: 'Insights 28h', ok: settings.instagram.capabilities?.insights ?? false },
                                             { key: 'publish', label: 'Direct Publish', ok: settings.instagram.capabilities?.publish ?? false },
-                                            { key: 'comments', label: 'Moderasi Komentar', ok: settings.instagram.capabilities?.comments ?? false },
                                             { key: 'ads', label: 'Meta Ads', ok: settings.instagram.capabilities?.ads ?? false },
                                         ].map((cap) => (
                                             <div
@@ -973,10 +971,6 @@ export default function SettingsIndex({ settings, inactivePillars }: SettingsPag
                                         {
                                             key: 'instagram_content_publish',
                                             label: 'Direct Publishing & Penjadwalan Otomatis (Feed, Carousel, Reels)',
-                                        },
-                                        {
-                                            key: 'instagram_manage_comments',
-                                            label: 'Kotak Masuk & Moderasi Komentar Publik (Balas, Sembunyikan, Hapus)',
                                         },
                                         {
                                             key: 'business_management',

@@ -11,7 +11,6 @@ use App\Models\ContentTask;
 use App\Models\HaloApuConnection;
 use App\Models\HaloApuSyncLog;
 use App\Models\HaloApuTicket;
-use App\Models\InstagramComment;
 use App\Models\InstagramConnection;
 use App\Models\InstagramSchedule;
 use App\Models\Role;
@@ -305,24 +304,11 @@ class WorkspaceV3Controller extends Controller
             }
         }
 
-        $unrepliedComments = 0;
-        if (self::hasTableCached($request, 'instagram_comments')) {
-            try {
-                $unrepliedComments = InstagramComment::query()
-                    ->whereNull('parent_ig_comment_id')
-                    ->where('is_replied', false)
-                    ->where('is_hidden', false)
-                    ->count();
-            } catch (\Throwable) {
-                $unrepliedComments = 0;
-            }
-        }
-
         $badges = [
             'incoming' => $pendingIncoming,
             'readyToPublish' => $readyQueue,
             'reviewApproval' => $reviewQueue,
-            'unrepliedComments' => $unrepliedComments,
+            'unrepliedComments' => 0,
         ];
 
         if ($request->isMethodSafe()) {
@@ -1455,9 +1441,6 @@ class WorkspaceV3Controller extends Controller
                         'history' => static fn ($q) => $q->reorder('id', 'desc')->limit(15),
                         'haloApuTicket',
                     ];
-                    if (Schema::hasTable('instagram_comments')) {
-                        $relations['igComments'] = static fn ($q) => $q->limit(20);
-                    }
                     $dbQuery = ContentItem::with($relations);
 
                     if ($scopeMonth !== null && $scopeCurrentMonth !== null) {
@@ -2438,6 +2421,7 @@ class WorkspaceV3Controller extends Controller
             'instagramSettings' => $state['settings']['instagram'] ?? [],
             'archiveSyncState' => self::buildInstagramArchiveSyncState(),
             'youtubeSettings' => $state['settings']['youtube'] ?? self::resolveYouTubeSettingsPayload($request),
+            'youtubeVideos' => self::queryYouTubeReportVideos($cleanDateFrom, $cleanDateTo),
             'youtubeArchiveSyncState' => self::buildYouTubeArchiveSyncState(),
             'reportSummary' => self::buildReportSummaryFromDb(
                 $cleanDateFrom,
@@ -2454,6 +2438,96 @@ class WorkspaceV3Controller extends Controller
                 'date_to' => $cleanDateTo ?? '',
             ],
         ]);
+    }
+
+    /**
+     * Load all YouTube videos/Shorts for `/report` and Excel export without mixed-platform 500-row truncation.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function queryYouTubeReportVideos(?string $dateFrom = null, ?string $dateTo = null): array
+    {
+        if (! Schema::hasTable('content_items')) {
+            return [];
+        }
+
+        $query = ContentItem::query()
+            ->whereRaw('LOWER(platform) = ?', ['youtube'])
+            ->select([
+                'id', 'content_id', 'title', 'status', 'priority', 'platform', 'format', 'pillar',
+                'pic_name', 'production_deadline', 'publish_date', 'publish_time', 'published_url',
+                'external_id', 'external_thumbnail_url', 'duration_seconds', 'watch_time_seconds',
+                'avg_view_duration_seconds', 'subscribers_gained', 'views', 'likes', 'comments_count',
+                'shares', 'metrics_synced_at',
+            ]);
+
+        if ($dateFrom !== null && $dateFrom !== '') {
+            $query->where('publish_date', '>=', $dateFrom);
+        }
+        if ($dateTo !== null && $dateTo !== '') {
+            $query->where('publish_date', '<=', $dateTo);
+        }
+
+        $rows = $query
+            ->orderByDesc('publish_date')
+            ->orderByDesc('id')
+            ->limit(2500)
+            ->toBase()
+            ->get();
+
+        $videos = [];
+        foreach ($rows as $row) {
+            $pubDate = $row->publish_date ? substr((string) $row->publish_date, 0, 10) : '';
+            $entry = [
+                'id' => (string) $row->id,
+                'contentId' => (string) ($row->content_id ?? ''),
+                'title' => (string) $row->title,
+                'status' => (string) $row->status,
+                'priority' => (string) ($row->priority ?? 'normal'),
+                'platform' => 'youtube',
+                'format' => (string) ($row->format ?? 'video_long'),
+                'pillar' => (string) ($row->pillar ?? 'edukasi'),
+                'picName' => (string) ($row->pic_name ?? 'Tim HUMAS'),
+                'picAvatar' => '',
+                'productionDeadline' => $row->production_deadline ? substr((string) $row->production_deadline, 0, 10) : $pubDate,
+                'publishDate' => $pubDate,
+                'views' => (int) ($row->views ?? 0),
+                'likes' => (int) ($row->likes ?? 0),
+                'commentsCount' => (int) ($row->comments_count ?? 0),
+                'shares' => (int) ($row->shares ?? 0),
+                'hasFullDetail' => false,
+            ];
+            if ($row->publish_time) {
+                $entry['publishTime'] = $row->publish_time;
+            }
+            if ($row->published_url) {
+                $entry['publishedUrl'] = $row->published_url;
+            }
+            if ($row->external_id) {
+                $entry['externalId'] = $row->external_id;
+            }
+            if ($row->external_thumbnail_url) {
+                $entry['externalThumbnailUrl'] = $row->external_thumbnail_url;
+            }
+            if ($row->duration_seconds !== null) {
+                $entry['durationSeconds'] = (int) $row->duration_seconds;
+            }
+            if ($row->watch_time_seconds !== null) {
+                $entry['watchTimeSeconds'] = (int) $row->watch_time_seconds;
+            }
+            if ($row->avg_view_duration_seconds !== null) {
+                $entry['avgViewDurationSeconds'] = (float) $row->avg_view_duration_seconds;
+            }
+            if ($row->subscribers_gained !== null) {
+                $entry['subscribersGained'] = (int) $row->subscribers_gained;
+            }
+            if ($row->metrics_synced_at) {
+                $entry['metricsSyncedAt'] = (string) $row->metrics_synced_at;
+            }
+            $videos[] = $entry;
+        }
+
+        return $videos;
     }
 
     /**
@@ -3180,7 +3254,7 @@ class WorkspaceV3Controller extends Controller
     }
 
     /**
-     * Return full details (caption, brief, tasks, comments, history, igComments) for one ContentItem (`GET /content/{id}/detail`).
+     * Return full details (caption, brief, tasks, comments, history) for one ContentItem (`GET /content/{id}/detail`).
      */
     public function showContentDetail(Request $request, string $id): JsonResponse
     {
@@ -3195,9 +3269,6 @@ class WorkspaceV3Controller extends Controller
             'history' => static fn ($q) => $q->reorder('id', 'desc')->limit(25),
             'haloApuTicket',
         ];
-        if (Schema::hasTable('instagram_comments')) {
-            $relations['igComments'] = static fn ($q) => $q->limit(30);
-        }
         $item->load($relations);
         $item->setAttribute('_sparc_has_full_detail', true);
 
@@ -4988,6 +5059,7 @@ class WorkspaceV3Controller extends Controller
             'team' => self::buildRealTeamWorkloadFromDb($state['team']),
             'instagramSettings' => $state['settings']['instagram'] ?? [],
             'youtubeSettings' => $state['settings']['youtube'] ?? self::resolveYouTubeSettingsPayload($request),
+            'youtubeVideos' => self::queryYouTubeReportVideos($dateFrom, $dateTo),
         ]);
         if (! empty($dateFrom) || ! empty($dateTo)) {
             $filename = sprintf(
@@ -5889,7 +5961,6 @@ class WorkspaceV3Controller extends Controller
             'tokenExpiresAt' => $conn?->token_expires_at?->format('d M Y, H:i').' WIB',
             'tokenDaysRemaining' => $tokenDaysRemaining,
             'lastSyncedAt' => $conn?->last_synced_at?->format('d M Y, H:i').' WIB',
-            'commentsSyncedAt' => $conn?->comments_synced_at?->format('d M Y, H:i').' WIB',
             'grantedScopes' => $grantedScopes,
             'requestedScopes' => $requestedScopes,
             'capabilities' => InstagramGraphService::mapCapabilitiesFromScopes($effectiveScopesForCap),
@@ -5996,7 +6067,6 @@ class WorkspaceV3Controller extends Controller
             'tokenRefreshedAt' => $conn?->token_refreshed_at?->format('d M Y, H:i').' WIB',
             'lastTestedAt' => $lastTestedAt,
             'lastSyncedAt' => $lastSyncedAt,
-            'commentsSyncedAt' => $conn?->comments_synced_at?->format('d M Y, H:i').' WIB',
             'candidateAccounts' => $candidateAccounts,
             'grantedScopes' => $grantedScopes,
             'requestedScopes' => $requestedScopes,
@@ -6125,6 +6195,7 @@ class WorkspaceV3Controller extends Controller
             'customUrl' => (string) ($conn?->custom_url ?? ''),
             'description' => $conn?->description,
             'thumbnailUrl' => $conn?->thumbnail_url,
+            'channelPublishedAt' => $conn?->channel_published_at?->toDateString(),
             'subscriberCount' => $conn?->subscriber_count,
             'viewCount' => $conn?->view_count,
             'videoCount' => $conn?->video_count,
@@ -6139,6 +6210,8 @@ class WorkspaceV3Controller extends Controller
             'channelInsights' => is_array($conn?->channel_insights) ? $conn->channel_insights : [],
             'demographicsData' => is_array($conn?->demographics_data) ? $conn->demographics_data : null,
             'trafficSourcesData' => is_array($conn?->traffic_sources_data) ? $conn->traffic_sources_data : null,
+            'extendedAnalyticsData' => is_array($conn?->extended_analytics_data) ? $conn->extended_analytics_data : null,
+            'playlistsData' => is_array($conn?->playlists_data) ? $conn->playlists_data : null,
             'quotaUsage' => is_array($conn?->quota_usage) ? $conn->quota_usage : null,
             'syncLogs' => is_array($conn?->sync_logs) ? $conn->sync_logs : [],
         ];

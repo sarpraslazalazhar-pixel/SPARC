@@ -9,7 +9,10 @@ import {
     Eye,
     Film,
     Globe,
+    MonitorSmartphone,
     RefreshCw,
+    Search,
+    Sparkles,
     ThumbsUp,
     TrendingUp,
     Users,
@@ -53,11 +56,14 @@ export interface YouTubeAnalyticsPanelProps {
     videoSyncProgress?: number;
     isBackfillingAnalytics?: boolean;
     analyticsProgress?: { updated: number; remaining: number } | null;
+    isRunningFullSync?: boolean;
+    fullSyncStageLabel?: string | null;
     onSyncProfile: () => void;
     onApplyDateFilter?: (filter: YouTubeDateFilterPayload) => void;
     onSyncDemographics?: () => void;
     onSyncVideos?: (mode: 'smart' | 'archive') => void;
     onBackfillAnalytics?: () => void;
+    onRunFullSync?: () => void;
     onOpenVideoDetail?: (contentItemId: string) => void;
     onOpenFullTab?: () => void;
     variant?: 'compact' | 'full';
@@ -94,6 +100,18 @@ function formatShortDate(isoDate: string): string {
     }
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
     return `${String(d).padStart(2, '0')} ${months[m - 1] ?? ''}`;
+}
+
+function formatMonthPointLabel(isoDate: string): string {
+    if (!isoDate || isoDate.length < 7) {
+        return isoDate;
+    }
+    const [y, m] = isoDate.slice(0, 7).split('-').map(Number);
+    if (!y || !m) {
+        return isoDate;
+    }
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    return `${months[m - 1] ?? ''} ${y}`;
 }
 
 function formatDurationLabel(seconds?: number | null): string {
@@ -191,11 +209,14 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
     videoSyncProgress = 0,
     isBackfillingAnalytics = false,
     analyticsProgress = null,
+    isRunningFullSync = false,
+    fullSyncStageLabel = null,
     onSyncProfile,
     onApplyDateFilter,
     onSyncDemographics,
     onSyncVideos,
     onBackfillAnalytics,
+    onRunFullSync,
     onOpenVideoDetail,
     onOpenFullTab,
     variant = 'compact',
@@ -206,6 +227,8 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
     const [chartType, setChartType] = useState<'line' | 'bar'>('line');
     const [activeDayIdx, setActiveDayIdx] = useState<number | null>(null);
     const [avatarFailedUrl, setAvatarFailedUrl] = useState<string | null>(null);
+    const [videoSearch, setVideoSearch] = useState<string>('');
+    const [videoSort, setVideoSort] = useState<'views' | 'watch_time' | 'newest' | 'er'>('views');
 
     const insights = ytAccount.channelInsights;
     const serverPreset = (insights?.date_preset as YouTubeDatePreset | undefined) || 'last_28d';
@@ -234,6 +257,9 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
 
     const activePeriodLabel = insights?.period_label || '28 Hari Terakhir';
     const activeShortLabel = insights?.short_label || '28 Hari';
+    const isMonthlyGranularity = insights?.granularity === 'month';
+    const formatPointDate = (rawDate: string) =>
+        isMonthlyGranularity ? formatMonthPointLabel(rawDate) : formatShortDate(rawDate);
     const activeTrafficShortLabel =
         ytAccount.trafficSourcesData?.short_label ||
         ytAccount.demographicsData?.short_label ||
@@ -442,9 +468,36 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
         ];
     }, [scopedVideos]);
 
+    const searchedAndSortedVideos = useMemo(() => {
+        const q = videoSearch.trim().toLowerCase();
+        const base = q
+            ? scopedVideos.filter(
+                  (v) =>
+                      (v.title || '').toLowerCase().includes(q) ||
+                      (v.contentId || '').toLowerCase().includes(q)
+              )
+            : [...scopedVideos];
+
+        base.sort((a, b) => {
+            if (videoSort === 'watch_time') {
+                return (b.watchTimeSeconds ?? 0) - (a.watchTimeSeconds ?? 0);
+            }
+            if (videoSort === 'newest') {
+                return (b.publishDate || '').localeCompare(a.publishDate || '');
+            }
+            if (videoSort === 'er') {
+                return (computeVideoEr(b) ?? -1) - (computeVideoEr(a) ?? -1);
+            }
+
+            return (b.views ?? 0) - (a.views ?? 0);
+        });
+
+        return base;
+    }, [scopedVideos, videoSearch, videoSort]);
+
     const topVideos = useMemo(
-        () => [...scopedVideos].sort((a, b) => (b.views ?? 0) - (a.views ?? 0)).slice(0, 10),
-        [scopedVideos]
+        () => searchedAndSortedVideos.slice(0, isFull ? 25 : 10),
+        [searchedAndSortedVideos, isFull]
     );
 
     const chartW = 760;
@@ -598,6 +651,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                             <p className="text-xs text-[var(--md-sys-color-on-surface-muted)] mt-0.5 tabular-nums">
                                 Subscriber: {(ytAccount.subscriberCount ?? 0).toLocaleString('id-ID')} • Total Video:{' '}
                                 {(ytAccount.videoCount ?? 0).toLocaleString('id-ID')}
+                                {ytAccount.channelPublishedAt ? ` • Sejak: ${ytAccount.channelPublishedAt}` : ''}
                                 {ytAccount.lastSyncedAt ? ` • Sync: ${ytAccount.lastSyncedAt}` : ''}
                             </p>
                         </div>
@@ -615,11 +669,25 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                                 Grafik Lengkap YT
                             </Button>
                         )}
+                        {canSync && onRunFullSync && (
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                disabled={isSyncing || isSyncingVideos || isBackfillingAnalytics || isRunningFullSync}
+                                isLoading={isRunningFullSync}
+                                icon={<Sparkles className="w-3.5 h-3.5" aria-hidden="true" />}
+                                onClick={onRunFullSync}
+                            >
+                                {isRunningFullSync ? 'Menyinkronkan Penuh...' : 'Sinkronisasi Penuh'}
+                            </Button>
+                        )}
                         {canSync && isFull && onSyncVideos && (
                             <Button
                                 type="button"
                                 variant="secondary"
                                 size="sm"
+                                disabled={isRunningFullSync || isBackfillingAnalytics}
                                 isLoading={isSyncingVideos}
                                 icon={<Film className="w-3.5 h-3.5" aria-hidden="true" />}
                                 onClick={() => onSyncVideos('smart')}
@@ -634,6 +702,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                                 type="button"
                                 variant="outline"
                                 size="sm"
+                                disabled={isRunningFullSync}
                                 isLoading={isSyncingDemographics}
                                 onClick={onSyncDemographics}
                             >
@@ -645,6 +714,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                                 type="button"
                                 variant="outline"
                                 size="sm"
+                                disabled={isRunningFullSync}
                                 isLoading={isSyncing}
                                 icon={<RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
                                 onClick={onSyncProfile}
@@ -654,6 +724,13 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                         )}
                     </div>
                 </div>
+
+                {isRunningFullSync && fullSyncStageLabel && (
+                    <div className="px-3.5 py-2.5 rounded-xl bg-[var(--md-sys-color-primary-container)]/50 border border-[var(--md-sys-color-primary)]/30 flex items-center gap-2.5 text-xs font-medium text-[var(--md-sys-color-on-primary-container)]">
+                        <RefreshCw className="w-3.5 h-3.5 motion-safe:animate-spin shrink-0" aria-hidden="true" />
+                        <span>{fullSyncStageLabel}</span>
+                    </div>
+                )}
 
                 {/* Date Range Filter Bar */}
                 <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 flex flex-col gap-2.5">
@@ -691,11 +768,21 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                         </div>
 
                         {serverDateFrom && serverDateTo && (
-                            <span className="sparc-code-id tabular-nums text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
-                                Rentang aktif: <strong className="text-[var(--md-sys-color-on-surface)]">{serverDateFrom}</strong> s/d{' '}
-                                <strong className="text-[var(--md-sys-color-on-surface)]">{serverDateTo}</strong>
-                                {insights?.synced_at ? ` • Watch time diperbarui ${insights.synced_at}` : ''}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-2 sparc-code-id tabular-nums text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                <span>
+                                    Rentang aktif: <strong className="text-[var(--md-sys-color-on-surface)]">{serverDateFrom}</strong> s/d{' '}
+                                    <strong className="text-[var(--md-sys-color-on-surface)]">{serverDateTo}</strong>
+                                </span>
+                                <span className="px-2 py-0.5 rounded-md bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)] font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                                    {isMonthlyGranularity ? 'Resolusi Bulanan' : 'Resolusi Harian'}
+                                </span>
+                                {insights?.last_final_date && (
+                                    <span>• Data Google final s/d {insights.last_final_date}</span>
+                                )}
+                                {insights?.synced_at && !insights?.last_final_date && (
+                                    <span>• Diperbarui {insights.synced_at}</span>
+                                )}
+                            </div>
                         )}
                     </div>
 
@@ -781,10 +868,10 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                         <div className="space-y-0.5">
                             <h4 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] flex items-center gap-1.5">
                                 <Activity className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
-                                <span>Tren Harian Channel YouTube ({activePeriodLabel})</span>
+                                <span>Tren {isMonthlyGranularity ? 'Bulanan' : 'Harian'} Channel YouTube ({activePeriodLabel})</span>
                             </h4>
                             <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
-                                Pergerakan harian views, durasi tonton, interaksi, dan subscriber (data Watch Time harian Google difinalisasi H-1 s/d H-2)
+                                Pergerakan {isMonthlyGranularity ? 'bulanan' : 'harian'} views, durasi tonton, interaksi, dan subscriber (data Watch Time Google difinalisasi H-1 s/d H-2)
                             </p>
                         </div>
 
@@ -857,10 +944,10 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                         <div className="py-8 px-4 text-center rounded-xl bg-[var(--md-sys-color-surface-container-low)] space-y-1">
                             <Activity className="w-6 h-6 mx-auto text-[var(--md-sys-color-on-surface-muted)]" aria-hidden="true" />
                             <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                                Data harian 28 hari belum ditarik
+                                Data tren periode {activeShortLabel} belum ditarik
                             </p>
                             <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
-                                Klik <strong>Sync Analytics YT</strong> di atas untuk memuat grafik harian dari YouTube Analytics API v2.
+                                Klik <strong>Sync Analytics YT</strong> atau <strong>Sinkronisasi Penuh</strong> di atas untuk memuat grafik dari YouTube Analytics API v2.
                             </p>
                         </div>
                     ) : (
@@ -884,7 +971,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                                 {activeDay && (
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
                                         <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
-                                            {formatShortDate(activeDay.date)}
+                                            {formatPointDate(activeDay.date)}
                                         </span>
                                         <span>Views {activeDay.views.toLocaleString('id-ID')}</span>
                                         <span>Watch {activeDay.watch_minutes.toLocaleString('id-ID')} mnt</span>
@@ -1014,11 +1101,11 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                                         const showX =
                                             idx % xLabelStep === 0 || idx === dailyPoints.length - 1;
                                         return (
-                                            <g
-                                                key={pt.date}
-                                                tabIndex={0}
-                                                role="button"
-                                                aria-label={`${formatShortDate(pt.date)}: ${pt.views} views, ${pt.watch_minutes} menit watch time`}
+                                                <g
+                                                    key={pt.date}
+                                                    tabIndex={0}
+                                                    role="button"
+                                                    aria-label={`${formatPointDate(pt.date)}: ${pt.views} views, ${pt.watch_minutes} menit watch time`}
                                                 onMouseEnter={() => setActiveDayIdx(idx)}
                                                 onFocus={() => setActiveDayIdx(idx)}
                                                 className="cursor-pointer outline-none"
@@ -1054,7 +1141,7 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                                                                 : 'var(--md-sys-color-on-surface-muted)'
                                                         }
                                                     >
-                                                        {formatShortDate(pt.date)}
+                                                        {formatPointDate(pt.date)}
                                                     </text>
                                                 )}
                                             </g>
@@ -1514,7 +1601,174 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                         </section>
                     </div>
 
-                    {/* Format Comparison (Shorts vs Video Panjang) + Top 10 Videos */}
+                    {/* Extended Studio Breakdowns: Subscriber Status, Device Types & Playback Locations */}
+                    {ytAccount.extendedAnalyticsData?.has_data ? (
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                            {/* Subscriber vs Non-Subscriber */}
+                            <section
+                                aria-label="Status Langganan Penonton YouTube"
+                                className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-3"
+                            >
+                                <div className="space-y-0.5">
+                                    <h4 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] flex items-center gap-1.5">
+                                        <Users className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
+                                        <span>Status Langganan ({ytAccount.extendedAnalyticsData.short_label || activeShortLabel})</span>
+                                    </h4>
+                                    <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                        Proporsi views &amp; watch time Subscriber vs Non-Subscriber
+                                    </p>
+                                </div>
+                                {(() => {
+                                    const items = ytAccount.extendedAnalyticsData?.subscribed_status ?? [];
+                                    const totalViews = Math.max(1, items.reduce((sum, i) => sum + (i.views || 0), 0));
+                                    return items.length === 0 ? (
+                                        <p className="text-xs text-[var(--md-sys-color-on-surface-muted)]">Belum ada data status langganan.</p>
+                                    ) : (
+                                        <div className="space-y-2.5">
+                                            {items.map((item) => {
+                                                const pct = Math.round(((item.views || 0) / totalViews) * 100);
+                                                return (
+                                                    <div key={item.status || item.label} className="space-y-1 text-xs">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="font-medium text-[var(--md-sys-color-on-surface)] truncate">
+                                                                {item.label}
+                                                            </span>
+                                                            <span className="sparc-code-id tabular-nums text-[11px] text-[var(--md-sys-color-on-surface-variant)] shrink-0">
+                                                                {pct}% • {item.views.toLocaleString('id-ID')} views
+                                                            </span>
+                                                        </div>
+                                                        <div className="h-1.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] overflow-hidden">
+                                                            <div
+                                                                className="h-full rounded-full bg-[var(--md-sys-color-primary)]"
+                                                                style={{ width: `${Math.max(4, pct)}%` }}
+                                                            />
+                                                        </div>
+                                                        <div className="text-[10px] text-[var(--md-sys-color-on-surface-muted)] tabular-nums">
+                                                            Watch time: {item.watch_time_hours.toLocaleString('id-ID')} jam
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    );
+                                })()}
+                            </section>
+
+                            {/* Device Types */}
+                            <section
+                                aria-label="Distribusi Perangkat Penonton YouTube"
+                                className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-3"
+                            >
+                                <div className="space-y-0.5">
+                                    <h4 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] flex items-center gap-1.5">
+                                        <MonitorSmartphone className="w-3.5 h-3.5 text-[var(--md-sys-color-secondary)]" aria-hidden="true" />
+                                        <span>Distribusi Perangkat ({ytAccount.extendedAnalyticsData.short_label || activeShortLabel})</span>
+                                    </h4>
+                                    <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                        Ponsel, komputer, Smart TV &amp; tablet penonton
+                                    </p>
+                                </div>
+                                {(() => {
+                                    const items = (ytAccount.extendedAnalyticsData?.device_types ?? []).slice(0, 6);
+                                    const totalViews = Math.max(1, items.reduce((sum, i) => sum + (i.views || 0), 0));
+                                    return items.length === 0 ? (
+                                        <p className="text-xs text-[var(--md-sys-color-on-surface-muted)]">Belum ada data perangkat.</p>
+                                    ) : (
+                                        <div className="space-y-2">
+                                            {items.map((item) => {
+                                                const pct = Math.round(((item.views || 0) / totalViews) * 100);
+                                                return (
+                                                    <div key={item.device || item.label} className="space-y-1 text-xs">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="font-medium text-[var(--md-sys-color-on-surface)] truncate">
+                                                                {item.label}
+                                                            </span>
+                                                            <span className="sparc-code-id tabular-nums text-[11px] text-[var(--md-sys-color-on-surface-variant)] shrink-0">
+                                                                {pct}% ({item.watch_time_hours.toLocaleString('id-ID')} j)
+                                                            </span>
+                                                        </div>
+                                                        <div className="h-1.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] overflow-hidden">
+                                                            <div
+                                                                className="h-full rounded-full bg-[var(--md-sys-color-secondary)]"
+                                                                style={{ width: `${Math.max(4, pct)}%` }}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    );
+                                })()}
+                            </section>
+
+                            {/* Playback Locations */}
+                            <section
+                                aria-label="Lokasi Pemutaran Video YouTube"
+                                className="p-4 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-3"
+                            >
+                                <div className="space-y-0.5">
+                                    <h4 className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] flex items-center gap-1.5">
+                                        <Film className="w-3.5 h-3.5 text-[var(--md-sys-color-tertiary)]" aria-hidden="true" />
+                                        <span>Lokasi Pemutaran ({ytAccount.extendedAnalyticsData.short_label || activeShortLabel})</span>
+                                    </h4>
+                                    <p className="text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                        Halaman Watch YouTube, Shorts feed &amp; situs sematan
+                                    </p>
+                                </div>
+                                {(() => {
+                                    const items = (ytAccount.extendedAnalyticsData?.playback_locations ?? []).slice(0, 6);
+                                    const totalViews = Math.max(1, items.reduce((sum, i) => sum + (i.views || 0), 0));
+                                    return items.length === 0 ? (
+                                        <p className="text-xs text-[var(--md-sys-color-on-surface-muted)]">Belum ada data lokasi pemutaran.</p>
+                                    ) : (
+                                        <div className="space-y-2">
+                                            {items.map((item) => {
+                                                const pct = Math.round(((item.views || 0) / totalViews) * 100);
+                                                return (
+                                                    <div key={item.location || item.label} className="space-y-1 text-xs">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="font-medium text-[var(--md-sys-color-on-surface)] truncate">
+                                                                {item.label}
+                                                            </span>
+                                                            <span className="sparc-code-id tabular-nums text-[11px] text-[var(--md-sys-color-on-surface-variant)] shrink-0">
+                                                                {item.views.toLocaleString('id-ID')} ({pct}%)
+                                                            </span>
+                                                        </div>
+                                                        <div className="h-1.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] overflow-hidden">
+                                                            <div
+                                                                className="h-full rounded-full bg-[var(--md-sys-color-tertiary)]"
+                                                                style={{ width: `${Math.max(4, pct)}%` }}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    );
+                                })()}
+                            </section>
+                        </div>
+                    ) : (
+                        canSync &&
+                        onSyncDemographics && (
+                            <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                                    Distribusi perangkat, lokasi pemutaran &amp; status langganan YouTube Studio belum ditarik.
+                                </span>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    isLoading={isSyncingDemographics}
+                                    onClick={onSyncDemographics}
+                                >
+                                    Tarik Breakdown Studio
+                                </Button>
+                            </div>
+                        )
+                    )}
+
+                    {/* Format Comparison (Shorts vs Video Panjang) + Top Videos */}
                     <section
                         aria-label="Performa Format dan Leaderboard Video YouTube"
                         className="p-4 sm:p-5 rounded-xl bg-[var(--md-sys-color-surface)] dark:bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-elevation-1)] space-y-4"
@@ -1667,7 +1921,44 @@ export const YouTubeAnalyticsPanel: React.FC<YouTubeAnalyticsPanelProps> = ({
                                     );
                                 })()}
 
-                                {/* Top 10 Video Leaderboard */}
+                                {/* Search & Sort Controls for Leaderboard */}
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <div className="relative flex-1 max-w-sm">
+                                        <Search
+                                            className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--md-sys-color-on-surface-muted)] pointer-events-none"
+                                            aria-hidden="true"
+                                        />
+                                        <input
+                                            type="search"
+                                            value={videoSearch}
+                                            onChange={(e) => setVideoSearch(e.target.value)}
+                                            placeholder="Cari judul atau kode video (SPARC-...)…"
+                                            aria-label="Cari video di leaderboard YouTube"
+                                            className="w-full h-8 pl-8 pr-3 rounded-lg bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-xs text-[var(--md-sys-color-on-surface)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+                                        />
+                                    </div>
+                                    <div className="flex items-center gap-2 text-xs">
+                                        <span className="text-[var(--md-sys-color-on-surface-muted)]">Urutkan:</span>
+                                        <select
+                                            aria-label="Urutkan leaderboard video YouTube"
+                                            value={videoSort}
+                                            onChange={(e) =>
+                                                setVideoSort(e.target.value as 'views' | 'watch_time' | 'newest' | 'er')
+                                            }
+                                            className="h-8 px-2.5 rounded-lg bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-xs font-medium text-[var(--md-sys-color-on-surface)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+                                        >
+                                            <option value="views">Views Terbanyak</option>
+                                            <option value="watch_time">Watch Time Tertinggi</option>
+                                            <option value="newest">Terbaru Dipublikasikan</option>
+                                            <option value="er">Engagement Rate Tertinggi</option>
+                                        </select>
+                                        <span className="sparc-code-id tabular-nums text-[11px] text-[var(--md-sys-color-on-surface-muted)]">
+                                            {topVideos.length} / {searchedAndSortedVideos.length}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                {/* Top Video Leaderboard */}
                                 <div className="overflow-x-auto border border-[var(--md-sys-color-outline-variant)]/60 rounded-xl">
                                     <table className="w-full text-left text-xs border-collapse">
                                         <thead>

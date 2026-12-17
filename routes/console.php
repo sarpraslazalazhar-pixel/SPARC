@@ -213,6 +213,8 @@ Artisan::command('youtube:sync-metrics', function (YouTubeApiService $service): 
     $savedFrom = $savedPreset === 'custom' ? ($savedInsights['date_from'] ?? null) : null;
     $savedTo = $savedPreset === 'custom' ? ($savedInsights['date_to'] ?? null) : null;
     $service->syncChannelProfileAndAnalytics(28, $savedFrom, $savedTo, $savedPreset);
+    $service->syncExtendedAnalytics(28, $savedFrom, $savedTo, $savedPreset);
+    $service->syncPlaylists();
 
     $this->info(sprintf(
         'Berhasil menyinkronkan %d video YouTube (%d video baru diimpor).',
@@ -221,7 +223,66 @@ Artisan::command('youtube:sync-metrics', function (YouTubeApiService $service): 
     ));
 
     return 0;
-})->purpose('Sinkronisasi metrik performa, watch time, dan profil channel YouTube');
+})->purpose('Sinkronisasi metrik performa, watch time, profil, perangkat, dan playlist YouTube');
+
+Artisan::command('youtube:sync-all', function (YouTubeApiService $service): int {
+    if (! $service->isConfigured()) {
+        $this->warn('YouTube OAuth belum dikonfigurasi, sinkronisasi penuh dilewati.');
+
+        return 0;
+    }
+
+    $totalSynced = 0;
+    $totalImported = 0;
+    $cursor = null;
+    $batches = 0;
+
+    do {
+        $batches++;
+        $res = $service->syncVideosBatch(50, 'archive', $cursor, $batches === 1);
+        if (! ($res['success'] ?? false)) {
+            $this->error($res['error'] ?? 'Gagal menarik arsip video YouTube.');
+
+            return 1;
+        }
+        $totalSynced += (int) ($res['synced_count'] ?? 0);
+        $totalImported += (int) ($res['imported_count'] ?? 0);
+        $cursor = $res['next_cursor'] ?? null;
+    } while (! empty($res['has_more']) && $batches < 200);
+
+    $watchUpdated = 0;
+    $watchBatches = 0;
+    do {
+        $watchBatches++;
+        $anaRes = $service->syncVideoAnalyticsBatch(50);
+        if (! ($anaRes['success'] ?? false)) {
+            break;
+        }
+        $watchUpdated += (int) ($anaRes['updated_count'] ?? 0);
+        $remaining = (int) ($anaRes['remaining_count'] ?? 0);
+    } while ($remaining > 0 && ($anaRes['updated_count'] ?? 0) > 0 && $watchBatches < 100);
+
+    $savedInsights = YouTubeConnection::current()->channel_insights ?? [];
+    $savedPreset = is_array($savedInsights) && ! empty($savedInsights['date_preset'])
+        ? (string) $savedInsights['date_preset']
+        : null;
+    $savedFrom = $savedPreset === 'custom' ? ($savedInsights['date_from'] ?? null) : null;
+    $savedTo = $savedPreset === 'custom' ? ($savedInsights['date_to'] ?? null) : null;
+
+    $service->syncChannelProfileAndAnalytics(28, $savedFrom, $savedTo, $savedPreset);
+    $service->syncDemographicsAndTraffic(90, $savedFrom, $savedTo, $savedPreset);
+    $service->syncExtendedAnalytics(28, $savedFrom, $savedTo, $savedPreset);
+    $service->syncPlaylists();
+
+    $this->info(sprintf(
+        'Sinkronisasi penuh YouTube selesai: %d video (%d baru), %d watch time diperbarui.',
+        $totalSynced,
+        $totalImported,
+        $watchUpdated
+    ));
+
+    return 0;
+})->purpose('Tarik seluruh arsip video, watch time, analitik lanjutan, dan playlist YouTube');
 
 Artisan::command('youtube:sync-archive', function (YouTubeApiService $service): int {
     if (! $service->isConfigured()) {

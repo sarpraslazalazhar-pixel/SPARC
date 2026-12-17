@@ -61,6 +61,7 @@ import {
 } from '@/lib/instagramSync';
 import {
     runChunkedYouTubeSync,
+    runFullYouTubeSync,
     runYouTubeAnalyticsBackfill,
     type YouTubeSyncMode,
 } from '@/lib/youtubeSync';
@@ -87,6 +88,7 @@ export interface ReportPageProps {
         missingInsightsCount: number;
     };
     youtubeSettings?: SparcSystemSettings['youtube'];
+    youtubeVideos?: SparcContentItem[];
     youtubeArchiveSyncState?: {
         savedCursor: string | null;
         dbYtCount: number;
@@ -142,6 +144,7 @@ export default function ReportIndex({
     instagramSettings,
     archiveSyncState,
     youtubeSettings,
+    youtubeVideos: serverYoutubeVideos,
     youtubeArchiveSyncState,
     reportSummary,
     filters,
@@ -210,6 +213,8 @@ export default function ReportIndex({
         updated: number;
         remaining: number;
     } | null>(null);
+    const [isRunningFullYtSync, setIsRunningFullYtSync] = useState(false);
+    const [fullYtSyncStageLabel, setFullYtSyncStageLabel] = useState<string | null>(null);
 
     const igAccount: SparcSystemSettings['instagram'] | undefined =
         instagramSettings ?? (props.instagramStatus as SparcSystemSettings['instagram'] | undefined);
@@ -372,6 +377,29 @@ export default function ReportIndex({
                 onFinish: () => setIsSyncingYtDemographics(false),
             }
         );
+    };
+
+    const handleRunFullYtSync = async () => {
+        setIsRunningFullYtSync(true);
+        setFullYtSyncStageLabel('Memulai sinkronisasi penuh YouTube…');
+        const res = await runFullYouTubeSync({
+            onProgress: (p) => setFullYtSyncStageLabel(p.label),
+        });
+        setIsRunningFullYtSync(false);
+        setFullYtSyncStageLabel(null);
+        if (!res.success) {
+            toastError(
+                'Sinkronisasi Penuh YouTube Terhenti',
+                res.error || 'Terjadi kesalahan saat menyinkronkan data penuh YouTube.'
+            );
+            router.reload();
+            return;
+        }
+        toastSuccess(
+            'Sinkronisasi Penuh YouTube Selesai',
+            `${res.syncedCount.toLocaleString('id-ID')} video disinkronkan & ${res.analyticsUpdatedCount.toLocaleString('id-ID')} watch time video diperbarui.`
+        );
+        router.reload();
     };
 
     const handleSyncYouTubeArchive = async (mode: YouTubeSyncMode = 'archive') => {
@@ -836,8 +864,8 @@ export default function ReportIndex({
     };
 
     const youtubeVideos = useMemo(
-        () => contentItems.filter((ci) => ci.platform === 'youtube'),
-        [contentItems]
+        () => serverYoutubeVideos ?? contentItems.filter((ci) => ci.platform === 'youtube'),
+        [serverYoutubeVideos, contentItems]
     );
 
     const handleDownloadExcelReport = () => {
@@ -1161,10 +1189,15 @@ export default function ReportIndex({
                                         ytVideos={youtubeVideos}
                                         canSync={Boolean(can?.managePublishing || can?.editContent || can?.manageSettings)}
                                         isSyncing={isSyncingYtProfile}
+                                        isSyncingVideos={isSyncingYtArchive}
+                                        isBackfillingAnalytics={isBackfillingYtAnalytics}
+                                        isRunningFullSync={isRunningFullYtSync}
+                                        fullSyncStageLabel={fullYtSyncStageLabel}
                                         onSyncProfile={() => handleSyncYtProfile()}
                                         onApplyDateFilter={handleApplyYtDateFilter}
                                         onSyncDemographics={handleSyncYtDemographics}
                                         isSyncingDemographics={isSyncingYtDemographics}
+                                        onRunFullSync={handleRunFullYtSync}
                                         onOpenFullTab={() => handleChangeLayer('youtube')}
                                     />
 
@@ -1671,11 +1704,14 @@ export default function ReportIndex({
                             videoSyncProgress={ytSyncProgressCount}
                             isBackfillingAnalytics={isBackfillingYtAnalytics}
                             analyticsProgress={ytAnalyticsProgress}
+                            isRunningFullSync={isRunningFullYtSync}
+                            fullSyncStageLabel={fullYtSyncStageLabel}
                             onSyncProfile={() => handleSyncYtProfile()}
                             onApplyDateFilter={handleApplyYtDateFilter}
                             onSyncDemographics={handleSyncYtDemographics}
                             onSyncVideos={(mode) => handleSyncYouTubeArchive(mode)}
                             onBackfillAnalytics={handleBackfillYtAnalytics}
+                            onRunFullSync={handleRunFullYtSync}
                             onOpenVideoDetail={(id) => setActiveDetailId(id)}
                         />
                     ) : (

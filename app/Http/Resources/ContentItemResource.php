@@ -16,42 +16,6 @@ class ContentItemResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $igComments = [];
-        if ($this->relationLoaded('igComments')) {
-            $igComments = $this->igComments->take(20)->map(fn ($c): array => [
-                'id' => (string) $c->id,
-                'igCommentId' => (string) $c->ig_comment_id,
-                'username' => (string) $c->username,
-                'text' => (string) $c->text,
-                'likeCount' => (int) $c->like_count,
-                'isHidden' => (bool) $c->is_hidden,
-                'isReplied' => (bool) $c->is_replied,
-                'replyText' => $c->reply_text,
-                'repliedBy' => $c->replied_by,
-                'commentedAt' => $c->commented_at?->format('d M Y, H:i') ?? '',
-                'convertedContentItemId' => $c->converted_content_item_id ? (string) $c->converted_content_item_id : null,
-            ])->values()->all();
-        } elseif ($this->ig_media_id) {
-            if (! $request->attributes->has('_sparc_has_ig_comments_table')) {
-                $request->attributes->set('_sparc_has_ig_comments_table', Schema::hasTable('instagram_comments'));
-            }
-            if ($request->attributes->get('_sparc_has_ig_comments_table')) {
-                $igComments = $this->igComments()->limit(20)->get()->map(fn ($c): array => [
-                    'id' => (string) $c->id,
-                    'igCommentId' => (string) $c->ig_comment_id,
-                    'username' => (string) $c->username,
-                    'text' => (string) $c->text,
-                    'likeCount' => (int) $c->like_count,
-                    'isHidden' => (bool) $c->is_hidden,
-                    'isReplied' => (bool) $c->is_replied,
-                    'replyText' => $c->reply_text,
-                    'repliedBy' => $c->replied_by,
-                    'commentedAt' => $c->commented_at?->format('d M Y, H:i') ?? '',
-                    'convertedContentItemId' => $c->converted_content_item_id ? (string) $c->converted_content_item_id : null,
-                ])->values()->all();
-            }
-        }
-
         $ticket = $this->haloApuTicket;
         $requesterName = $ticket?->requester_name ? trim((string) $ticket->requester_name) : null;
         $requesterUnit = $ticket?->requester_unit ? trim((string) $ticket->requester_unit) : null;
@@ -145,7 +109,7 @@ class ContentItemResource extends JsonResource
             'gridPosition' => $this->grid_position !== null ? (int) $this->grid_position : null,
             'kanbanOrder' => $this->kanban_order !== null ? (int) $this->kanban_order : null,
             'hasFullDetail' => $this->getAttribute('_sparc_has_full_detail') ?? true,
-            'igComments' => $igComments,
+            'igComments' => [],
             'tasks' => ($this->relationLoaded('tasks') ? $this->tasks : $this->tasks()->get())->map(fn ($t) => [
                 'id' => (string) $t->id,
                 'title' => $t->title,

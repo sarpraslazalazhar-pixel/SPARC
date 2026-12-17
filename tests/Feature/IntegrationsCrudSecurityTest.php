@@ -455,7 +455,8 @@ class IntegrationsCrudSecurityTest extends TestCase
             route('publishing.index'),
             route('report.index'),
             route('analytics.index'),
-            route('instagram.comments.index'),
+            route('instagram.library.index'),
+            route('youtube.library.index'),
         ];
 
         foreach ($pagesToVerify as $url) {

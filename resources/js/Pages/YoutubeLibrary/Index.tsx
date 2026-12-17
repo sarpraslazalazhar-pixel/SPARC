@@ -10,6 +10,7 @@ import {
     Eye,
     RefreshCw,
     Search,
+    Sparkles,
     Video,
     X,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ import { ContentIdBadge, PlatformChip } from '@/Components/UI/Semantics';
 import { useToast } from '@/Components/UI/Toast';
 import {
     runChunkedYouTubeSync,
+    runFullYouTubeSync,
     runYouTubeAnalyticsBackfill,
     type YouTubeSyncMode,
 } from '@/lib/youtubeSync';
@@ -148,6 +150,8 @@ export default function YoutubeLibraryIndex({
     const [isBackfilling, setIsBackfilling] = useState(false);
     const [syncProgressCount, setSyncProgressCount] = useState(0);
     const [analyticsProgress, setAnalyticsProgress] = useState<{ updated: number; remaining: number } | null>(null);
+    const [isRunningFullSync, setIsRunningFullSync] = useState(false);
+    const [fullSyncStageLabel, setFullSyncStageLabel] = useState<string | null>(null);
 
     const visitWithQuery = (next: {
         q?: string;
@@ -287,6 +291,30 @@ export default function YoutubeLibraryIndex({
         router.reload();
     };
 
+    const handleRunFullSync = async () => {
+        setIsRunningFullSync(true);
+        setFullSyncStageLabel('Memulai sinkronisasi penuh YouTube…');
+
+        const res = await runFullYouTubeSync({
+            onProgress: (p) => setFullSyncStageLabel(p.label),
+        });
+
+        setIsRunningFullSync(false);
+        setFullSyncStageLabel(null);
+        if (!res.success) {
+            toastError('Sinkronisasi Penuh Terhenti', res.error || 'Terjadi kesalahan saat menarik data penuh YouTube.');
+            router.reload({ only: ['contentItems', 'kpi', 'pagination', 'monthOptions', 'archiveSyncState'] });
+
+            return;
+        }
+
+        toastSuccess(
+            'Sinkronisasi Penuh YouTube Selesai',
+            `${res.syncedCount.toLocaleString('id-ID')} video & ${res.analyticsUpdatedCount.toLocaleString('id-ID')} Watch Time video berhasil diperbarui.`
+        );
+        router.reload();
+    };
+
     const kpi = useMemo(() => {
         return {
             totalVideos: serverKpi?.totalVideos ?? contentItems.length,
@@ -319,9 +347,20 @@ export default function YoutubeLibraryIndex({
                         <>
                             <Button
                                 type="button"
+                                variant="secondary"
+                                size="md"
+                                disabled={isSyncing || isSyncingArchive || isBackfilling || isRunningFullSync}
+                                isLoading={isRunningFullSync}
+                                icon={<Sparkles className="w-4 h-4" />}
+                                onClick={handleRunFullSync}
+                            >
+                                {isRunningFullSync ? 'Menyinkronkan Penuh...' : 'Sinkronisasi Penuh'}
+                            </Button>
+                            <Button
+                                type="button"
                                 variant="outline"
                                 size="md"
-                                disabled={isSyncing || isSyncingArchive || isBackfilling}
+                                disabled={isSyncing || isSyncingArchive || isBackfilling || isRunningFullSync}
                                 isLoading={isSyncingArchive}
                                 icon={<RefreshCw className="w-4 h-4" />}
                                 onClick={() => handleSyncYouTube('archive')}
@@ -336,7 +375,7 @@ export default function YoutubeLibraryIndex({
                                 type="button"
                                 variant="primary"
                                 size="md"
-                                disabled={isSyncing || isSyncingArchive || isBackfilling}
+                                disabled={isSyncing || isSyncingArchive || isBackfilling || isRunningFullSync}
                                 isLoading={isSyncing}
                                 icon={<RefreshCw className="w-4 h-4" />}
                                 onClick={() => handleSyncYouTube('smart')}
@@ -351,6 +390,13 @@ export default function YoutubeLibraryIndex({
             />
 
             <div className="space-y-5 min-w-0">
+                {isRunningFullSync && fullSyncStageLabel && (
+                    <div className="px-4 py-3 rounded-xl bg-[var(--md-sys-color-primary-container)]/50 border border-[var(--md-sys-color-primary)]/30 flex items-center gap-2.5 text-xs font-medium text-[var(--md-sys-color-on-primary-container)]">
+                        <RefreshCw className="w-4 h-4 motion-safe:animate-spin shrink-0" aria-hidden="true" />
+                        <span>{fullSyncStageLabel}</span>
+                    </div>
+                )}
+
                 {archiveSyncState &&
                     (archiveSyncState.savedCursor ||
                         (archiveSyncState.ytVideoCount !== null &&

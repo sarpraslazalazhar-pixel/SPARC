@@ -21,7 +21,6 @@ import {
     LayoutDashboard,
     LogOut,
     Menu,
-    MessageCircle,
     Plug,
     RefreshCw,
     Search,
@@ -812,14 +811,6 @@ export const PersistentAppShell: React.FC<{ children: React.ReactNode }> = ({ ch
                         icon: Send,
                         badge: liveBadges?.readyToPublish || undefined,
                         badgeTone: 'teal',
-                    },
-                    {
-                        href: '/instagram/comments',
-                        matchHref: ['/instagram/comments'],
-                        label: 'IG Comments',
-                        icon: MessageCircle,
-                        badge: liveBadges?.unrepliedComments || undefined,
-                        badgeTone: 'amber',
                     },
                     {
                         href: '/instagram/library',

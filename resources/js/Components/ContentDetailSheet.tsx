@@ -8,12 +8,8 @@ import {
     Clock,
     Copy,
     ExternalLink,
-    Eye,
-    EyeOff,
     History,
     Kanban,
-    Lightbulb,
-    MessageCircle,
     MessageSquarePlus,
     Plus,
     RefreshCw,
@@ -135,16 +131,12 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
         };
     }, [rawItem?.id, rawItem?.hasFullDetail, rawFingerprint]);
     const [activeTab, setActiveTab] = useState<
-        'overview' | 'tasks' | 'discussion' | 'ig_comments' | 'history' | 'performa'
+        'overview' | 'tasks' | 'discussion' | 'history' | 'performa'
     >('overview');
     const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const [isDuplicating, setIsDuplicating] = useState(false);
     const [isStatusUpdating, setIsStatusUpdating] = useState(false);
-    const [isSyncingIgComments, setIsSyncingIgComments] = useState(false);
-    const [igReplyDrafts, setIgReplyDrafts] = useState<Record<string, string>>({});
-    const [igReplyingId, setIgReplyingId] = useState<string | null>(null);
-    const [igBusyCommentId, setIgBusyCommentId] = useState<string | null>(null);
     const [draftReview, setDraftReview] = useState<AiReviewResult | null>(null);
     const [isReviewingDraft, setIsReviewingDraft] = useState(false);
     const [perfReview, setPerfReview] = useState<AiReviewResult | null>(null);
@@ -1096,14 +1088,6 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                             { id: 'overview', label: 'Atribut & Brief' },
                             { id: 'tasks', label: `Tugas (${item.tasks?.length || 0})` },
                             { id: 'discussion', label: `Diskusi (${item.comments?.length || 0})` },
-                            ...(item.platform === 'instagram'
-                                ? [
-                                      {
-                                          id: 'ig_comments',
-                                          label: `Komentar IG (${item.igComments?.length || 0})`,
-                                      },
-                                  ]
-                                : []),
                             { id: 'history', label: 'Riwayat' },
                             { id: 'performa', label: 'Performa & Evaluasi' },
                         ]}
@@ -1578,209 +1562,6 @@ export const ContentDetailSheet: React.FC<ContentDetailSheetProps> = ({
                                         </Button>
                                     </div>
                                 </form>
-                            )}
-                        </div>
-                    )}
-
-                    {/* TAB 3B: PUBLIC INSTAGRAM COMMENTS MODERATION */}
-                    {activeTab === 'ig_comments' && (
-                        <div className="space-y-3.5">
-                            <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <div className="flex items-center gap-2">
-                                    <MessageCircle className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
-                                    <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
-                                        Komentar Publik Instagram ({igHandleLabel})
-                                    </span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <Link
-                                        href={`/instagram/comments${item.id ? `?content_item_id=${item.id.replace(/^ci-/, '')}` : ''}`}
-                                        className="text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline rounded px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
-                                    >
-                                        Buka Kotak Masuk IG
-                                    </Link>
-                                    {(can?.updateTasks || can?.managePublishing) && (
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="secondary"
-                                            isLoading={isSyncingIgComments}
-                                            icon={
-                                                <RefreshCw
-                                                    className={`w-3 h-3 ${isSyncingIgComments ? 'animate-spin' : ''}`}
-                                                />
-                                            }
-                                            onClick={() => {
-                                                setIsSyncingIgComments(true);
-                                                router.post(
-                                                    '/instagram/comments/sync',
-                                                    {},
-                                                    {
-                                                        preserveScroll: true,
-                                                        preserveState: true,
-                                                        onFinish: () => setIsSyncingIgComments(false),
-                                                    }
-                                                );
-                                            }}
-                                        >
-                                            Tarik Komentar
-                                        </Button>
-                                    )}
-                                </div>
-                            </div>
-
-                            {!item.igComments || item.igComments.length === 0 ? (
-                                <div className="p-6 text-center rounded-2xl border border-dashed border-[var(--md-sys-color-outline-variant)] text-xs text-[var(--md-sys-color-on-surface-muted)]">
-                                    Belum ada komentar publik Instagram yang tersinkronisasi untuk konten ini.
-                                </div>
-                            ) : (
-                                <div className="space-y-2.5">
-                                    {item.igComments.map((igc) => (
-                                        <div
-                                            key={igc.id}
-                                            className={`p-3.5 rounded-2xl border space-y-2 ${
-                                                igc.isHidden
-                                                    ? 'bg-amber-500/5 border-amber-500/30 opacity-80'
-                                                    : 'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)]'
-                                            }`}
-                                        >
-                                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                                                <div className="flex items-center gap-1.5">
-                                                    <span className="font-extrabold text-[var(--md-sys-color-on-surface)]">
-                                                        @{igc.username}
-                                                    </span>
-                                                    <span className="text-[var(--md-sys-color-on-surface-muted)]">
-                                                        • {igc.commentedAt}
-                                                    </span>
-                                                    {igc.isHidden && (
-                                                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold text-[10px]">
-                                                            Disembunyikan
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="flex items-center gap-1">
-                                                    {(can?.updateTasks || can?.managePublishing) && (
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            disabled={igBusyCommentId === igc.id}
-                                                            icon={
-                                                                igc.isHidden ? (
-                                                                    <Eye className="w-3 h-3" />
-                                                                ) : (
-                                                                    <EyeOff className="w-3 h-3" />
-                                                                )
-                                                            }
-                                                            onClick={() => {
-                                                                setIgBusyCommentId(igc.id);
-                                                                router.patch(
-                                                                    `/instagram/comments/${igc.id}/hide`,
-                                                                    { hide: !igc.isHidden },
-                                                                    {
-                                                                        preserveScroll: true,
-                                                                        preserveState: true,
-                                                                        onFinish: () => setIgBusyCommentId(null),
-                                                                    }
-                                                                );
-                                                            }}
-                                                        >
-                                                            {igc.isHidden ? 'Tampilkan' : 'Sembunyikan'}
-                                                        </Button>
-                                                    )}
-                                                    {can?.editContent && !igc.convertedContentItemId && (
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            disabled={igBusyCommentId === igc.id}
-                                                            icon={<Lightbulb className="w-3 h-3 text-purple-600" />}
-                                                            onClick={() => {
-                                                                setIgBusyCommentId(igc.id);
-                                                                router.post(
-                                                                    `/instagram/comments/${igc.id}/convert`,
-                                                                    {},
-                                                                    {
-                                                                        preserveScroll: true,
-                                                                        preserveState: true,
-                                                                        onFinish: () => setIgBusyCommentId(null),
-                                                                    }
-                                                                );
-                                                            }}
-                                                        >
-                                                            Ide Konten
-                                                        </Button>
-                                                    )}
-                                                </div>
-                                            </div>
-
-                                            <p className="text-xs text-[var(--md-sys-color-on-surface)] leading-relaxed">
-                                                {igc.text}
-                                            </p>
-
-                                            {igc.replyText && (
-                                                <div className="ml-3 pl-2.5 py-1.5 pr-2 rounded-lg bg-[var(--md-sys-color-surface)] border-l-2 border-emerald-500 text-[11px]">
-                                                    <span className="font-bold text-emerald-700 dark:text-emerald-300 block">
-                                                        Balasan Resmi ({igc.repliedBy || 'HUMAS'}):
-                                                    </span>
-                                                    <span className="text-[var(--md-sys-color-on-surface)]">
-                                                        {igc.replyText}
-                                                    </span>
-                                                </div>
-                                            )}
-
-                                            {(can?.updateTasks || can?.managePublishing) && !igc.isReplied && (
-                                                <form
-                                                    onSubmit={(e) => {
-                                                        e.preventDefault();
-                                                        const msg = (igReplyDrafts[igc.id] ?? '').trim();
-                                                        if (!msg) {
-                                                            return;
-                                                        }
-                                                        setIgReplyingId(igc.id);
-                                                        router.post(
-                                                            `/instagram/comments/${igc.id}/reply`,
-                                                            { message: msg },
-                                                            {
-                                                                preserveScroll: true,
-                                                                preserveState: true,
-                                                                onSuccess: () =>
-                                                                    setIgReplyDrafts((prev) => ({
-                                                                        ...prev,
-                                                                        [igc.id]: '',
-                                                                    })),
-                                                                onFinish: () => setIgReplyingId(null),
-                                                            }
-                                                        );
-                                                    }}
-                                                    className="flex items-center gap-2 pt-1"
-                                                >
-                                                    <input
-                                                        type="text"
-                                                        value={igReplyDrafts[igc.id] ?? ''}
-                                                        onChange={(e) =>
-                                                            setIgReplyDrafts((prev) => ({
-                                                                ...prev,
-                                                                [igc.id]: e.target.value,
-                                                            }))
-                                                        }
-                                                        placeholder={`Balas ke @${igc.username}…`}
-                                                        className="flex-1 h-8 px-2.5 text-xs rounded-lg bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
-                                                    />
-                                                    <Button
-                                                        type="submit"
-                                                        size="sm"
-                                                        variant="primary"
-                                                        isLoading={igReplyingId === igc.id}
-                                                        icon={<Send className="w-3 h-3" />}
-                                                    >
-                                                        Balas
-                                                    </Button>
-                                                </form>
-                                            )}
-                                        </div>
-                                    ))}
-                                </div>
                             )}
                         </div>
                     )}
